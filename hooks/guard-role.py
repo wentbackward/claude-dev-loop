@@ -2197,6 +2197,22 @@ def in_loop_project() -> bool:
         return True
 
 
+def identities_on(config: dict) -> bool:
+    """True when the config has at least one identity with a type."""
+    identities = config.get("identities")
+    return isinstance(identities, dict) and any(isinstance(v, dict) and v.get("type") for v in identities.values())
+
+
+def hidden_text_matters(config: dict, cwd: str) -> bool:
+    """True when the git check is off ("guard": false) but an identity or scenario check follows. The scenario
+    check reads the config of the project directory (scenario_hit), so that one counts too."""
+    if not guard_on(config) and (identities_on(config) or scenarios_on(config)):
+        return True
+    base = project_dir(cwd)
+    project = config if base == cwd else load_config(base)
+    return not guard_on(project) and scenarios_on(project)
+
+
 def check_event(event: dict, git_only: bool) -> None:
     """Refuse what the scenario store, the git stop conditions and identity mode do not allow."""
     cwd = event.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()
@@ -2205,7 +2221,7 @@ def check_event(event: dict, git_only: bool) -> None:
         return
     config = load_config(cwd)
     if not git_only:
-        if event.get("tool_name") == "Bash" and not guard_on(config):
+        if event.get("tool_name") == "Bash" and hidden_text_matters(config, cwd):
             refuse_hidden(str((event.get("tool_input") or {}).get("command", "")))
         check_scenarios(event, config, cwd)
     loop_dir = project_dir(cwd) if names_git(event) else ""
@@ -2213,10 +2229,7 @@ def check_event(event: dict, git_only: bool) -> None:
         check_git_stop_conditions(event, config if loop_dir == cwd else load_config(loop_dir), cwd)
     if git_only:
         return
-    identities = config.get("identities")
-    if not isinstance(identities, dict) or not any(
-        isinstance(v, dict) and v.get("type") for v in identities.values()
-    ):
+    if not identities_on(config):
         return
     tool, tool_input = event.get("tool_name", ""), event.get("tool_input", {}) or {}
     patterns = secret_patterns(config)

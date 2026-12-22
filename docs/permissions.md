@@ -212,12 +212,15 @@ Two cases pass:
   `read -r -d $'\0' f`;
 - the text of a here-document with a quoted end word, when no shell or unknown program reads it.
 
+With `"guard": false`, this rule applies only when identities or scenarios are on, because their checks also read the
+command. The here-document exception then does not apply.
+
 Harmless commands that the guard refuses, with a plain form to use:
 
 | Refused | Use |
 |---------|-----|
 | `echo $'\xzz'` | `printf '%s\n' '\xzz'` |
-| `grep 'foo$' "$f" \| tr '\0' '\n'` | `tr '\0' '\n' < "$f" \| grep 'foo$'` when the order permits it, or two separate commands |
+| `grep 'foo$' "$f" \| tr '\0' '\n'` | `tr '\0' '\n' < "$f" \| grep 'foo$'` when the order permits it, or two separate Bash calls |
 | `python3 - <<'EOF'` with a script that contains `'foo$'` and `'\x00'` | Write the script to a file with the Write tool, then run `python3 <file>` |
 
 ### Only plain command lines pass
