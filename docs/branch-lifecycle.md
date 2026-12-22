@@ -63,8 +63,8 @@ branches:
 
 - Each deletion occurs only when the tip is still the classified tip. The script uses `update-ref` with the
   old value, and a push lease on the remote.
-- Before a deletion, the script saves each deleted tip to a bundle (a git archive file) in
-  `~/.dev-loop/<repo>/archive/`. It makes sure that the bundle contains each tip.
+- Before a deletion, the script saves each tip that the base does not contain to a bundle (a git archive file)
+  in `~/.dev-loop/<repo>/archive/`. It makes sure that the bundle contains each tip.
 - The count that it prints comes from the result.
 - It writes the full classification to the logs directory, with the reason for each branch that it keeps.
 

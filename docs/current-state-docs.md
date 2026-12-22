@@ -52,7 +52,7 @@ configuration error.
 
 It is red when:
 
-- a changed file matches a rule of the map, but the docs of that rule did not change. A `none: <reason>` line
+- a changed file matches a rule of the map, but none of the docs of that rule changed. A `none: <reason>` line
   in the `## Docs` section prevents this;
 - a changed Markdown file has a relative link that does not resolve in `<to>`. The check reads `[x](path)`,
   `[x](path#anchor)`, `[x](<path with spaces>)` and `%20`.
@@ -144,7 +144,7 @@ time and the maintenance list of the auditor:
 reviews and gates the ticket like any other. If there is nothing to do, it skips the ticket. See the
 `dev-loop` skill, section 7a.
 
-Old tickets are closed as not planned, with a comment:
+Stale tickets are closed as not planned, with a comment:
 
 - In collaborative mode, this needs the approval of the user.
 - With `factory: dark`, the loop does not ask.
@@ -193,7 +193,7 @@ change.
   the same character closes a fence, with at least the same length. A line with an indent of 4 spaces is not a
   fence.
 - It never changes an archive file. If a name is in use, it adds `-2`, `-3`, and so on.
-- Before it writes, it puts the archive and the live file together again in memory. The result must be the
+- Before it writes, it puts the archive and the live file together again in a temporary folder. The result must be the
   same as the original, byte for byte (also CRLF and a missing last newline). If not, it writes nothing and
   exits with 1.
 

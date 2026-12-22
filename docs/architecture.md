@@ -4,7 +4,8 @@ Agents add dependencies where the code suggests them. After some time, all parts
 other. With an `architecture` block in `.dev-loop.json`, each component has a card. The card says what the
 component owns, its layer, and what it can use. The gate then keeps each new dependency inside these rules.
 
-This check is a **ratchet**: the list of known violations can only become shorter.
+This check is a **ratchet**: without a written reason, the list of known violations can only become
+shorter.
 
 `<plugin>` is the folder of the installed plugin: see [The plugin path](../README.md#the-plugin-path).
 
@@ -193,12 +194,12 @@ always gives the same result. By default, the window is the merges after the las
 |--------|---------|----------------------------------------|
 | size | `size budget A <lines>/<max>`, `size growth A +<n> lines` | Over the budget; more than `growth` (500) lines in the window. |
 | scatter | `scatter <branch> <n> components: ...` | More than `scatter` (3) components in one merge. |
-| co-change | `co-change A B <t>/<u> merges` | Together in `co_change` (75) % of the merges that changed one of them, and in at least `co_change_min` (3) merges. |
+| co-change | `co-change A B <t>/<u> merges` | Together in at least `co_change` (75) % of the merges that changed one of them, and in at least `co_change_min` (3) merges. |
 | hotspot | `hotspot <path> <n> merges` | A file in more than `hotspot` (5) merges. |
 | cycle | `cycle <n> components: ...` | More than `cycle` (3) components. |
 | misplaced | `misplaced A -> B (...)` | A lower layer that uses a component of the top layer (UI, CLI). |
 | fan-out | `fan-out A <n> components: ...` | More than `fan_out` (5) dependencies. Composition roots are exempt. |
-| friction | `friction rounds <branch> <n> rounds`, `friction reopened #<t> <n> merges: ...` | More than `review_rounds` (3) rounds; a ticket that merged two times. |
+| friction | `friction rounds <branch> <n> rounds`, `friction reopened #<t> <n> merges: ...` | More than `review_rounds` (3) rounds; a ticket that merged more than one time. |
 | runtime | `runtime A -> B (...)` | Two run-time components (`kind: service`, `job` or `store`) connected in code. |
 
 ### The architect

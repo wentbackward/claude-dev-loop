@@ -88,7 +88,7 @@ These tools are optional:
 
 - `flock`, for the locks of the heavy-job queue.
 - A systemd user session (`systemd-run --user`), for the memory cap of the queue.
-- `openssl` and `curl`, only for `setup-identities.sh`.
+- `openssl` and `curl`, for identity mode (`setup-identities.sh`, and `as-role.sh` with GitHub Apps).
 
 ### Install the plugin
 
@@ -256,8 +256,7 @@ apply them with `permissions.sh --apply`. The rules go into `.claude/settings.js
 
 See [Permission modes](#permission-modes).
 
-Setup commits its files on a branch, and the loop merges that branch. In a new repository without history,
-setup can commit directly to the base branch.
+Setup commits its files on a branch, and the loop merges that branch.
 
 If the project already has a `CLAUDE.md`, setup adds only the missing sections and keeps your text. A plugin
 update never changes `CLAUDE.md`. If you set up the project before the engineering standard existed, copy the
@@ -282,8 +281,8 @@ To start the loop, run `/dev-loop:dev-loop`, or say "work through the open ticke
    dependencies. The criteria describe behaviour. A criterion that is a file check or a `grep` is verified one
    time, at review. It never becomes a permanent test.
 2. **Implementers.** A maximum of 3 implementers work at the same time. Each one has one ticket and one
-   worktree (branch `feat/<n>-<slug>`). It writes the failing tests, then the code. It runs only the targeted
-   tests and the fast check. It pushes the branch and writes a
+   worktree (branch `feat/<n>-<slug>`). It writes the failing tests, then the code. It runs only the
+   targeted tests and the fast check (format and lint, which take seconds). It pushes the branch and writes a
    [notes file](docs/gate-and-merge.md#the-notes-file) for the PR. It never opens or merges a PR.
 3. **Review.** The `code-reviewer` examines each branch. It gives each finding a severity: MUST-FIX,
    SHOULD-FIX or NIT. The implementer corrects each MUST-FIX finding. The review repeats until
@@ -292,7 +291,8 @@ To start the loop, run `/dev-loop:dev-loop`, or say "work through the open ticke
    full checks one time on the result. The loop never merges a red train. See
    [The batch gate](docs/gate-and-merge.md#the-batch-gate).
 5. **Merge.** `merge-train.sh` merges the branches in order. It makes sure that each merged tree (the full set
-   of files) is the same as the gated tree. If the base changed, it asks for a new gate. See
+   of files) is the same as the gated tree. If the
+   base changed after the gate, it asks for a new gate. See
    [The merge](docs/gate-and-merge.md#the-merge).
 6. **Run and verify.** The orchestrator runs the jobs that a merged ticket added. The `verifier` agent checks
    the outputs. A deploy occurs only when the user is not in the middle of work with the system. The loop
@@ -324,13 +324,13 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | agent | `test-engineer` | Writes the minimum set of failing behaviour tests for a ticket, before the code. |
 | agent | `verifier` | Checks the outputs of a real run. Read-only. |
 | agent | `doc-auditor` | Compares the current-state docs and component cards with the code. Opens one ticket for each difference. Lists housekeeping in its report. Read-only. |
-| agent | `architect` | Reviews the architecture from the merge evidence. Proposes refactoring tickets and extraction-ladder steps. Read-only. |
-| agent | `scenario-writer` | Writes the holdout scenarios for a ticket, from the spec. See [Scenarios](docs/scenarios.md). |
+| agent | `architect` | Reviews the architecture from the merge evidence. Proposes refactoring tickets and steps on the extraction ladder (from a clean layer, to a package, to a separate service). Read-only. |
+| agent | `scenario-writer` | Writes the holdout scenarios for a ticket, from the spec. These are user scenarios that the coding agents never see. See [Scenarios](docs/scenarios.md). |
 | agent | `scenario-judge` | Judges one holdout scenario against the running system. The gate runs it. Read-only. |
-| hook | SessionStart (`session-start.sh`) | Shows the due and upcoming items of the [schedule](docs/schedule.md) when a session starts. |
+| hook | SessionStart (`session-start.sh`) | Shows the overdue, due and upcoming items of the [schedule](docs/schedule.md) when a session starts. |
 | hook | PreToolUse (`guard-role.sh`), the role guard | Refuses git commands that a stop condition forbids. Checks the arguments of targeted commands. Hides the scenario store from the coding agents. In identity mode, lets GitHub writes through only with the role of the agent. See [Permissions](docs/permissions.md). |
 | hook | PostToolUse (`format-on-edit.sh`) | Runs `format` on each edited file. |
-| hook | Stop (`stop-gate.sh`), the stop gate | Blocks the stop while `fast_check` is red or work is not committed. Gives up after 5 blocks. See [The stop gate](docs/gate-and-merge.md#the-stop-gate). |
+| hook | Stop (`stop-gate.sh`), the stop gate | Blocks the stop while `fast_check` is red or work is not committed. Gives up after 5 consecutive blocks. See [The stop gate](docs/gate-and-merge.md#the-stop-gate). |
 | script | `gate-train.sh` | Runs the batch gate on a train of branches. |
 | script | `merge-train.sh` | Merges a green train in order. |
 | script | `heavy.sh` | Runs a heavy command in a queue for the full machine. |
@@ -351,7 +351,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | script | `arch-evidence.sh` | Prints the architecture signals from the merge ledger, the cards and git. |
 | script | `as-role.sh` | Runs one command with the GitHub identity of a role. |
 | script | `setup-identities.sh` | Creates the GitHub identities of the roles. |
-| script | `github-protect.sh` | Creates the GitHub rulesets for identity mode. Dry run by default. |
+| script | `github-protect.sh` | Creates the GitHub rulesets (rules for branches on the server) for identity mode. Dry run by default. |
 
 The files in `scripts/lib/` are shared functions, not commands. `hooks/guard-role.py` contains the logic of
 the role guard.
@@ -374,7 +374,7 @@ the role guard.
 | [Schedule](docs/schedule.md) | Work at a set time, windows, the daily timer |
 | [Branch lifecycle](docs/branch-lifecycle.md) | When branches, worktrees, notes and logs go away |
 | [Current-state docs](docs/current-state-docs.md) | Docs that each merge keeps true, journals and the archive |
-| [Architecture](docs/architecture.md) | Component cards, the ratchet, the architect |
+| [Architecture](docs/architecture.md) | Component cards, the ratchet (a check that refuses new violations without a written reason), the architect |
 | [Scenarios](docs/scenarios.md) | Holdout scenarios, the `factory` preset (`collaborative` or `dark`) |
 | [Identities](docs/identities.md) | One GitHub identity for each role |
 
@@ -425,6 +425,7 @@ By default, the loop uses your own GitHub login. Optionally, each role gets its 
   - the repository, its gate worktree and the worktrees of the loop;
   - `~/.dev-loop/<repo>/`;
   - the lock directory of the heavy-job slots;
+  - the old temporary files that `heavy.sh` deletes (`heavy.clean_temp` and pytest folders);
   - in identity mode, `~/.config/dev-loop/`.
 - `status.sh` only reads these locations.
 - The scripts never push directly to the base branch, and the loop never force-pushes. The merge pushes a

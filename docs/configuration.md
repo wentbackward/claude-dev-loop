@@ -63,7 +63,7 @@ See [The heavy-job queue](gate-and-merge.md#the-heavy-job-queue).
 | `watchdog.stall_minutes` | `30` | The minutes without an event or output before the verdict of `status.sh` is `possibly stalled`. A suite that prints nothing until it ends can look stalled. Increase the value for such a suite. The heartbeat makes sure before it acts. |
 | `watchdog.wake_minutes` | `25` | The time to the fallback wake-up of the orchestrator while it waits. See [The heartbeat](status.md#the-heartbeat). |
 | `watchdog` | on | `"watchdog": false` turns the heartbeat off. `status.sh` still reads `stall_minutes` (default 30). |
-| `stop_gate.require_clean_tree`, `stop_gate.max_blocks` | `true`, `5` | The rules of the Stop hook. Untracked files count only when they are newer than the session. See [The stop gate](gate-and-merge.md#the-stop-gate). |
+| `stop_gate.require_clean_tree`, `stop_gate.max_blocks` | `true`, `5` | The rules of the Stop hook. Untracked files count only when they are not older than the session. See [The stop gate](gate-and-merge.md#the-stop-gate). |
 
 ## Merge and cleanup
 

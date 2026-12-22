@@ -68,8 +68,10 @@ A **train** is the list of approved branches, in merge order. The gate does thes
 3. With `docs`, it runs the [docs check](current-state-docs.md) for each branch.
 4. It runs `gate_setup`.
 5. With `architecture.check`, it runs the [architecture check](architecture.md).
-6. It runs the configured checks one time, on the top of the stack.
-7. With `scenarios`, it runs the [scenario stage](scenarios.md#the-scenario-stage).
+6. With `affected`, it runs the tests for the changed files.
+7. It runs the configured checks one time, on the top of the stack.
+8. With `scenarios`, it runs the [scenario stage](scenarios.md#the-scenario-stage). With `parallel`, this stage
+   runs at the same time as the checks.
 
 The exit status gives the result:
 
@@ -197,7 +199,10 @@ have their own entries next to that change, git sees a conflict and the train st
 <plugin>/scripts/merge-train.sh <branch-1> <branch-2> ...
 ```
 
-Give the same branches in the same order as for the gate. For each branch, the script does these steps:
+Give the same branches in the same order as for the gate. After a stop, give only the branches that are not
+merged yet, in the same order.
+
+For each branch, the script does these steps:
 
 1. It replays the branch on the current base.
 2. It makes sure that the tree (the full set of files) is exactly the gated tree. If the base moved and the
@@ -265,7 +270,8 @@ Other rules keep the load low:
 
 ## The stop gate
 
-The Stop hook blocks the end of a reply in two cases. After 5 blocks (`stop_gate.max_blocks`) it gives up.
+The Stop hook blocks the end of a reply in two cases. After 5 consecutive blocks
+(`stop_gate.max_blocks`) it gives up.
 
 - `fast_check` is red.
 - Work is not committed: a changed tracked file, or an untracked file that is not older than the session.

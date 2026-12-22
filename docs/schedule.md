@@ -44,7 +44,7 @@ Other facts:
   on clock times, so Linux and macOS give the same result.
 - A line that starts with `- ` and has an incorrect format is ignored. The scripts name it on stderr and in
   `doctor.sh`.
-- Only one writer (the orchestrator) can use the file at a time. `add` and `done` do not lock it.
+- The scripts assume that there is only one writer (the orchestrator). `add` and `done` do not lock the file.
 
 ## Turn the schedule on
 

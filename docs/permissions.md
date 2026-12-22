@@ -46,8 +46,8 @@ You commit this file. It gets the rules of `templates/settings.json` and the rul
   such as `--onto`, asks;
 - `gh issue` and `gh pr` with `view`, `list`, `create`, `comment` and `edit`; also `gh issue close`,
   `gh pr diff` and `gh pr checks`;
-- exactly `git push -u <remote> HEAD`. This is the only push that the loop makes: the implementer pushes its
-  checked-out branch;
+- exactly `git push -u <remote> HEAD`. This is the only push command that an implementer types: it
+  pushes its checked-out branch;
 - one exact rule for each command of `fast_check` and `checks`. A command `a && b` gets one rule for each
   part;
 - with `targeted`, one `Bash(<prefix> *)` for each accepted entry (`Bash(<prefix>*)` when it ends in `/`). The
@@ -291,8 +291,8 @@ reason.
 **`gh` commands** are outside the git guard. The permission rules, and the role checks in identity mode, apply
 to gh writes such as `gh pr merge`, `gh api` and `gh release`.
 
-**Test:** `tests/guard-diff.py` runs a fixed set of commands and random shell texts through bash with a fake
-`git`. It fails when bash would push to the base branch and the guard permits the command.
+**Test:** `tests/guard-diff.py` runs a fixed set of commands and seeded random shell texts (the same
+texts in each run) through bash with a fake `git`. It fails when bash would push to the base branch and the guard permits the command.
 
 ### What it does not find
 
