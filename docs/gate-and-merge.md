@@ -332,6 +332,9 @@ slot.
   command waits (`all 2 slots busy, waiting`) until a slot is free.
 - **The locks** are not in a repository. They are in the folder `$XDG_RUNTIME_DIR/dev-loop-heavy-slots`.
   Without `XDG_RUNTIME_DIR` (for example on macOS), the folder is in `$TMPDIR`, else in `/tmp`.
+  - With `flock`, the system releases the lock when `heavy.sh` stops.
+  - Without `flock`, bash creates the file `slot<n>.d/pid` with the process number of the owner. If the owner
+    stops without a release, the next job that tries the slot removes the file.
 - **The memory cap.** With `heavy.memory_max` (for example `"8G"`), the command runs in a temporary systemd
   user scope (`systemd-run --user --scope -p MemoryMax=...`). The cap applies to the command and all its child
   processes. The system stops a suite that uses too much, and the machine continues to operate. Without a
@@ -341,8 +344,7 @@ slot.
   outside that range.
 - **Old temporary files.** Before each run, `heavy.sh` deletes these entries:
   - the matches of the `heavy.clean_temp` globs that are older than `heavy.clean_temp_minutes`;
-  - the pytest base directories, but not the newest 5;
-  - dead locks.
+  - the pytest base directories, but not the newest 5.
 
 Other rules keep the load low:
 

@@ -14,6 +14,13 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     directory.
 - The gate ends with exit 2 when git cannot check out a branch in the gate worktree (#159). Before, a file in the
   way could give a green train without the branch.
+- Without `flock`, the heavy-job queue gives each slot to only one job (#163; not run on macOS).
+  - Before, the lock was a directory that `mkdir` creates. The `mkdir` of uutils coreutils 0.10.0 can succeed
+    for two processes at once. More jobs than `heavy.slots` could then run.
+  - Now bash creates the lock file `slot<n>.d/pid`, and the system lets only one process create it.
+  - A job that waits also gets the slot of a job that crashed. Before, only a new `heavy.sh` released it.
+  - When `heavy.sh` cannot write its lock file (for example on a full disk), it stops with an error.
+  - A process never removes the lock of another live process. With `flock`, the queue is as before.
 - A stacked branch does not add a log entry twice (#152).
   - The rule applies with `merge.union_files`. The gate leaves out the commits that a branch shares with an
     earlier branch of the same train. It prints their number and hashes.

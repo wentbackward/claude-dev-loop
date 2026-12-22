@@ -1917,3 +1917,31 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - `git diff-tree --cc`. It does not show a merge with `-s ours`, so it hides a loss.
   - To compare the replayed branch with a merge of the full branch into the stack. The two can be equal when the
     merge commit removed a change of a lower branch, so this also hides a loss.
+
+## 2026-12-21 — Without `flock`, the slot lock is a file that bash creates (#163)
+
+- **Decision:** the lock of a slot is the file `slot<n>.d/pid`. `heavy.sh` creates it with `set -C` (noclobber).
+  - The file contains only the process number of the owner. The directory stays, but it is not the lock.
+  - A process removes a dead lock only when it has the second lock `pid.stale`. It reads the owner again first.
+    If it stops at that point, the next process releases `pid.stale` in the same way.
+  - If it stops at that point and a new process gets its number, the slot stays busy until that process ends.
+    `pid.stale` has no maximum age: a process that slept could then remove the new lock of another process.
+  - An empty file is a dead lock after one minute. The owner stopped before it wrote its number.
+  - When `heavy.sh` cannot create or write a lock file (for example on a full disk), it stops with an error.
+  - Each try for a slot looks for a dead lock, not only the start of `heavy.sh`.
+  - `heavy.sh` releases a lock only when the file contains its own process number.
+- **Reason:** for a new file, bash uses `O_EXCL`, also in version 3.2. The system then lets one process create it.
+  - On a machine with uutils coreutils 0.10.0, 8 processes tried to create one new name in 200 rounds. `mkdir`
+    had more than one winner in 123 rounds, `set -C` and `ln` in none.
+  - Earlier versions of the plugin can run at the same time. They respect the directory, and they remove a lock
+    when `pid` contains more than a number.
+  - A small risk stays with an earlier version, in the short time before an owner writes its number:
+    - If the earlier version made the directory only, a new version can take the slot too.
+    - If the new version made an empty file, an earlier version that starts removes the directory.
+  - All users of a lock directory must share one process number space. Two containers without `flock` must not
+    use the same lock directory, because each sees the owner in the other as dead. This was also true before.
+- **Alternatives:**
+  - `ln` of a unique file. It is also a program that each system supplies, and it needs one more file for each
+    process.
+  - To move the dead lock away with `mv`. It can move the new lock of another process.
+  - `flock` through Python or Perl. A system can have neither.

@@ -831,7 +831,7 @@ if command -v gh >/dev/null 2>&1; then
   gh_login=no
   if gh auth status >/dev/null 2>&1; then ok "gh (authenticated)"; gh_login=yes; else missing "gh is not logged in (gh auth login)"; fi
 else missing "gh (GitHub CLI) for issues and PRs"; fi
-if command -v flock >/dev/null 2>&1; then ok "flock"; else optional "flock not found: heavy.sh uses lock directories"; fi
+if command -v flock >/dev/null 2>&1; then ok "flock"; else optional "flock not found: heavy.sh uses lock files that bash creates"; fi
 if command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
   ok "systemd user scopes (heavy.memory_max is enforced)"
 else optional "no systemd user manager: heavy.memory_max is not enforced"; fi
