@@ -440,7 +440,7 @@ By default, the loop uses your own GitHub login. Optionally, each role gets its 
 ## Developing the plugin
 
 ```bash
-make check     # manifests, shellcheck, ruff, then tests/smoke.sh and tests/identity.sh (no network)
+make check     # manifests, shellcheck, ruff, smoke and identity tests, in parallel (DEV_LOOP_TEST_JOBS=1: in sequence)
 ```
 
 `tests/smoke.sh` makes a temporary repository with a local bare origin and a fake `gh`. It covers:

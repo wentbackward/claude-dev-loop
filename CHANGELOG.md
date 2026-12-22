@@ -4,6 +4,13 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- A stacked branch does not add a log entry twice (#152).
+  - The rule applies with `merge.union_files`. The gate leaves out the commits that a branch shares with an
+    earlier branch of the same train. It prints their number and hashes.
+  - All other commits replay, also those of a lower branch that merged in an earlier train. When this makes a
+    double entry, the train stops with exit 3 and names the file. Rebase the branch with `git rebase --onto`.
+  - The gate prints `TRAIN double entry in <file>: <entry>` when it finds the double after the replay.
+  - The gate prints a note when a branch replays no commits.
 - The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
   gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
   skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
@@ -29,9 +36,12 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     `docs/architecture.md`, `docs/scenarios.md` and `docs/identities.md`.
   - Commands for a terminal use `<plugin>`, the folder of the installed plugin. `${CLAUDE_PLUGIN_ROOT}` is
     empty in a terminal.
-- The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
-  gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
-  skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
+- The heavy-job queue no longer needs bash 4.1 (#137; not run on bash 3.2). `scripts/heavy.sh` opened its
+  slot lock with `exec {fd}>`, which bash 3.2 (the stock macOS bash) does not know, so the queue could fail
+  on macOS when `flock` was installed. The lock now uses the fixed descriptor 9. Slots, waiting and release
+  are the same.
+  Descriptor 9 is reserved: a command run through `heavy.sh` no longer inherits a descriptor 9 of its caller.
+  Without `flock`, a lock directory that is not writable is now an error; before, `heavy.sh` waited forever.
 
 ## 0.10.0 — 2026-11-22
 

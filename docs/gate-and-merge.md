@@ -80,7 +80,7 @@ The exit status gives the result:
 | 0 | `TRAIN GREEN`. The merge can start. |
 | 1 | `TRAIN RED`. |
 | 2 | A usage or configuration error. |
-| 3 | A rebase conflict. |
+| 3 | A rebase conflict, or a double entry in a file of `merge.union_files`. |
 
 **Never merge a red train**, also when the failure looks like a flake (a test that fails at random). Run the
 gate again. If it is still red, bisect: gate a half of the train, then the other half, until you find the
@@ -173,6 +173,8 @@ have their own entries next to that change, git sees a conflict and the train st
 
 ### When the train still stops
 
+- The base already has the full entry that the branch adds. See
+  [Stacked branches](#stacked-branches-and-the-logs).
 - In a hunk, a side changed or deleted existing lines. Examples are a changed entry next to a new one, or a
   deletion against a change.
 - Both sides created the file with different content (add/add).
@@ -181,6 +183,49 @@ have their own entries next to that change, git sees a conflict and the train st
 - The driver fails.
 - git is older than 2.43. Each merge of a listed file is then a conflict, never a different diff.
 - The conflict is in a file that is not in the list.
+
+### Stacked branches and the logs
+
+Branch B is stacked on branch A when B starts from a commit of A. A squash merge gives the changes of A a new
+commit on the base, but B still has the original commits of A. A second replay of these commits would add the
+entries of A to the logs two times.
+
+With `merge.union_files`, the gate leaves out the commits that B shares with an earlier branch of the same train.
+A can be anywhere below B in the train, and it can get new commits after B started from it. The shared commits are
+already in the stack, so no change is lost. The gate compares commit hashes, not texts. It prints the commits:
+
+```
+left out of <branch>: <n> commit(s) that an earlier branch of the train has: <short hashes>
+```
+
+When no commit of a branch stays after its replay, the gate prints
+`NOTE <branch> replays no commits: it adds nothing to the train`. The train continues.
+
+The merge starts from the gated commits (`train-<branch>`). Thus it replays the same commits as the gate, also
+when a train merges in parts.
+
+All other commits replay. This includes the commits of A when A merged in an earlier train, and the commits of the
+old version of a `-vN` branch. The gate cannot know that the base still has these changes, for example after a
+revert. Two checks prevent a double entry:
+
+- The merge driver stops when the base already has all the lines that the branch adds in a hunk, as one block.
+- After the replay of each branch, the gate counts the entries in the listed files. The train stops when an
+  entry is there more times than on the base and more times than on the branch. The output is
+  `TRAIN double entry in <file>: <entry>`.
+
+An entry is a list item at the start of a line, with its indented lines, or a full Markdown section. The gate
+compares entries only below the same headings. Thus two decisions that both contain
+`- **Alternatives:** none.` stay whole. The train can also stop when no entry is double:
+
+- Two branches add exactly the same entry.
+- Two branches add different entries below exactly the same headings, and the entries have an equal list item. An
+  example is `- Accepted.` below `## 2026-01-31` and `### Status` in both. Give each entry its own heading.
+
+These checks do not find an entry of A when the base changed its text or moved it below a different heading after B
+started from A. In that case, rebase B.
+
+For a double entry, the train stops with exit 3 and names the files. Rebase B with
+`git rebase --onto <remote>/<base> <old head of A> <B>`, and publish it with `repush.sh`.
 
 ### Other facts
 
@@ -215,7 +260,7 @@ For each branch, the script does these steps:
 4. It opens the PR from the notes file, if there is none. It removes a `#` at the start of the title.
 5. It squash-merges exactly that head. The squash commit has the gated tree.
 
-The replay uses the same driver for `merge.union_files` as the gate. If the base got a new log entry after the
+The replay takes the commits of the branch from `train-<branch>`. It uses the same driver for `merge.union_files` as the gate. If the base got a new log entry after the
 gate, the tree is different. You must then run the gate again, but a rebase is not necessary.
 
 | Exit | Meaning |
