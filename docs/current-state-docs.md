@@ -30,7 +30,8 @@ true.
   [Journals and the archive](#journals-and-the-archive).
 - **The map** says which docs describe which code. `paths` are shell globs for the full path in the
   repository. `*` also matches `/`: `src/api/*` includes `src/api/v1/users.py`.
-- **`prd`** names one or more PRD or spec files. They are the intent. Features is the state.
+- **`prd`** names one or more PRD or spec files. They are the intent. Without `prd`, the intent is the spec
+  that `CLAUDE.md` names. Features is the state.
 
 ## The agents
 
@@ -71,7 +72,8 @@ cannot change the rules of its own check.
 
 ## The slice loop
 
-The orchestrator divides the PRD into tickets in small parts, never the full PRD at the start.
+With `docs`, the orchestrator divides the PRD into tickets in small parts, never the full PRD at the start.
+Without `docs`, it makes all the tickets of the spec at the start.
 
 1. It keeps the difference between the PRD and Features in the planned list. Each entry links to its ticket.
 2. At the start of a session, and when the list is almost empty, it makes tickets for the next part.

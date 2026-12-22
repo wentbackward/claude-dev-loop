@@ -25,7 +25,9 @@ The spec is `{{SPEC_PATH}}`. It is the source of truth.
 ## Workflow loop (repeat until the spec's Definition of Done is met)
 
 1. **Tickets.** Create one GitHub issue per work item of the spec's work breakdown, with acceptance
-   criteria, dependencies and labels. Keep issues current. Close them through `Closes #n` on merge.
+   criteria, dependencies and labels. With `docs` in `.dev-loop.json`, create only the next part, never the
+   whole PRD at the start (the `dev-loop` skill's section 1a). Keep issues current. Close them through
+   `Closes #n` on merge.
 2. **Branch per ticket:** `feat/<issue>-<slug>` (or `fix/`, `chore/`, `docs/`), each in its own worktree.
 3. **Test first.** Write failing tests for the behavioural acceptance criteria, then the code. Write the
    minimum set that guards the likely regressions (test economy, see the Engineering standard). A criterion
@@ -62,7 +64,7 @@ The current-state docs say what the system does now: {{DOCS_ASPECTS_E_G_FEATURES
   spec whose work has all merged.
 - **Same branch as the code.** Every branch updates the docs it makes untrue. Each ticket names its doc
   sections and components (`Docs:` and `Components:` lines). For a feature, the branch's first commit changes
-  Features to the intended state. The ticket's planned entry moves to Features before the ticket merges.
+  Features to the intended state, and the ticket's planned entry moves to Features before the ticket merges.
 - **Audited.** The read-only `doc-auditor` compares the docs with the code every `docs.audit_every` merges
   and before a release. It opens one ticket per drift (a mismatch between the docs and the system).
 - **Notes `## Docs`** (required): the doc changes, or `none: <reason>`. The gate's docs check is red for

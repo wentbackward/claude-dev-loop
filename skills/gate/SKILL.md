@@ -204,8 +204,8 @@ A red stage prints these lines:
   never named);
 - `scenarios red: ...` with the mean.
 
-Send the implementer only the `missing` line of its scenarios. Never send the scenario file, the judge's
-evidence or anything from `train-scenario-results.jsonl`, `train-scenario-judge/` or
+Send the implementer only the `<missing>` text of its scenarios. Never send a scenario's id, title or file,
+the judge's evidence or anything from `train-scenario-results.jsonl`, `train-scenario-judge/` or
 `train-scenarios-run.log`. Those hold the evidence, the sealed ids and their results, for the human. Never
 point an implementer, test-engineer or reviewer at the logs directory.
 

@@ -29,22 +29,31 @@ For each branch, the script does these steps:
 Once the whole train has merged, it deletes the train's `train-<branch>` refs. The notes files live in the
 directory that `${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh notes-dir` prints.
 
-A "kept local ..." line names a branch that the script left, and why: a worktree with changes, a locked
-worktree, or local commits that were not merged. Finish or save that work, then let `cleanup.sh` remove the
-branch. For a worktree kept for its changes, run `cleanup.sh --apply --include worktrees` after a dry run. It
-archives the worktree's patch and untracked files first. Never use `git worktree remove --force`.
+A "kept local ..." line names a branch that the script left, and why:
+
+| reason in the line | what to do |
+|--------------------|------------|
+| `it has commits that were not merged` | Finish or save that work. |
+| `the main checkout has it checked out` | Check out the base branch in the main checkout. |
+| `its worktree <path> is locked` | Find out who locked it, and why. Finish or save its work. Unlock it only when nobody uses it. |
+| `its worktree <path> holds ignored files that are not build output (<file>)` | Save the files that are still needed (never read `.env` or credential files). `merge.rebuildable` lists the build output. |
+| `its worktree <path> has changes` | Finish or save that work. Or run `cleanup.sh` (a dry run), then `cleanup.sh --apply --include worktrees`. It archives the worktree's patch and untracked files first. |
+| `git branch -D failed` | Run `git branch -D <branch>` to see the error, and correct the cause. |
+
+Then let `cleanup.sh` remove the branch. Never use `git worktree remove --force`.
 
 ## Exit codes
 
 | exit | meaning | what to do |
 |------|---------|------------|
 | 0 | all merged | Read any "kept local" lines, comment on the issues, start the next tickets. |
+| 2 | usage or configuration error, or a failed git step | Read the message. It names the cause: for example no branch given, no `gh`, no gate worktree, or a failed `git fetch`. Correct it. Then run the script again with the branches not merged yet. |
 | 3 | replay conflict (see "Exit 3" below) | The base changed under the train. Have the implementer rebase the branch and publish it with `repush.sh <branch>` (never a force push). Review the change. Gate the `<branch>-vN` that it reports. |
 | 4 | tree differs from the gated one | The base moved since the gate. Gate the remaining branches again. |
-| 5 | notes file missing | Write it (ask the implementer), then run the script again. |
+| 5 | notes file missing, and the branch has no PR | Write it (ask the implementer), then run the script again. |
 | 6 | branch changed since the gate | Someone pushed after the gate. Review the branch and gate it again. |
 | 7 | PR not merged | Read the message (branch protection, checks). Fix the cause and run the script again. |
-| 8 | not gated green | Run the gate skill first, with exactly these branches. |
+| 8 | not gated green, or `train-<branch>` is no longer the gated head | If the message names the green train still to merge and these are its branches, run the script again with exactly that list. Otherwise run the gate skill first, with exactly these branches. |
 | 9 | approval missing (identity mode) | The pushed merge commit dismissed the approval. Have a fresh code-reviewer confirm that it brings in only the base (`git diff <base> <head>` is the branch's own change) and approve again. Then run the script again with the branches not merged yet. It merges the pushed head, with no second push. |
 
 **Exit 3.** The line `MERGE conflict in: <files>` names the files. A conflict in the `merge.union_files` gives

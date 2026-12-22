@@ -33,7 +33,7 @@ absolute paths into their prompts.
    - Agent lifetimes are in section 3a.
 5. Run `gh issue list --state open` and `git worktree list`. Find work in flight (branches pushed, notes files
    written, agents to resume) before you start new work.
-   - With `docs.prd`, slice the next part of the gap into tickets (section 1a).
+   - With `docs`, slice the next part of the gap into tickets (section 1a).
    - With `architecture`, run `${CLAUDE_PLUGIN_ROOT}/scripts/arch-evidence.sh`. Start the architect when it
      exits 1 (section 7b).
 6. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run).
@@ -80,8 +80,12 @@ only for work that is planned or scheduled.
 
 ## 1. Tickets
 
-- At the start of a project (or a new spec section), create one GitHub issue per work item of the spec's work
-  breakdown. In identity mode: `${CLAUDE_PLUGIN_ROOT}/scripts/as-role.sh orchestrator gh issue create ...`.
+- Create one GitHub issue per work item of the spec's work breakdown. When you create them depends on `docs`
+  in `.dev-loop.json` (`docs` with empty `aspects` counts as no `docs`):
+  - Without `docs`: create all of them at the start of a project (or of a new spec section).
+  - With `docs`: create only the next part, as section 1a says. Never create all of them at the start.
+- In identity mode, create issues with
+  `${CLAUDE_PLUGIN_ROOT}/scripts/as-role.sh orchestrator gh issue create ...`.
 - Each issue has the acceptance criteria as a checklist, the dependencies (`Depends on #n`), labels, and a
   milestone if the project uses them.
 - Write the criteria as behaviour that a user or caller can observe (input or state -> outcome).
@@ -99,9 +103,9 @@ only for work that is planned or scheduled.
 ## 1a. The slice loop: from the PRD to small tickets (`docs` in `.dev-loop.json`)
 
 - **Intent and state, kept apart.** `docs.prd` names the PRD (product requirements document) or spec files:
-  the intent. Features says what is built. The **gap** is what the PRD requires that Features does not list as
-  built. Keep the gap explicit in the planned list (`docs.planned`): one line per item, each linking its
-  ticket.
+  the intent. Without `docs.prd`, the intent is the spec that `CLAUDE.md` names. Features says what is built.
+  The **gap** is what the PRD requires that Features does not list as built. Keep the gap explicit in the
+  planned list (`docs.planned`): one line per item, each linking its ticket.
 - **Slice as you go.** Slice the next part of the gap into tickets at the start of a session, and whenever the
   planned list runs low (fewer open tickets ready to start than free implementers). Never slice the whole PRD
   upfront.
@@ -141,8 +145,9 @@ Report: per scenario the file, id, title, required, and new or changed; the open
 ```
 
 - **List them in the issue:** comment the new and changed scenarios on the ticket, titles only (`id`, title,
-  `required`, new or changed). Never give a scenario's body, steps or file path: the implementer reads the
-  issue.
+  `required`, new or changed). The user needs the titles to find the scenarios in the store. Never give a
+  scenario's body, steps or file path: the implementer reads the issue. Never comment the result of a scenario
+  there.
 - **Sealed scenarios** (`scenarios.sealed`): list sealed scenarios only as a count ("and 2 sealed scenarios"),
   never by id or title. Tell them apart per file with this command (exit 0: sealed):
 
@@ -152,8 +157,9 @@ Report: per scenario the file, id, title, required, and new or changed; the open
 
 - Scenarios are where the user looks. The user may edit them in the store, and the user's edits win.
 - **A red scenario goes to the implementer as the missing behaviour only:** one line in user terms ("closing a
-  position leaves its alert active"). Never give the scenario's id, title, text, steps or file. Never describe
-  a sealed scenario, only count it.
+  position leaves its alert active"). Never give the scenario's id, title, text, steps or file. The issue
+  lists ids and titles, but the implementer must not learn which of them is red: it corrects the behaviour,
+  and does not fit the code to a scenario. Never describe a sealed scenario, only count it.
 - **Never put the store path** (`scenarios.dir`, the output of `paths.sh scenarios`) or a scenario's text in
   an implementer, test-engineer or code-reviewer prompt. Only the scenario agents get the store.
 
@@ -341,8 +347,8 @@ heavy-job queue.
     its notes;
   - baseline entries that it fixed but kept.
 - **scenario <id> unsatisfied**: with `scenarios`, the running system missed a holdout scenario. Bisect as for
-  RED. Then send the culprit's implementer only the `missing` text after the colon. Never send the scenario,
-  its id's file or the judge's evidence. Sealed scenarios are only a count: never forward them.
+  RED. Then send the culprit's implementer only the `missing` text after the colon. Never send the scenario's
+  id, title, text or file, or the judge's evidence. Sealed scenarios are only a count: never forward them.
 - **<check> stalled: no output for <n> min**: the check has `stall_minutes` and its log stopped growing, so
   the gate stopped its process group. Read the log tail. A hung test or server is a failure (RED, below). A
   suite that is only slow and silent needs a higher `stall_minutes`.
@@ -389,7 +395,8 @@ After merging:
    signal over its threshold), run the architecture review (section 7b).
 
 A ticket closed without a merge (dropped, superseded): close its PR. Then delete its branch with
-`cleanup.sh --apply --include closed`, after the user's OK. Branches replaced by a merged `-vN` version are
+`cleanup.sh --apply --include closed`, after the user's OK. With `factory` `dark`, a plain
+`cleanup.sh --apply` deletes it without asking (section 8a). Branches replaced by a merged `-vN` version are
 classified `superseded` and go with a plain `cleanup.sh --apply`.
 
 Stacked branches: after the lower branch merges, do these steps:

@@ -149,7 +149,11 @@ The plugin replaces the copies. The project-specific knowledge in them stays.
    gate (checks, slots, memory cap, port variable, temp cleanup, setup commands) into `.dev-loop.json`.
 2. Inside the repository, on the setup branch:
    - Delete the shadowing agents.
-   - Delete the duplicate hooks and their `hooks` entries in `.claude/settings.json`.
+   - Retire the duplicate hooks. Their `hooks` entries in `.claude/settings.json` are the owner's step, as in
+     step 3: never edit that file yourself.
+     1. Show the owner the exact entries to delete.
+     2. Wait until the owner has deleted them.
+     3. Then delete the hook scripts that no entry uses any more.
    - Delete stale `.gitignore` lines for their state files.
    - Replace the `CLAUDE.md` workflow sections with the template's.
    - Tell the session in `CLAUDE.md` to work through the `dev-loop` skill, and not to write gate, merge, queue
