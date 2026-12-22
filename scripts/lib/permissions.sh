@@ -153,21 +153,106 @@ dl_perm_feature_patterns() {
 
 # dl_perm_project_rules: "<list><TAB><rule>" lines for the project's shared settings beyond the template: the
 # one exact push the loop makes (the checked-out branch to the remote; a wildcard would also allow any extra
-# argument), the one exact rebase (onto the remote base), prompts for a push that names the base branch or
-# deletes a loop branch, and one exact rule per project command. No rule ends in ":*", which Claude Code
-# reads as a trailing " *".
+# argument), the one exact rebase (onto the remote base), the one exact update of the local base, and one exact
+# rule per project command. No rule ends in ":*", which Claude Code reads as a trailing " *".
 dl_perm_project_rules() {
-  local pattern command
-  printf 'allow\tBash(git push -u %s HEAD)\n' "$DL_REMOTE"
+  local command
+  printf 'allow\t%s\n' "$(dl_perm_push_rule)"
   printf 'allow\tBash(git rebase %s/%s)\n' "$DL_REMOTE" "$DL_BASE"
-  printf 'ask\tBash(*git*push* %s)\nask\tBash(*git*push* %s *)\n' "$DL_BASE" "$DL_BASE"
-  printf 'ask\tBash(*git*push*:%s)\nask\tBash(*git*push*:%s *)\n' "$DL_BASE" "$DL_BASE"
-  while IFS= read -r pattern; do
-    [ "$pattern" = "*" ] || printf 'ask\tBash(*git*push* :%s)\n' "$pattern"
-  done < <(dl_perm_feature_patterns)
+  printf 'allow\tBash(git merge --ff-only %s/%s)\n' "$DL_REMOTE" "$DL_BASE"
   while IFS= read -r command; do
     printf 'allow\tBash(%s)\n' "$command"
   done < <(dl_perm_project_commands)
+}
+
+# dl_perm_push_rule: the allow rule of the loop's one push. Each version of permissions.sh wrote it, so it also
+# shows that the rules were applied before (dl_perm_asks_declined).
+dl_perm_push_rule() {
+  printf 'Bash(git push -u %s HEAD)\n' "$DL_REMOTE"
+}
+
+# dl_perm_guard_on: true when the git guard reads the commands of this project (the default; it needs python3).
+dl_perm_guard_on() {
+  [ "$(cfg guard)" != false ] && command -v python3 >/dev/null 2>&1
+}
+
+# dl_perm_release_unattended: true when the loop may publish without a question ("release.unattended", only in
+# dark mode).
+dl_perm_release_unattended() {
+  dl_factory_decides && [ "$(cfg release.unattended)" = true ]
+}
+
+# dl_perm_guard_asks: ask rules, one per line, for what the git guard refuses (pushes of tags, of the base branch
+# and of deletions, commands that git runs for an option, a forced worktree removal). They match text and not
+# commands, so they also stop a harmless command that quotes one. Wanted only without the guard.
+dl_perm_guard_asks() {
+  local pattern
+  printf 'Bash(%s)\n' "*git*push*--tags*" "*git*push*--follow-tags*" "*git*push*refs/*" "*git*push*--mirror*" \
+    "*git*push*--all*" "*git*push*--delete*" "*git*push* -d *" "*git*push* -d" "*git*worktree*remove*--force*" \
+    "*git*worktree*remove* -f*" "*git*rebase*--exec*" "*git*rebase* -x*" "*git*fetch*--upload-pack*" \
+    "*git*pull*--upload-pack*" "*git* -c *fetch*" "*git* -c *pull*" \
+    "*git*push* $DL_BASE" "*git*push* $DL_BASE *" "*git*push*:$DL_BASE" "*git*push*:$DL_BASE *"
+  while IFS= read -r pattern; do
+    [ "$pattern" = "*" ] || printf 'Bash(*git*push* :%s)\n' "$pattern"
+  done < <(dl_perm_feature_patterns)
+}
+
+# dl_perm_cleanup_ask ROOT: the ask rule for cleanup.sh --apply of the plugin at ROOT (it deletes branches).
+dl_perm_cleanup_ask() {
+  printf 'Bash(%s/cleanup.sh *--apply*)\n' "$(dl_perm_script_dir "$1")"
+}
+
+# dl_perm_known_asks ROOT KIND: every ask rule that this or an earlier version of permissions.sh writes into the
+# KIND settings (shared or local) in some mode, one per line.
+dl_perm_known_asks() {
+  if [ "$2" = local ]; then dl_perm_cleanup_ask "$1"; return; fi
+  printf '%s\n' "Bash(git tag *)" "Bash(*gh release *)"
+  dl_perm_rules "$1/templates/settings.json" ask
+  dl_perm_guard_asks
+}
+
+# dl_perm_obsolete_asks ROOT KIND FILE: the ask rules in FILE that permissions.sh wrote and that the present mode
+# and version do not want, one per line. Bash(git tag *) can be the owner's own rule: it counts only together
+# with Bash(*gh release *), which each version that wrote it wrote too.
+dl_perm_obsolete_asks() {
+  local rule listed known wanted
+  listed=$(dl_perm_rules "$3" ask)
+  known=$(dl_perm_known_asks "$1" "$2")
+  wanted=$(dl_perm_wanted "$1" "$2" | awk -F'\t' '$1 == "ask" { print $2 }')
+  while IFS= read -r rule; do
+    printf '%s\n' "$known" | grep -qxF -- "$rule" || continue
+    printf '%s\n' "$wanted" | grep -qxF -- "$rule" && continue
+    [ "$rule" = "Bash(git tag *)" ] && ! printf '%s\n' "$listed" | grep -qxF "Bash(*gh release *)" && continue
+    printf '%s\n' "$rule"
+  done < <(printf '%s\n' "$listed" | awk 'NF && !seen[$0]++')
+}
+
+# dl_perm_asks_declined ROOT: true when the owner removed all ask rules of the plugin from the shared settings:
+# the rules were applied before (the loop's push is allowed) and no ask rule of any version is left.
+dl_perm_asks_declined() {
+  local rule asks shared="$DL_ROOT/.claude/settings.json"
+  dl_perm_rules "$shared" allow | grep -qxF -- "$(dl_perm_push_rule)" || return 1
+  asks=$(dl_perm_rules "$shared" ask)
+  while IFS= read -r rule; do
+    printf '%s\n' "$asks" | grep -qxF -- "$rule" && return 1
+  done < <(dl_perm_known_asks "$1" shared)
+  return 0
+}
+
+# dl_perm_missing ROOT KIND FILE: the wanted rules of KIND that FILE lacks, "<list><TAB><rule>" lines, once each,
+# without the ask rules when the owner declined them; an additionalDirectories entry is there when either project
+# settings file lists it or a directory holding it.
+dl_perm_missing() {
+  local list rule declined=""
+  dl_perm_asks_declined "$1" && declined=yes
+  while IFS=$'\t' read -r list rule; do
+    if [ "$list" = additionalDirectories ]; then
+      dl_perm_dir_covered "$rule" "$DL_ROOT/.claude/settings.json" "$DL_ROOT/.claude/settings.local.json" ||
+        printf '%s\t%s\n' "$list" "$rule"
+    elif [ "$list" != ask ] || [ -z "$declined" ]; then
+      dl_perm_rules "$3" "$list" | grep -qxF -- "$rule" || printf '%s\t%s\n' "$list" "$rule"
+    fi
+  done < <(dl_perm_wanted "$1" "$2") | awk '!seen[$0]++'
 }
 
 # dl_perm_targeted_entries: the project's "targeted" entries, one per line, blanks squeezed; an entry with a
@@ -212,17 +297,22 @@ dl_perm_targeted_rules() {
   }'
 }
 
-# dl_perm_template_rules TEMPLATE: "<list><TAB><rule>" lines of the template's allow, ask and deny rules.
+# dl_perm_template_rules TEMPLATE: "<list><TAB><rule>" lines of the template's allow, ask and deny rules, without
+# the questions for tags and releases when the loop may publish.
 dl_perm_template_rules() {
-  local list rule
+  local list rule unattended=""
+  dl_perm_release_unattended && unattended=yes
   for list in allow ask deny; do
-    while IFS= read -r rule; do printf '%s\t%s\n' "$list" "$rule"; done < <(dl_perm_rules "$1" "$list")
+    while IFS= read -r rule; do
+      case $unattended$list$rule in "yesaskBash(git tag "* | "yesaskBash(gh release "*) continue ;; esac
+      printf '%s\t%s\n' "$list" "$rule"
+    done < <(dl_perm_rules "$1" "$list")
   done
 }
 
 # dl_perm_plugin_rules ROOT: "<list><TAB><rule>" lines for the plugin's scripts (with and without arguments),
 # heavy.sh with each project command, as-role.sh with the implementer's push, and a prompt for
-# cleanup.sh --apply (it deletes branches).
+# cleanup.sh --apply, except in dark mode (the loop then deletes branches without a question).
 dl_perm_plugin_rules() {
   local dir name command
   dir=$(dl_perm_script_dir "$1")
@@ -233,7 +323,7 @@ dl_perm_plugin_rules() {
     printf 'allow\tBash(%s/heavy.sh %s)\n' "$dir" "$command"
   done < <(dl_perm_project_commands)
   printf 'allow\tBash(%s/as-role.sh implementer git push -u %s HEAD)\n' "$dir" "$DL_REMOTE"
-  printf 'ask\tBash(%s/cleanup.sh *--apply*)\n' "$dir"
+  dl_factory_decides || printf 'ask\t%s\n' "$(dl_perm_cleanup_ask "$1")"
 }
 
 # dl_perm_wanted ROOT KIND: the rules the loop needs in the shared (.claude/settings.json) or local
@@ -244,6 +334,7 @@ dl_perm_wanted() {
       dl_perm_template_rules "$1/templates/settings.json"
       dl_perm_project_rules
       dl_perm_targeted_rules "$1"
+      dl_perm_guard_on || dl_perm_guard_asks | awk '{ print "ask\t" $0 }'
       ;;
     local)
       dl_perm_plugin_rules "$1"
@@ -307,11 +398,23 @@ dl_perm_apply_line() {
 dl_perm_loop_samples() {
   local name
   printf '%s\n' "git fetch $DL_REMOTE" "git status --porcelain" "git log --oneline -3" \
-    "git diff $DL_REMOTE/$DL_BASE...HEAD" "git worktree add ../wt -b feat/1-x $DL_REMOTE/$DL_BASE" \
+    "git diff $DL_REMOTE/$DL_BASE...HEAD" "git merge --ff-only $DL_REMOTE/$DL_BASE" \
+    "git worktree add ../wt -b feat/1-x $DL_REMOTE/$DL_BASE" \
     "git worktree list" "git rebase $DL_REMOTE/$DL_BASE" "git add -A" "git commit -m x" \
     "git push -u $DL_REMOTE HEAD" "gh issue view 1" "gh issue list --state open" "gh issue create --title x" \
     "gh issue comment 1 --body x" "gh pr view 1" "gh pr list" "gh pr create --title x" "gh pr comment 1 --body x"
   for name in $DL_PERM_SCRIPTS; do printf '%s/scripts/%s.sh\n' "$1" "$name"; done
   printf '%s/scripts/as-role.sh implementer git push -u %s HEAD\n' "$1" "$DL_REMOTE"
   dl_perm_project_commands | awk -v h="$1/scripts/heavy.sh" '{ print; print h " " $0 }'
+}
+
+# dl_perm_ask_samples ROOT: commands, one per line, that must run without a question in the present mode: the
+# loop's commands, the read-only forms for tags and releases, cleanup.sh --apply in dark mode, and a tag and a
+# release when the loop may publish.
+dl_perm_ask_samples() {
+  dl_perm_loop_samples "$1"
+  printf '%s\n' "git tag -l v1.2.3" "git tag --list" "gh release list" "gh release view v1.2.3"
+  dl_factory_decides && printf '%s/scripts/cleanup.sh --apply\n' "$1"
+  dl_perm_release_unattended && printf '%s\n' "git tag v1.2.3" "git tag -a v1.2.3 -m x" "gh release create v1.2.3"
+  return 0
 }

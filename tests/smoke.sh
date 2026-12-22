@@ -6776,7 +6776,7 @@ for nojq in "" 1; do
   python3 -I -c 'import json,sys
 d=json.load(open(sys.argv[1])); d["permissions"]["ask"]={"rule": "Bash(make lint)"}; json.dump(d, open(sys.argv[1], "w"))' \
     "$qclaude/settings.local.json"
-  expect "ask rules: a non-list ask in the local file prints no note$label" "" "$(qdoctor "$nojq" | grep -F 'ask rule')"
+  expect "ask rules: a non-list ask in the local file is not read as rules$label" "" "$(qdoctor "$nojq" | grep -F 'ask rule Bash')"
   expect "ask rules: a non-list ask in the local file leaves the exit status unchanged$label" "$qstatus0" "$(qstatus "$nojq")"
   cp "$qwork/local-full.json" "$qclaude/settings.local.json"
   rm -f "$quser/settings.json"
