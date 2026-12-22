@@ -93,17 +93,17 @@ These tools are optional:
 
 ### Install the plugin
 
-Pin the marketplace to a release tag. The latest tag is `v0.11.0`. In Claude Code, run:
+Pin the marketplace to a release tag. The latest tag is `v0.12.0`. In Claude Code, run:
 
 ```text
-/plugin marketplace add wentbackward/claude-dev-loop@v0.11.0
+/plugin marketplace add wentbackward/claude-dev-loop@v0.12.0
 /plugin install dev-loop@claude-dev-loop
 ```
 
 From a terminal, run:
 
 ```bash
-claude plugin marketplace add wentbackward/claude-dev-loop@v0.11.0
+claude plugin marketplace add wentbackward/claude-dev-loop@v0.12.0
 claude plugin install dev-loop@claude-dev-loop
 ```
 
@@ -138,8 +138,8 @@ Error: Cannot add marketplace "claude-dev-loop": its source doesn't match its ex
 To correct this, do one of these steps:
 
 - Add the marketplace from the source in the entry. For example, an entry has
-  `"repo": "wentbackward/claude-dev-loop"` and `"ref": "v0.11.0"`. Run
-  `claude plugin marketplace add wentbackward/claude-dev-loop@v0.11.0`.
+  `"repo": "wentbackward/claude-dev-loop"` and `"ref": "v0.12.0"`. Run
+  `claude plugin marketplace add wentbackward/claude-dev-loop@v0.12.0`.
 - Change the `"ref"` in the entry first. Then add the marketplace from that ref.
 
 `/dev-loop:doctor` prints the entries that it finds. When an entry does not match the configured marketplace,
