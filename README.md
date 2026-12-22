@@ -273,7 +273,7 @@ apply them with `permissions.sh --apply`. The rules go into `.claude/settings.js
 `.claude/settings.local.json`:
 
 - The commands that the loop runs are allowed.
-- Releases and tags ask for your approval.
+- Releases and tags ask for your approval, unless you set `release.unattended` in `dark` mode.
 - Force pushes, `sudo`, `.env` files and role credentials are denied.
 
 See [Permission modes](#permission-modes).

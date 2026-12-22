@@ -2158,11 +2158,14 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 - **Decision:**
   - An ask rule stays only when neither a deny rule nor the git guard stops the command. Each ask rule starts with
     the exact command. No ask rule starts with a wildcard while the guard is on.
-  - With `"guard": false` or without `python3`, `permissions.sh` still writes the old ask rules for pushes and git
-    options, because nothing else stops these commands.
+  - When the guard does not work, `permissions.sh` still writes the old ask rules for pushes and git options, because
+    nothing else stops these commands. It asks the guard one harmless and one forbidden command to know this.
+  - The hook refuses a command that may run git when `python3` ends with a status other than 0 or 2. Claude Code
+    permits a call after such a status.
+  - The guard refuses the push of a tag that the same line makes, and a push to `refs/` outside `refs/heads/`. The old
+    rule `Bash(*git*push*refs/*)` asked for the second one. The loop never needs it.
   - `git tag` has rules for the options that change a tag, and for names that start with `v`. A light tag with
-    another name matches no rule. Such a tag stays on this machine: the guard refuses its push, and
-    `gh release create` asks.
+    another name matches no rule. Such a tag stays on this machine: the guard refuses its push, also in the same line.
   - The cleanup rule is not in the set in `dark`.
   - `permissions.sh` removes an ask rule only when its text is one that a version of the script writes for the present
     configuration. `Bash(git tag *)` can also be a rule of the owner, so it goes only together with
@@ -2171,7 +2174,7 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     shared file, the script adds no ask rule, also not to the local file, and says so. When only some are gone, the
     dry run lists them and `--apply` adds them.
   - The key for releases is `release.unattended`. It is a separate object, so that later release options have a
-    place. It has an effect only in `dark`. The gate records each change of it as a critical decision, as for all
+    place. It has an effect only in `dark`, and only as the JSON value `true`. The gate records each change of it as a critical decision, as for all
     keys of `.dev-loop.json`.
 - **Reason:** a question stops the loop until a person answers. Rules with a wildcard at the start match text, so
   they stopped agents that wrote documents. The rules match the parts of a compound command (code.claude.com/docs/en/permissions,

@@ -53,10 +53,16 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
   - **Owner step:** after the update, and after each change of `factory`, run `permissions.sh --apply` again. Without
     it, the old rules stay. `doctor.sh` says when the rules and the mode do not fit.
   - `permissions.sh` now removes the ask rules that it wrote in an earlier version and that are no longer necessary.
-    The dry run shows each one. It never removes a rule of the owner.
-  - The set has 14 ask rules in place of 27, and each starts with the exact command. The git guard already refuses
+    The dry run shows each one. Rules of the owner stay. But a rule with exactly the text of an old plugin rule goes,
+    so read the dry run first.
+  - The set has 21 ask rules in place of 27, and each starts with the exact command. The git guard already refuses
     what the removed rules asked about: pushes of tags, of the base branch and of deletions, `git -c`,
-    `--upload-pack`, `rebase --exec` and a forced worktree removal. With `"guard": false`, those rules stay.
+    `--upload-pack`, `rebase --exec` and a forced worktree removal. When the guard does not work (`"guard": false`, no
+    `python3`, or a Python older than 3.9), those rules stay.
+  - The guard refuses more pushes: a tag that the same line makes (`git tag 1.2.0 && git push origin 1.2.0`), and a
+    remote ref under `refs/` that is not a branch (`refs/notes/...`, `refs/for/...`).
+  - The guard runs with Python 3.9, the version of macOS. Before, it ended with an error there, and each git command
+    passed. When `python3` cannot run the guard, the hook now refuses a Bash command that may run git.
   - A command that only writes text such as `git push origin main` does not ask.
   - `git tag -l`, `git tag --list`, `gh release list`, `gh release view` and `git merge --ff-only <remote>/<base>` are
     allowed. To make, change or delete a tag or a release still asks.
