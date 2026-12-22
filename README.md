@@ -237,7 +237,7 @@ start.
 
 For a new project or a large new part of the spec, the `architect` agent first
 [proposes a design](docs/architecture.md#design-before-the-first-ticket). In `dark` mode, the loop uses the
-recommended answers. In the other modes, it shows you the proposal and its questions before it makes tickets.
+recommended answers. In the other modes, it shows you the proposal and its questions before it makes code tickets.
 You can also refuse the design. For a very small spec, the loop can skip this step, and tells you.
 
 ## Set up a project

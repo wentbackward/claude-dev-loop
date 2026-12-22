@@ -246,7 +246,7 @@ A small PRD gets a small design, possibly one component. The agent edits no file
 
 | Mode (`factory`) | What happens with the proposal |
 |------------------|--------------------------------|
-| `collaborative` | The loop shows the proposal and its questions to the user before it creates tickets. The design waits for the answers. |
+| `collaborative` | The loop keeps the proposal in a `docs/` ticket, and shows it to the user with its questions. That ticket waits for the agreement. The loop creates no code tickets before it. |
 | `grey` | As `collaborative`. The loop also records the questions as [critical decisions](scenarios.md#critical-decisions), so that a new session asks them again. |
 | `dark` | The loop uses the recommended answers, records them as critical decisions, and reports them when it stops. It stops only for the usual stop conditions. |
 
@@ -259,7 +259,9 @@ In every mode, a question or a choice with a stop condition goes to the user. Th
 The loop then creates the tickets without it, and records that in `docs/DECISIONS.md`. For a very small PRD, for
 example one script, the loop can skip the design. It tells the user.
 
-After the agreement, an implementer writes the design as a normal `docs/` ticket:
+After the agreement, an implementer does the `docs/` ticket. It has no scenarios. In `grey` or `dark` mode, when the
+store has no valid required scenario yet, the gate tests it in one train with the first code ticket. The ticket
+writes:
 
 - The choices and the answers go into `docs/DECISIONS.md`.
 - The design, with the proposed card headers, goes under `## Planned (not built yet)` in the Architecture doc (the

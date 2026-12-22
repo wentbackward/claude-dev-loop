@@ -11,9 +11,9 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     gets a small design.
   - It needs no merges, no cards and no `architecture` block. The agent edits no files and opens no tickets.
   - The `dev-loop` skill uses it for a new project, for a large new part of the PRD, and when the user asks
-    (section 7d). In `collaborative` and `grey` mode, the user sees the proposal before the loop creates tickets,
-    and the design waits for the answers. In `dark` mode, the loop uses the recommended answers, records them as
-    critical decisions, and reports them when it stops.
+    (section 7d). In `collaborative` and `grey` mode, the user agrees to the proposal before the loop creates
+    code tickets. A `docs/` ticket keeps the proposal and waits for the answers. In `dark` mode, the loop uses the
+    recommended answers, records them as critical decisions, and reports them when it stops.
   - The architect never adds a requirement. With `docs.prd`, an answer of the user that gives or changes a requirement
     changes the PRD first (#140).
   - The user can refuse the design. For a very small PRD, the loop can skip it, and tells the user. A question or

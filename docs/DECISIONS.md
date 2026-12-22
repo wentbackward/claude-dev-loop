@@ -2039,7 +2039,10 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - Without an `architecture` aspect in `docs`, the design goes into the entry in `docs/DECISIONS.md`.
   - The user can refuse the design. The orchestrator can skip the run for a very small PRD, and tells the user.
   - The `docs/` ticket of the design exists before the agreement, but it waits. It holds the proposal on disk, and
-    the questions in `grey` name it. The user sees the proposal before the loop creates this ticket.
+    the questions in `grey` name it. A line on the ticket shows that it waits for the user (in `dark`, only
+    for a stop condition).
+  - The design ticket has no scenarios. In `grey` or `dark`, with a store that has no valid required scenario, the gate
+    is red for it alone. It then goes in one train with the first code ticket, as the PRD tickets of #140 do.
   - The architect never adds a requirement. An answer of the user that gives or changes one is a PRD change with its
     own ticket (section 1c). In `dark`, a recommended answer is a choice of the loop, so it does not change the PRD.
   - The `PRD:` line names a section of the PRD, never a planned part. The ticket of the design has `PRD: none`.
