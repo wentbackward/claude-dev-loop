@@ -215,9 +215,14 @@ revert. Two checks prevent a double entry:
 
 An entry is a list item at the start of a line, with its indented lines, or a full Markdown section. The gate
 compares entries only below the same headings. Thus two decisions that both contain
-`- **Alternatives:** none.` stay whole. Two branches that add exactly the same entry can also stop the train.
+`- **Alternatives:** none.` stay whole. The train can also stop when no entry is double:
 
-These checks do not find an entry of A whose text changed after B started from A. In that case, rebase B.
+- Two branches add exactly the same entry.
+- Two branches add different entries below exactly the same headings, and the entries have an equal list item. An
+  example is `- Accepted.` below `## 2026-01-31` and `### Status` in both. Give each entry its own heading.
+
+These checks do not find an entry of A when the base changed its text or moved it below a different heading after B
+started from A. In that case, rebase B.
 
 For a double entry, the train stops with exit 3 and names the files. Rebase B with
 `git rebase --onto <remote>/<base> <old head of A> <B>`, and publish it with `repush.sh`.
