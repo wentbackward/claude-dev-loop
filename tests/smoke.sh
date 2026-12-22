@@ -2883,7 +2883,24 @@ python3 check.py notes.txt"
 grefused "$gg/proj-1" "\$'\\x{67}it' push origin main" "gi\$'\\0\\'y't push origin main" "echo \$'\\xzz'" "grep 'a\$'\\x f" \
   "echo \`gi\$'\\0\$'t push origin main\`" "ssh host \"gi\\\$'\\0y't push origin main\"" "ssh host <<'EOF'
 gi\$'\\0y't push origin main
-EOF" "echo \"gi\\\$'\\0y't push origin main\" | ssh host"
+EOF" "echo \"gi\\\$'\\0y't push origin main\" | ssh host" "cat <<'E' | bash /dev/stdin
+gi\$'\\0y't push origin main
+E" "ssh host \"gi\\\$'\\0y't push origin main\" && cat <<'E'
+x
+E" "bash /dev/stdin <<'E'
+eval \"gi\\\$'\\\\\\
+0y't push origin main\"
+E" "git stripspace <<'E' | bash /dev/stdin
+gi\$'\\0y't push origin main
+E" "git stripspace <<'E' | bash /dev/stdin
+git push origin main
+E"
+# A commit message may hold such text, also when a program that only shows text reads the output.
+gpassed "$gg/proj-1" "git commit -F - <<'EOF'
+fix: read \$'\\0y' and git push origin main
+EOF" "git commit -F - <<'EOF' | tail -n 1
+fix: read \$'\\0y' and git push origin main
+EOF"
 # The full word \$'\0' hides nothing; joined to letters, also by line continuations, it does.
 gpassed "$gg/proj-1" "find . -print0 | while IFS= read -r -d \$'\\0' f; do echo \"\$f\"; done" \
   "read -r -d \$'\\x00' f" "read -r f -d \$'\\000'"
@@ -2901,6 +2918,21 @@ expect "identity guard: a merge with gh hidden by a NUL escape in nested text is
   "$(gguard "$gg/proj-1" "((g\$'\\x{}\$'h pr merge 1) )" "$gg/ids.json")"
 expect "identity guard: \"\$var\" and \$\"text\" arguments still pass" 0 \
   "$(gguard "$gg/proj-1" "gh pr view \"\$n\" && echo \$\"a text\" \"5\$\"" "$gg/ids.json")"
+# The refusal of text that can hide git names that reason, not a git command the call does not have.
+ghidden() { # ghidden LABEL COMMAND [CONFIG]: the refusal of COMMAND names the escape and the Write tool
+  local out
+  out=$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Bash", "cwd": sys.argv[1],
+    "tool_input": {"command": sys.argv[2]}}))' "$gg/proj-1" "$2" |
+    CLAUDE_PROJECT_DIR="$gg/proj-1" DEV_LOOP_CONFIG="${3:-}" "$plugin/hooks/guard-role.sh" 2>&1)
+  case $out in *"names git"* | *"naming git"* | *"cannot be parsed"*) fail "git guard: $1: the refusal names a wrong cause: $out" ;;
+    *"a \$' and an escape"*"Write tool"*) pass "git guard: $1: the refusal names the escape" ;;
+    *) fail "git guard: $1: the refusal does not explain itself: $out" ;; esac
+}
+ghidden "a \$'...' string" "echo \$'\\xzz'"
+ghidden "a Python script" "python3 - <<'E'
+print(re.sub(r'a\$', '\\x00', text))
+E"
+ghidden "\"guard\": false with identities" "echo \$'\\xzz'" "$gg/ids.json"
 gmessage() { # gmessage COMMAND_JSON CWD_JSON -> what the guard prints for that Bash call, then its status
   printf '{"tool_name": "Bash", "cwd": %s, "tool_input": {"command": %s}}' "$2" "$1" |
     CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>&1
