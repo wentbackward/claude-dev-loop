@@ -2,6 +2,21 @@
 
 All notable changes to this plugin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- The loop keeps the PRD up to date (#140). This applies only with `docs.prd`.
+  - When the user gives, changes or drops a requirement, the PRD changes first, then the tickets. Section 1c of the
+    `dev-loop` skill has the rule. The loop writes only what the user asked for.
+  - In `collaborative` and `grey` mode, the user sees the exact text and agrees before it merges. In `dark` mode,
+    the loop records the change as a critical decision and reports it.
+  - A small change of one ticket is in the first commit of its branch. Other changes get their own `docs/` branch.
+  - Each ticket has a `PRD:` line: its PRD section, or `none`. The loop adds it to older tickets before their work
+    starts.
+  - The `code-reviewer` compares a feature branch with that section. The `doc-auditor` reports features without a
+    PRD section, and PRD sections that contradict Features.
+  - Before the loop closes a ticket as not planned, it checks that the PRD holds the intent, or that the user
+    dropped it.
+
 ## 0.11.0 — 2026-12-22
 
 - The gate does not lose a change that is only in a merge commit of a branch (#159).

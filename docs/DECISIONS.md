@@ -1945,3 +1945,27 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     process.
   - To move the dead lock away with `mv`. It can move the new lock of another process.
   - `flock` through Python or Perl. A system can have neither.
+
+## 2026-12-21 — The PRD changes before the tickets (#140)
+
+- **Decision:**
+  - The full rule is only in the `dev-loop` skill, section 1c. Other texts link to it. It applies when `docs.prd`
+    names a file, also without a docs aspect.
+  - A PRD change goes in the first commit of a ticket's branch only when one ticket builds it, the PRD needs no
+    new section, and no other open ticket or branch needs the text. Otherwise, it gets its own `docs/` branch.
+  - The ticket holds the exact old and new text under `## PRD change`, with the user's OK in `collaborative` and
+    `grey`. The implementer and the reviewer do not see the chat, so they work from the ticket.
+  - A new requirement for an archived section gets a new section in the live PRD. The archive does not change.
+  - The `doc-auditor` puts PRD findings in its report and opens no tickets for them.
+  - `doctor.sh` does not check for a missing `PRD:` line.
+- **Reason:**
+  - The user owns the intent. A ticket for a PRD finding could make an implementer write a requirement that nobody
+    gave, most of all in `dark`.
+  - A script cannot know which tickets are features, because projects have no common label or title for them. The
+    orchestrator adds the line before the work starts, the reviewer blocks a feature without it, and the auditor
+    finds the rest.
+- **Alternatives:**
+  - Always a separate `docs/` branch. This costs one more review and gate for each small change.
+  - Always the ticket's branch. Other tickets then cannot see the text before that branch merges.
+  - A `doctor.sh` note for each open ticket without a `PRD:` line. It gives a note for each ticket from before this
+    rule, and it cannot find a wrong section name.
