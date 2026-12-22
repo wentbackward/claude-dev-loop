@@ -33,7 +33,7 @@ absolute paths into their prompts.
    - Agent lifetimes are in section 3a.
 5. Run `gh issue list --state open` and `git worktree list`. Find work in flight (branches pushed, notes files
    written, agents to resume) before you start new work.
-   - With `docs`, slice the next part of the gap into tickets (section 1a).
+   - When `docs` has at least one aspect, slice the next part of the gap into tickets (section 1a).
    - With `architecture`, run `${CLAUDE_PLUGIN_ROOT}/scripts/arch-evidence.sh`. Start the architect when it
      exits 1 (section 7b).
 6. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run).
@@ -81,9 +81,11 @@ only for work that is planned or scheduled.
 ## 1. Tickets
 
 - Create one GitHub issue per work item of the spec's work breakdown. When you create them depends on `docs`
-  in `.dev-loop.json` (`docs` with empty `aspects` counts as no `docs`):
-  - Without `docs`: create all of them at the start of a project (or of a new spec section).
-  - With `docs`: create only the next part, as section 1a says. Never create all of them at the start.
+  in `.dev-loop.json`:
+  - Without `docs`, or with empty `docs.aspects` (the template's default): create all of them at the start of a
+    project (or of a new spec section).
+  - When `docs` has at least one aspect: create only the next part, as section 1a says. Never create all of
+    them at the start.
 - In identity mode, create issues with
   `${CLAUDE_PLUGIN_ROOT}/scripts/as-role.sh orchestrator gh issue create ...`.
 - Each issue has the acceptance criteria as a checklist, the dependencies (`Depends on #n`), labels, and a
@@ -389,7 +391,7 @@ After merging:
    printed. For a worktree kept for its changes, run `cleanup.sh`, then
    `cleanup.sh --apply --include worktrees`, as the line says. Never use `git worktree remove --force`.
 2. Comment on the issues and start the next tickets.
-3. With `docs`, run `doctor.sh`. When it notes `doc audit due`, run the doc audit and then the docs
+3. When `docs` has at least one aspect, run `doctor.sh`. When it notes `doc audit due`, run the doc audit and then the docs
    maintenance (section 7a). When the planned list runs low, slice (section 1a).
 4. With `architecture`, when `doctor.sh` notes `architect due` (every `architecture.cadence` merges, or a
    signal over its threshold), run the architecture review (section 7b).

@@ -36,11 +36,13 @@ A "kept local ..." line names a branch that the script left, and why:
 | `it has commits that were not merged` | Finish or save that work. |
 | `the main checkout has it checked out` | Check out the base branch in the main checkout. |
 | `its worktree <path> is locked` | Find out who locked it, and why. Finish or save its work. Unlock it only when nobody uses it. |
-| `its worktree <path> holds ignored files that are not build output (<file>)` | Save the files that are still needed (never read `.env` or credential files). `merge.rebuildable` lists the build output. |
+| `its worktree <path> holds ignored files that are not build output (<file>)` | Move the files that are still needed out of the worktree. Ask the user before you delete the others. A copy is not enough: cleanup keeps the worktree while such a file is in it. Never read `.env` or credential files: ask the user to move those. Then run `cleanup.sh` (a dry run), then `cleanup.sh --apply --include worktrees`. |
 | `its worktree <path> has changes` | Finish or save that work. Or run `cleanup.sh` (a dry run), then `cleanup.sh --apply --include worktrees`. It archives the worktree's patch and untracked files first. |
 | `git branch -D failed` | Run `git branch -D <branch>` to see the error, and correct the cause. |
 
-Then let `cleanup.sh` remove the branch. Never use `git worktree remove --force`.
+Then let `cleanup.sh` remove the branch: a dry run, then `--apply`. When a worktree still has the branch checked
+out, add `--include worktrees`. It keeps a worktree that changed in the last 10 minutes: try again later. Never
+use `git worktree remove --force`.
 
 ## Exit codes
 
@@ -53,7 +55,7 @@ Then let `cleanup.sh` remove the branch. Never use `git worktree remove --force`
 | 5 | notes file missing, and the branch has no PR | Write it (ask the implementer), then run the script again. |
 | 6 | branch changed since the gate | Someone pushed after the gate. Review the branch and gate it again. |
 | 7 | PR not merged | Read the message (branch protection, checks). Fix the cause and run the script again. |
-| 8 | not gated green, or `train-<branch>` is no longer the gated head | If the message names the green train still to merge and these are its branches, run the script again with exactly that list. Otherwise run the gate skill first, with exactly these branches. |
+| 8 | not gated green, or `train-<branch>` is no longer the gated head | The message can name the green train still to merge. If that list is the train that you want to merge, run the script again with exactly that list. Otherwise run the gate skill first, with exactly these branches. |
 | 9 | approval missing (identity mode) | The pushed merge commit dismissed the approval. Have a fresh code-reviewer confirm that it brings in only the base (`git diff <base> <head>` is the branch's own change) and approve again. Then run the script again with the branches not merged yet. It merges the pushed head, with no second push. |
 
 **Exit 3.** The line `MERGE conflict in: <files>` names the files. A conflict in the `merge.union_files` gives

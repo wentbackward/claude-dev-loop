@@ -72,8 +72,8 @@ cannot change the rules of its own check.
 
 ## The slice loop
 
-With `docs`, the orchestrator divides the PRD into tickets in small parts, never the full PRD at the start.
-Without `docs`, it makes all the tickets of the spec at the start.
+When `docs` has at least one aspect, the orchestrator divides the PRD into tickets in small parts, never the
+full PRD at the start. Without an aspect, it makes all the tickets of the spec at the start.
 
 1. It keeps the difference between the PRD and Features in the planned list. Each entry links to its ticket.
 2. At the start of a session, and when the list is almost empty, it makes tickets for the next part.

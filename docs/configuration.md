@@ -136,7 +136,7 @@ See [Current-state docs](current-state-docs.md).
 | `docs.map` | `[]` | Rules `{"paths": [globs], "docs": [aspect names]}`. `*` in a glob also matches `/`. |
 | `docs.max_lines` | `1000` | The line budget for each current-state file and journal. `doctor.sh` notes larger files. |
 | `docs.journals` | `["docs/DECISIONS.md"]` | The append-only journals that `docs-archive.sh journal` compacts. |
-| `docs.prd` | none | The PRD or spec files, a path or a list. The loop divides them into tickets. |
+| `docs.prd` | none | The PRD or spec files, a path or a list: the intent. Without it, the intent is the spec that `CLAUDE.md` names. |
 | `docs.audit_every` | `10` | The number of merges between two runs of the `doc-auditor`. `doctor.sh` notes when a run is due. |
 
 ## Architecture

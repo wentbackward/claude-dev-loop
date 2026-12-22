@@ -169,9 +169,14 @@ The plugin replaces the copies. The project-specific knowledge in them stays.
         included). The `!` prefix runs it in the session as the owner. The git guard refuses a forced worktree
         removal from the agent.
      4. Run `git worktree prune`.
-   - Branches: run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run). Show the user the counts and the
-     closed and stale lists. Then run it with `--apply` (with `--include closed` / `--include stale` as they
-     agree). It saves every deleted tip to a bundle first.
+   - Branches: `--apply` saves every deleted tip to a bundle first.
+     1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run).
+     2. Show the user the counts and the closed and stale lists. Ask which of the two lists to delete.
+     3. In collaborative mode, run it with `--apply`, and with `--include closed` / `--include stale` as they
+        agree.
+     4. With `"factory": "dark"`, a plain `--apply` also deletes both lists. Run it only when the user agrees
+        to both. If the user declines, do not run `--apply`. Tell them that the loop runs it at the start of
+        its sessions. To keep a branch, they reopen its PR (or its issue, when it has no PR) before that.
 4. Record the migration in `docs/DECISIONS.md`: what was retired, and where the project specifics went.
 
 ## 3b. Current-state docs (propose; the user decides)

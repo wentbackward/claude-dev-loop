@@ -25,9 +25,9 @@ The spec is `{{SPEC_PATH}}`. It is the source of truth.
 ## Workflow loop (repeat until the spec's Definition of Done is met)
 
 1. **Tickets.** Create one GitHub issue per work item of the spec's work breakdown, with acceptance
-   criteria, dependencies and labels. With `docs` in `.dev-loop.json`, create only the next part, never the
-   whole PRD at the start (the `dev-loop` skill's section 1a). Keep issues current. Close them through
-   `Closes #n` on merge.
+   criteria, dependencies and labels. When `docs` in `.dev-loop.json` has at least one aspect, create only
+   the next part, never the whole PRD at the start (the `dev-loop` skill's section 1a). Otherwise, create all
+   of them at the start. Keep issues current. Close them through `Closes #n` on merge.
 2. **Branch per ticket:** `feat/<issue>-<slug>` (or `fix/`, `chore/`, `docs/`), each in its own worktree.
 3. **Test first.** Write failing tests for the behavioural acceptance criteria, then the code. Write the
    minimum set that guards the likely regressions (test economy, see the Engineering standard). A criterion
