@@ -7427,10 +7427,10 @@ expect "doctor outside a git repository says what to do, also for a new project"
   "$(echo "$out" | grep -F 'a git repository')"
 
 # 37. Stacked branches and union logs (#152): with merge.union_files, a branch stacked on an earlier branch of
-# the train, or on a branch that merged by squash before, replays only its own commits, so an entry of the
-# lower branch is in the log once. A merge that the base no longer has (a revert) does not count. When the
-# history does not show the stack, a double entry stops the train and names the file. Different entries that
-# have equal lines stay whole.
+# the train replays only its own commits, so an entry of the lower branch is in the log once, and the gate names
+# the commits it leaves out. All other commits replay: when the lower branch merged in an earlier train, a double
+# entry stops the train and names the file, and no change is lost after a revert or with a -vN branch. Different
+# entries that have equal lines stay whole.
 swork="$work/stacked"
 git init -q --bare "$swork/origin.git"
 git clone -q "$swork/origin.git" "$swork/stackproj" 2>/dev/null
@@ -7442,7 +7442,6 @@ printf '# Changelog\n\n## Unreleased\n\n- start\n' >CHANGELOG.md
 printf '# Decisions\n\n## start\n\n- **Alternatives:** none.\n' >DECISIONS.md
 git add . && git commit -q -m "chore: start" && git push -q -u origin main
 export FAKE_GH_DIR="$swork/gh"
-sledger="$DEV_LOOP_HOME/stackproj/merged.jsonl"
 sgate() { DEV_LOOP_CONFIG="$swork/union.json" "$plugin/scripts/gate-train.sh" "$@" 2>&1; }
 smerge() { DEV_LOOP_CONFIG="$swork/union.json" "$plugin/scripts/merge-train.sh" "$@" 2>&1; }
 slanded() { sgate "$@" >/dev/null && smerge "$@" >/dev/null && ssync; } # gate, merge and pull a train
@@ -7497,6 +7496,9 @@ expect "stacked: without merge.union_files the train conflicts as before" "3 TRA
   "$? $(echo "$out" | tail -n 1)"
 sgreen "stacked: with the lower branch in the train, each entry is in the logs once" \
   "b2 b1 a2 a1 c1 start / start a1 a2 c1 b1 b2" feat/a feat/c feat/b
+expect "stacked: the gate names the commits it leaves out" \
+  "left out of feat/b: 2 commit(s) that an earlier branch of the train has: $(git log --reverse --format=%h \
+    origin/main..origin/feat/a | paste -sd' ' -)" "$(echo "$out" | grep '^left out of ')"
 expect "stacked: entries with equal lines stay whole" "6 5" \
   "$(git show train-feat/b:DECISIONS.md | grep -c '^- \*\*Alternatives:\*\* none\.$') $(git show train-feat/b:DECISIONS.md |
     grep -c '^- Accepted\.$')"
@@ -7512,18 +7514,18 @@ expect "stacked: the rest of the train merges after the stop" 0 "$?"
 ssync
 expect "stacked: the merged tree is the gated tree" "$gated_tree" "$(git rev-parse 'origin/main^{tree}')"
 
-# The lower branch merged by squash in an earlier train.
+# The lower branch merged by squash in an earlier train: its commits replay, and the double stops the train.
 sreset
 sbranch feat/d origin/main d1
-sbranch feat/e origin/feat/d e1
+git checkout -q -B feat/e origin/feat/d && sadd e1 && git commit -q -am "feat: e1" && git push -q -u origin feat/e &&
+  git checkout -q main && snotes feat/e
 sbranch feat/f origin/main f1
+lower=$(git rev-parse origin/feat/d)
 slanded feat/d feat/f
-sgreen "stacked: with the lower branch merged before, each entry is in the logs once" \
-  "e1 d1 f1 start / start d1 f1 e1" feat/e
-gated_tree=$(git rev-parse 'train-feat/e^{tree}')
-smerge feat/e >/dev/null
-ssync
-expect "stacked: the upper branch of a merged one merges as gated" "$gated_tree" "$(git rev-parse 'origin/main^{tree}')"
+sstops "stacked: with the lower branch merged before, a double entry stops the train" "CHANGELOG.md DECISIONS.md" feat/e
+git checkout -q -B feat/e-v2 feat/e && git rebase -q --onto origin/main "$lower" && git push -q -u origin feat/e-v2 &&
+  git checkout -q main && snotes feat/e-v2
+sgreen "stacked: after a rebase --onto, each entry is in the logs once" "e1 d1 f1 start / start d1 f1" feat/e-v2
 
 # The lower branch gets a commit after the fork, and the upper one merges a newer base into itself.
 sreset
@@ -7539,26 +7541,18 @@ sgreen "stacked: a lower branch that moved after the fork is in the logs once" \
 expect "stacked: an upper branch that merged the base replays its own commits before and after the merge" \
   "feat: h1|feat: late" "$(git log --reverse --format=%s train-feat/i..train-feat/h | paste -sd'|' -)"
 
-# The lower branch was published again as -v2; its notes record the old head.
-git checkout -q -B feat/g-v2 origin/main && sentry g1 && git push -q -u origin feat/g-v2 && git checkout -q main
-snotes feat/g-v2 "Supersedes \`feat/g\` at $(git rev-parse origin/feat/g) (re-pushed under a new name)."
-sgreen "stacked: a branch on the old version of a -v2 branch does not bring the old entry back" \
-  "h1 g1 i1 start / start g1 i1 h1" feat/g-v2 feat/i feat/h
-slanded feat/g-v2 feat/i
-sgreen "stacked: the same is true after the -v2 branch merged" "h1 g1 i1 start / start g1 i1 h1" feat/h
+# The -v2 of the lower branch does not have s2: the upper branch still brings it.
+sbranch feat/s origin/main s1 s2
+sbranch feat/t origin/feat/s t1
+sbranch feat/s-v2 origin/main s1
+snotes feat/s-v2 "Supersedes \`feat/s\` at $(git rev-parse origin/feat/s) (re-pushed under a new name)."
+sgreen "stacked: a commit that the -v2 of the lower branch dropped stays in the upper branch" \
+  "t1 s2 s1 start / start s1 s2 t1" feat/s-v2 feat/t
+expect "stacked: the file of the dropped commit is in the gated tree" s2 "$(git show train-feat/t:f-s2.txt)"
+sgate feat/t feat/s | grep -qxF 'NOTE feat/s replays no commits: it adds nothing to the train' &&
+  pass "stacked: the gate says when a branch replays no commits" || fail "stacked: no note for a branch without commits"
 
-# The history does not show the stack (no merge record, as on another machine): a double entry never merges.
-sreset
-sbranch feat/k origin/main k1
-sbranch feat/l origin/feat/k l1
-sbranch feat/m origin/main m1
-slanded feat/k feat/m
-mv "$sledger" "$swork/ledger"
-sstops "stacked: without a merge record a repeated entry stops the train" "CHANGELOG.md DECISIONS.md" feat/l
-mv "$swork/ledger" "$sledger"
-sgreen "stacked: with the merge record the same branch gates green" "l1 k1 m1 start / start k1 m1 l1" feat/l
 # The upper branch has the lower one's entry and its own in one commit, so no commit only repeats an entry.
-sreset
 sbranch feat/n origin/main n1
 git checkout -q -B feat/o origin/main && sadd n1 && sadd o1 && git commit -q -am "feat: o" && git push -q -u origin feat/o &&
   git checkout -q main && snotes feat/o
@@ -7574,15 +7568,13 @@ printf '## U\n\n- old\n' >"$swork/base" && printf '## U\n\n## 1.0\n\n- A\n  more
 expect "stacked: the driver stops when the base already has the full entry of the branch" "1|1" \
   "$?|$(grep -c '^- A$' "$swork/ours")"
 
-# The lower branch merged and was reverted: only the upper branch has its commits now, so they replay.
-sreset
+# The lower branch merged and was reverted, then its file came back with one equal line: its commits replay.
 sbranch feat/q origin/main q1
 sbranch feat/r origin/feat/q r1
 slanded feat/q
-git revert --no-edit HEAD >/dev/null && sadd q1-reverted && git commit -q -a --amend --no-edit && git push -q origin main
-out=$(sgate feat/r)
-expect "stacked: the commits of a reverted lower branch are not dropped" "0 TRAIN GREEN|q1 r1" \
-  "$? $(echo "$out" | tail -n 1)|$(git show train-feat/r:f-q1.txt) $(git show train-feat/r:f-r1.txt)"
+git revert --no-edit HEAD >/dev/null && printf 'q1\nother\n' >f-q1.txt && git add . &&
+  git commit -q -m "feat: other q1" && git push -q origin main
+sstops "stacked: the commits of a reverted lower branch are never dropped silently" f-q1.txt feat/r
 export FAKE_GH_DIR="$work/gh"
 
 # 38. Parallel parts (#151): tests/run-parts.sh runs the suites in parts at the same time; it is red when a part

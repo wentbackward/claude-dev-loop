@@ -512,31 +512,6 @@ for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
   fi
 }
 
-# dl_ledger_merges: "<branch> <merge commit> <head>..." lines, one per merge in the ledger (the heads: source
-# and pushed); "-" for a merge commit that was not recorded.
-dl_ledger_merges() {
-  local ledger
-  ledger=$(dl_ledger_file)
-  [ -s "$ledger" ] || return 0
-  if dl_have_jq; then
-    jq -R -r 'fromjson? | select(type == "object") | [.branch // "-", (.merge_commit // "" | if . == "" then "-" else . end),
-      (.source_head // ""), (.head // "")] | map(tostring | gsub("\\s"; "")) | join(" ")' "$ledger" 2>/dev/null
-  else
-    python3 -I -c '
-import json, sys
-sys.stdout.reconfigure(errors="replace")
-for line in open(sys.argv[1], encoding="utf-8", errors="replace"):
-    try:
-        entry = json.loads(line)
-    except (ValueError, UnicodeError):
-        continue
-    if isinstance(entry, dict):
-        fields = [entry.get("branch") or "-", entry.get("merge_commit") or "-", entry.get("source_head") or "", entry.get("head") or ""]
-        print(" ".join("".join(str(field).split()) for field in fields))
-' "$ledger" 2>/dev/null
-  fi
-}
-
 # dl_ledger_count_since [TIME]: the number of ledger merges after TIME (a UTC time like 2026-01-31T12:00:00Z),
 # or of all merges without TIME; lines that are not JSON do not count.
 dl_ledger_count_since() {
