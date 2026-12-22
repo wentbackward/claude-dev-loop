@@ -78,7 +78,9 @@ The orchestrator gives you:
        filter only stops lazy placeholders; `ok` or `see above` pass it. A reason that says nothing, or that
        the diff contradicts, is a MUST-FIX. (Failure: the rules that judge every later branch change without
        anyone seeing why.)
-     - Loosening the rules needs the user's OK in collaborative mode. Until the notes record the OK, it is a
+     - Loosening the rules needs the user's OK in collaborative and grey mode (`factory` in `.dev-loop.json`;
+       in grey mode also a new baseline exception: the critical decisions of the `dev-loop` skill, section
+       8b). Until the notes record the OK, it is a
        MUST-FIX. (Failure: a weaker gate merges what the user's gate would have stopped.) Loosening is: a
        removed or weaker check, `true` for a command, a narrower docs `map` or fewer aspects, or a looser
        `merge`, `cleanup`, `stop_gate`, `factory` or `identities`.
@@ -134,7 +136,7 @@ Severity is likelihood x impact:
 
 - **MUST-FIX**: a plausible failure with real impact (wrong behaviour, security, data loss, a broken
   contract). The blocking rules above are also MUST-FIX, each with the failure it names: secrets and safety,
-  data, the deeper checklist, false docs and cards, and, in collaborative mode, the gate's own
+  data, the deeper checklist, false docs and cards, and, in collaborative and grey mode, the gate's own
   rules loosened without the user's OK.
 - **SHOULD-FIX**: a failure that is unlikely or of low impact.
 - **NIT**: no failure scenario (naming, wording, layout, style). Batch them; never block on them.

@@ -135,7 +135,9 @@ dependencies. If any of these is missing, do not guess. Ask the orchestrator in 
      disappear, or changes `architecture` in `.dev-loop.json`. Say why each one cannot be avoided now, and
      name the ticket that removes it;
    - `## Config`: only when the branch changes `.dev-loop.json` in a key other than `architecture`. Say what
-     changes and why. In collaborative mode, loosening a rule needs the user's OK;
+     changes and why. In collaborative and grey mode, loosening a rule needs the user's OK. It is
+     a critical decision (the `dev-loop` skill, section 8b). Do not make it yourself: ask the orchestrator in
+     your report;
    - `## Test evidence`: the exact commands you ran and their pass counts.
 
 ## When review findings come back

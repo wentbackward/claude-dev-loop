@@ -112,6 +112,8 @@ apply unchecked once it merges. So the gate judges these edits right after stack
   The gate prints `first .dev-loop.json on <base>, not judged: the user reviews it (<branch>)`.
 - A key that is not a plain name (`""`, a newline in it) is named as its JSON string. Two different files that
   are not one JSON document each are named `.dev-loop.json`.
+- With `"factory": "dark"`, a green train records each of its branches that changes the file, `architecture`
+  included, as a critical decision (the `dev-loop` skill, section 8b). The user gets it in the report.
 
 ## Current-state docs (opt-in)
 

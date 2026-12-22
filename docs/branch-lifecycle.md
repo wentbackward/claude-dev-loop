@@ -47,7 +47,7 @@ of PRs. (A replayed copy counts when it brings the same changes.) Then it uses t
 | merged | In the ledger or a merged PR at this tip, or a replayed copy with the same changes. Also a local loop branch that the base contains. | Deleted. |
 | helper | Local `train-*` and `replay-*` refs of loop branches outside a live train. Local agent worktree branches without their own commits. | Deleted. |
 | superseded | A later version (`<branch>-vN`, from `repush.sh`) merged, and its notes record this tip (``Supersedes `<branch>` at <sha>``). Without a record, or after new commits, the branch stays until you delete it manually. | Deleted. |
-| closed | The PR closed without a merge at this tip, or its issue closed as not planned. | Deleted with `--include closed` (the approval of the user). Automatic with `"factory": "dark"`. |
+| closed | The PR closed without a merge at this tip, or its issue closed as not planned. | Deleted with `--include closed` (the approval of the user, also with `"factory": "grey"`). Automatic with `"factory": "dark"`. |
 | stale | No PR, no open issue, and no commit for `cleanup.stale_days`. On the remote, only loop branches. | Deleted with `--include stale`. Automatic with `"factory": "dark"`. |
 | keep | An open PR or issue, checked out in a worktree, in a live train, recent, or with new commits after its PR. Also a remote branch outside the loop (`develop`, `release-*`). | Never deleted. |
 

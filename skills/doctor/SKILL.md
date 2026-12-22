@@ -99,9 +99,9 @@ Common fixes:
 | `note schedule: line <n> uses window <tag>, which schedule.windows does not name` | Add the window to `schedule.windows`, or retag the item (edit the line, or `done` it and `add` it again). |
 | `note scenario store ... does not exist yet` | Create the folder (`paths.sh scenarios`) and add scenarios written from the spec. |
 | `note the scenario store ... is inside the repository` | Move it outside every worktree (the default is `~/.dev-loop/<repo>/scenarios`). |
-| `MISSING factory: "<value>" is not collaborative or dark` | Set `"factory"` to `collaborative` or `dark`, or remove it (collaborative). |
-| `MISSING factory dark: no scenario store with a valid required scenario` | Do the `setup` skill's go-dark step: write scenarios from the spec, at least one `required: true`. Or set `"scenarios": false`. |
-| `factory <mode>, scenarios on\|off (preset\|explicit\|default)` | Information: where the scenarios setting came from (the dark preset, the config, or the default). |
+| `MISSING factory: "<value>" is not collaborative, grey or dark` | Until it is correct, the loop works as `collaborative`. Set `"factory"` to `collaborative`, `grey` or `dark`, or remove it (collaborative). |
+| `MISSING factory <mode>: no scenario store with a valid required scenario` (`grey` or `dark`) | Do step 3d of the `setup` skill: write scenarios from the spec, at least one `required: true`. Or set `"scenarios": false`. |
+| `factory <mode>, scenarios on\|off (preset\|explicit\|default)` | Information: where the scenarios setting came from (the grey or dark preset, the config, or the default). |
 | `MISSING marketplace <name>: the <scope> settings entry (<source>) does not match the configured marketplace (...)` | `marketplace add` fails until they match. The user runs the `claude plugin marketplace add <source>` that the line names, because it is outside the repository. Or change that entry's `ref` and add the marketplace from that ref. |
 | `note marketplace <name> is in the <scope> settings but not added yet: ...` | The user runs the `claude plugin marketplace add` command that the note names, then installs the plugin. |
 | `note marketplace <name> is pinned to <ref>, older than the installed plugin <version>` | Move the entry's `ref` to the tag that the note names. Add the marketplace from it. Then run `claude plugin update dev-loop@claude-dev-loop` (the README's Install section). |

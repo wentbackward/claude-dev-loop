@@ -1837,3 +1837,42 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - The user's OK for a looser gate rule also in dark mode. This is stricter, but `docs/gate-and-merge.md`
     ("The `## Config` reason") and the reviewer criterion of #22 limit it to collaborative mode.
   - All tickets at the start also with an aspect (against the slice loop).
+
+## 2026-12-21 — Grey mode, and one file for the critical decisions (#154)
+
+- **Decision:**
+  - **Modes:** `dl_factory` returns `dark`, `grey` or `collaborative`. Any other value counts as
+    `collaborative`, the careful mode. Two helpers next to it give the two differences: `dl_factory_scenarios`
+    (grey and dark) and `dl_factory_decides` (only dark). The scripts ask these helpers, and do not look for
+    `dark` themselves. `hooks/guard-role.py` has its own copy of the scenario rule, as
+    before.
+  - **The list** of critical decisions is only in the `dev-loop` skill, section 8b. The orchestrator always has
+    that text. Other texts link to it.
+  - **The store** is one file, `decisions.jsonl`, that only grows. "Reported" and "answered" are new lines, not
+    edits. Thus a reader never sees half a change, and `reported` marks only the ids that it gets. Writers take a
+    short lock: a file that bash creates with `set -C` (noclobber).
+  - **The gate in `dark`** records each branch that changes `.dev-loop.json`, `architecture` included, and only
+    when the train is green. A red train cannot merge, so nothing was decided. The gate cannot judge if a rule
+    becomes weaker, so it records each change. The key is the branch (without `-vN`) and the content of its
+    `.dev-loop.json`, so another run records nothing new.
+  - **The gate in `grey`** records nothing. The orchestrator asks the user before, and the `code-reviewer`
+    blocks a looser rule until the notes have the user's OK, as in `collaborative`. A record would report the
+    user's own decision back to the user.
+  - **The first `.dev-loop.json`** on a base is not recorded: the user reviews the setup.
+  - **The report** shows the entries first, then marks them, then ends with one line for each. A message cannot
+    run a command after it ends. If the session stops between the two steps, the user sees an entry twice, but
+    never loses one.
+  - **`status.sh`** prints the numbers in grey and dark mode, or when one is not 0. Without `factory`, its output
+    does not change.
+- **Reason:** the user decided the three modes in the issue. The dangerous errors are a lost decision and a mode
+  that decides without the user by mistake. Each choice above fails in the direction that shows more or asks more.
+- **Alternatives:**
+  - One write of `dd` for each entry, without a lock. The `dd` of some systems cuts a file that is open for
+    append, and a test with eight writers lost entries.
+  - A lock directory, as in the fallback of `heavy.sh`. The `mkdir` of some systems (uutils coreutils) can succeed
+    for two processes at once, and the same test showed it.
+  - One file for each entry. It needs no lock, but it is harder to read and to back up.
+  - A Stop hook that refuses to stop while a decision is not reported. The hook runs at the end of each turn,
+    also when the loop only waits for an agent.
+  - `cleanup.sh` records its own deletions in `dark`. The issue asks this only of the gate. The orchestrator
+    records them.

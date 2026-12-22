@@ -134,8 +134,10 @@ How the gate compares the files:
 The rules for placeholders are the same as for `## Architecture`: see
 [Placeholders are not reasons](architecture.md#placeholders-are-not-reasons). The filter stops only lazy
 placeholders; `ok` or `see above` pass it. The reviewer reads and judges each `## Architecture` and
-`## Config` reason. In collaborative mode, a change that loosens the rules of the gate needs the approval of
-the user. Examples are a weaker check, a removed check or a narrower docs map.
+`## Config` reason. In collaborative and grey mode, a change that loosens the rules of the gate needs the
+approval of the user. Examples are a weaker check, a removed check or a narrower docs map. In dark mode, the
+gate records each branch of a green train that changes `.dev-loop.json`, and the loop reports it to the user: see
+[Critical decisions](scenarios.md#critical-decisions).
 
 ## Union merge of append-only logs
 

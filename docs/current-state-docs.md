@@ -148,8 +148,9 @@ reviews and gates the ticket like any other. If there is nothing to do, it skips
 
 Stale tickets are closed as not planned, with a comment:
 
-- In collaborative mode, this needs the approval of the user.
-- With `factory: dark`, the loop does not ask.
+- In collaborative and grey mode, this needs the approval of the user.
+- With `factory: dark`, the loop does not ask. It reports the closed tickets when it stops: see
+  [Critical decisions](scenarios.md#critical-decisions).
 - If the user declines, the row stays, and the next `doctor.sh` run notes it again.
 
 ## Journals and the archive
