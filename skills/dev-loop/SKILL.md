@@ -125,7 +125,7 @@ This section applies when `docs` has at least one aspect.
   planned list (`docs.planned`): one line per item, each linking its ticket.
 - **Slice as you go.** Slice the next part of the gap into tickets at the start of a session, and whenever the
   planned list runs low (fewer open tickets ready to start than free implementers). Never slice the whole PRD
-  upfront.
+  upfront. Before the first code ticket, look at section 7d (the design).
 - **One component per ticket** where possible. Slice a change across components into "change the interface"
   first (in the component that owns it, usually the lower layer). Then make one ticket per consumer.
 - **Small.** A ticket fits one implementer's context: the component's card and code, its direct dependencies'
@@ -695,10 +695,12 @@ left out on purpose.
 3. One `docs/` ticket holds the design, with `PRD: none`. After the agreement, put the agreed proposal and all
    answers in its body. A normal implementer does it, through the review and the gate. The code tickets of this
    design depend on it. It gets no scenarios, because it builds nothing.
-   - **In `grey` or `dark`, when scenarios are on and the store has no valid required scenario**, do not gate this
-     ticket alone: that gate is red. After the agreement, create the first code ticket (step 4) and run the
-     `scenario-writer` for it. Stack its branch on the design branch, and the design branch on the `docs/` branch
-     of the PRD change, if there is one. Gate all in one train, as in the table of section 1c (step 7).
+   - **In `grey` or `dark`, when scenarios are on and the store has no valid required scenario at the agreement**,
+     do not gate this ticket alone: that gate is red. Create the first code ticket (step 4), and comment `gate in
+     one train with #<first code ticket>` on the design ticket. This stays true after the next step fills the
+     store. Run the `scenario-writer` for the code ticket. Stack its branch on the design branch, and the design
+     branch on the `docs/` branch of the PRD change, if there is one. Gate all in one train, as in the table of
+     section 1c (step 7).
 
    The ticket writes no cards, because a card describes code that exists. It writes:
    - one entry in `docs/DECISIONS.md` for the choices and the answers, with the alternatives. In `dark` mode,

@@ -259,9 +259,9 @@ In every mode, a question or a choice with a stop condition goes to the user. Th
 The loop then creates the tickets without it, and records that in `docs/DECISIONS.md`. For a very small PRD, for
 example one script, the loop can skip the design. It tells the user.
 
-After the agreement, an implementer does the `docs/` ticket. It has no scenarios. In `grey` or `dark` mode, when the
-store has no valid required scenario yet, the gate tests it in one train with the first code ticket. The ticket
-writes:
+After the agreement, an implementer does the `docs/` ticket. It has no scenarios. In `grey` or `dark` mode, when
+scenarios are on and the store has no valid required scenario yet, the gate tests it in one train with the first
+code ticket. The ticket writes:
 
 - The choices and the answers go into `docs/DECISIONS.md`.
 - The design, with the proposed card headers, goes under `## Planned (not built yet)` in the Architecture doc (the
