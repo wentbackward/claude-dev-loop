@@ -1917,4 +1917,3 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - `git diff-tree --cc`. It does not show a merge with `-s ours`, so it hides a loss.
   - To compare the replayed branch with a merge of the full branch into the stack. The two can be equal when the
     merge commit removed a change of a lower branch, so this also hides a loss.
-
