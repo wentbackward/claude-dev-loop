@@ -237,6 +237,8 @@ start.
 
 In the project, run `/dev-loop:setup`, or ask Claude to run the **setup** skill. Setup examines the repository
 first: the language, the tools, the Makefile, the CI and the spec. Then it asks only for what it did not find.
+If there is no linter, setup proposes one. It also offers other [quality tools](docs/quality-tools.md), for
+example coverage. It installs nothing before you agree.
 
 Setup writes:
 
@@ -374,6 +376,7 @@ the role guard.
 |------|----------|
 | [Configuration](docs/configuration.md) | Each key of `.dev-loop.json`, the models, the environment variables |
 | [Gate and merge](docs/gate-and-merge.md) | Notes file, review, gate, union merge, merge, heavy-job queue, stop gate |
+| [Quality tools](docs/quality-tools.md) | Linter rules, security, coverage, dead code and mutation tests for each language, and where to run them |
 | [Permissions](docs/permissions.md) | Permission modes, the git guard, targeted commands |
 | [Status](docs/status.md) | Status, verdict, event log, heartbeat |
 | [Schedule](docs/schedule.md) | Work at a set time, windows, the daily timer |

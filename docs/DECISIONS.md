@@ -1945,3 +1945,26 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     process.
   - To move the dead lock away with `mv`. It can move the new lock of another process.
   - `flock` through Python or Perl. A system can have neither.
+
+## 2026-12-21 — Quality tools (#160): a page, not scripts
+
+- **Decision:**
+  - The tools are in one page, `docs/quality-tools.md`. The scripts know no tool. The page ships with the plugin,
+    so the skills read it from there.
+  - `setup` asks about the linter and the tools in its one question round. It records the choice in
+    `docs/DECISIONS.md` of the project, also the declined tools. Thus it does not ask again.
+  - The note for a missing `fast_check` is a plain `note` line of `doctor.sh`. It does not check if the command
+    is really a linter.
+  - The page has only commands that the documentation or the source of the tool confirms. It says that the
+    defaults of ruff became larger in 0.16.0, so `B` is a smaller step than before.
+  - The gate command for `deadcode` tests the output, because the tool exits with 0 when it finds dead code.
+  - The churn command removes empty lines. Without this, the first line of the result is the count of the empty
+    lines between the commits.
+  - The first baseline of a new tool is part of the user's choice. Only a later addition is a critical decision.
+- **Reason:** the plugin works with any language. A list of commands is cheap to correct when a tool changes, and
+  a parser for each tool is not.
+- **Alternatives:**
+  - A new key in `.dev-loop.json` for the tools. The existing `fast_check`, `checks` and `schedule` are sufficient.
+  - `MISSING` for no `fast_check`. Projects that are ready now would become not ready.
+  - One scanner for many languages. The user did not find it useful.
+

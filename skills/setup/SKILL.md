@@ -17,6 +17,8 @@ into it and show the user what changed.
   - `package.json` + lock file (Node: npm, pnpm, yarn, bun);
   - `Cargo.toml` (Rust), `go.mod` (Go), `Gemfile`, `pom.xml` or `build.gradle`;
   - a `Makefile`, `.pre-commit-config.yaml`, and CI workflows (they show the real check commands).
+- The linter: a configuration file, a dependency, or a command in the Makefile, the scripts or the CI. Also look
+  for the other tools of step 2a, and for an earlier choice about them in `docs/DECISIONS.md`.
 - The spec: `docs/*SPEC*.md`, `SPEC.md`, `docs/spec/`, or a design doc that the README links.
 - An existing `CLAUDE.md`, `.claude/settings.json`, `.dev-loop.json`, `docs/DECISIONS.md`.
 - Leftovers of a hand-built loop: the project ran its own loop before the plugin, or started from an early
@@ -41,6 +43,7 @@ Skip any question whose answer you already have. Ask for:
 
 - the language or toolchain, if it is ambiguous;
 - the fast check and the full check commands, if no Makefile or CI shows them;
+- the linter and the optional quality tools, see step 2a;
 - the spec location, if you found none;
 - the cost cap and the project-specific dangers, for the stop conditions;
 - the operating mode, once, default `collaborative`. Offer the three modes, each in one line:
@@ -49,10 +52,37 @@ Skip any question whose answer you already have. Ask for:
     scenarios. The loop asks you before each critical decision (the `dev-loop` skill, section 8b);
   - dark: as grey, but the loop makes the critical decisions, and reports them when it stops.
 
+## 2a. Linter and quality tools (propose; the user decides)
+
+Read `${CLAUDE_PLUGIN_ROOT}/docs/quality-tools.md`. It has the tools for each language, the commands, and when a
+tool is not worth its cost. Offer only tools for the languages of this repository. Ask in the question round of
+step 2, not in a second round.
+
+- **No linter found:** tell the user that the repository has no linter. Propose one, with its rule set and its
+  `fast_check` command. If the page has no linter for the language, say so, and ask which one they use.
+- **A linter found:** show its active rules (the page has the command). Offer extra rules as an option, for
+  example the security rules. Never remove or weaken a rule that exists.
+- **The other tools** (coverage, dead code, security, mutation tests, churn): ask one compact question for all of
+  them. Give your recommendation, and one line for each tool: what it finds and its place (`fast_check`,
+  `checks` or periodic). All are off by default. For a small project, recommend none.
+- **An earlier choice counts.** Do not ask about a tool that the project already uses, or about tools that
+  `docs/DECISIONS.md` says the user selected or declined.
+
+Install nothing and change no linter configuration before the user agrees. Then:
+
+1. Add the agreed tools with the package manager of the project, and put their commands into `.dev-loop.json`.
+2. If a tool reports old findings, accept them in a baseline, as the page describes. Start a coverage limit at
+   the present value.
+3. For a periodic tool, add an item with `${CLAUDE_PLUGIN_ROOT}/scripts/schedule.sh`, after step 3 wrote the
+   configuration. Do not add a mutation test to `checks`.
+4. Record the choice in `docs/DECISIONS.md`, also the tools that the user declined.
+
+If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a note and stays ready.
+
 ## 3. Write
 
 1. **`.dev-loop.json`** from `templates/dev-loop.json`:
-   - `fast_check`: it takes seconds, e.g. format check + lint (`make fmt-check lint`, `npm run lint`,
+   - `fast_check` (with the linter of step 2a): it takes seconds, e.g. format check + lint (`make fmt-check lint`, `npm run lint`,
      `cargo fmt --check && cargo clippy -q`, `gofmt -l . | (! grep .) && go vet ./...`).
    - `format`: it formats one file, and `{file}` is the path (`uv run ruff format {file}`,
      `npx prettier --write {file}`, `rustfmt {file}`, `gofmt -w {file}`). Set `format_extensions` with it.

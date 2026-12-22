@@ -47,6 +47,14 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 - The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
   gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
   skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
+- `setup` checks for a linter and offers quality tools (#160).
+  - The new page [`docs/quality-tools.md`](docs/quality-tools.md) has the tools for Python, JavaScript, TypeScript,
+    Rust and Go: the commands, the place of each tool (`fast_check`, `checks` or periodic), when a tool is not worth
+    its cost, and how to start with old findings.
+  - When there is no linter, `setup` says so and proposes one. For a linter that exists, it shows the active rules
+    and offers more. It never removes a rule, and it installs nothing before the user agrees.
+  - All other tools are off by default. `setup` asks one question about them.
+  - `doctor.sh` prints a note when `fast_check` is not set. The exit status does not change.
 - The skills, the agent briefs and the docs no longer contradict each other (#139).
   - In a migration, the owner deletes the duplicate hook entries in `.claude/settings.json`.
   - When `docs` has at least one aspect, the loop creates tickets in small parts. Otherwise, it creates all of
