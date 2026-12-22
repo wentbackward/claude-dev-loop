@@ -7704,7 +7704,11 @@ printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "
 git add . && git commit -q -m "chore: start" && git push -q -u origin main
 dfile="$DEV_LOOP_HOME/decide/decisions.jsonl"
 decide() { "$plugin/scripts/decisions.sh" "$@"; }
-dhook() { echo '{"hook_event_name":"SessionStart"}' | CLAUDE_PROJECT_DIR="$dwork/decide" "$plugin/hooks/session-start.sh"; }
+# dhook [SOURCE]: the output of the SessionStart hook for this source (none: an input without "source").
+dhook() {
+  printf '{"hook_event_name":"SessionStart"%s}\n' "${1:+,\"source\":\"$1\"}" |
+    CLAUDE_PROJECT_DIR="$dwork/decide" "$plugin/hooks/session-start.sh" 2>&1
+}
 # dids: the ids that the report's own "reported" command names.
 dids() { decide report | sed -n 's/.*decisions\.sh reported //p'; }
 # dheads: the first line of each entry of the report.
@@ -7737,7 +7741,20 @@ expect "decisions: an entry shows why, the alternative and how to reverse it" "t
   "$(echo "$out" | sed -n '/^1\. /,/^2\. /p' | sed -n -e 's/^ *why: //p' -e 's/^ *alternative: //p' -e 's/^ *reverse: //p' | paste -sd'|' -)"
 expect "decisions: python3 prints the same report as jq" "$out" "$(DEV_LOOP_NO_JQ=1 decide report)"
 expect "decisions: the hook gives a new session what the last one did not report" 3 "$(dhook | grep -cE '^[0-9]+\. ')"
-expect "decisions: the report alone does not mark anything" "$out" "$(decide report)"
+# A compaction is in the middle of a run: the user may be away, so nothing may tell the session to show and mark.
+for source in "" compact other; do
+  hook=$(dhook "$source")
+  expect "decisions: the hook with source '$source' gives the entries only as context, to report when the loop stops" "3 1 0 0" \
+    "$(echo "$hook" | grep -cE '^[0-9]+\. ') $(echo "$hook" | grep -c 'when the loop stops') $(
+      echo "$hook" | grep -c 'decisions\.sh reported') $(echo "$hook" | grep -c 'Show the user')"
+done
+for source in startup resume clear; do
+  hook=$(dhook "$source")
+  expect "decisions: the hook of a new session ($source) has the user see the entries, and only the loop's session mark them" "3 1 1 0" \
+    "$(echo "$hook" | grep -cE '^[0-9]+\. ') $(echo "$hook" | grep -c 'Show the user') $(
+      echo "$hook" | grep -c 'Only the session that runs the loop marks') $(echo "$hook" | grep -c 'decisions\.sh reported')"
+done
+expect "decisions: neither the report nor the hook marks anything" "$out" "$(decide report)"
 
 # Marking: only the entries that were shown; one recorded in between stays.
 ids=$(dids)
@@ -7785,6 +7802,23 @@ decide add prd what="after a torn line" why=w alternative=a reverse=r >/dev/null
 out=$(decide report)
 expect "decisions: a torn line does not swallow the next entry, and the report says that a line is unreadable" "1 1" \
   "$(echo "$out" | grep -c 'after a torn line') $(echo "$out" | grep -c '^warning: 1 unreadable line')"
+printf '{"type": "decision"\n' >"$dfile"
+hook=$(dhook startup)
+expect "decisions: with only an unreadable line, the hook names the file and claims no list" "1 0" \
+  "$(echo "$hook" | grep -cF "$dfile") $(echo "$hook" | grep -c 'above')"
+
+# The lock: a waiter removes the lock of a dead writer, never that of a live one.
+true &
+dead=$!
+wait "$dead"
+# dlock PID: take a lock that this process holds, without the waits; "taken" or "refused", and the holder after it.
+dlock() {
+  echo "$1" >"$dwork/lock"
+  bash -c '. "$0/scripts/lib/common.sh"; . "$0/scripts/lib/decisions.sh"; sleep() { :; }
+    if _dl_decisions_lock "$1"; then echo taken; else echo "refused $(cat "$1")"; fi' "$plugin" "$dwork/lock"
+}
+expect "decisions: a waiter takes the lock of a dead writer, and never removes the lock of a live one" \
+  "taken refused $$" "$(dlock "$dead") $(dlock "$$")"
 
 # The gate, per mode: only dark records, once per change, and only for a green train.
 rm -f "$dfile"
@@ -7796,11 +7830,13 @@ git checkout -q -b feat/8-plain origin/main && echo x >x.txt && git add x.txt &&
 git checkout -q main
 printf 'chore: rules\n\n## Config\nStop early to save time.\n\n## Architecture\nThe parser is big.\n\n## Docs\nnone\n' \
   >"$("$plugin/scripts/paths.sh" notes feat/7-rules)"
-# dgate MODE [COMMAND]: gate both branches in MODE with this check; prints the last line.
+# dgate MODE [COMMAND]: gate $dtrain in MODE with this check; prints the last line.
+dtrain="feat/7-rules feat/8-plain"
 dgate() {
   jq --arg m "$1" --arg c "${2:-true}" '. + {factory: $m, scenarios: false} | .checks[0].command = $c' \
     .dev-loop.json >"$dwork/mode.json"
-  DEV_LOOP_CONFIG="$dwork/mode.json" "$plugin/scripts/gate-train.sh" feat/7-rules feat/8-plain 2>&1 | tail -n 1
+  # shellcheck disable=SC2086  # the branches are separate arguments
+  DEV_LOOP_CONFIG="$dwork/mode.json" "$plugin/scripts/gate-train.sh" $dtrain 2>&1 | tail -n 1
 }
 drecorded() { if [ -s "$dfile" ]; then echo recorded; else echo none; fi; }
 for mode in collaborative grey Dark; do
@@ -7819,6 +7855,33 @@ decide reported $(dids) >/dev/null
 dgate dark >/dev/null
 expect "decisions: a gate run after the report does not report the same change again" \
   "critical decisions: none to report" "$(decide report)"
+
+# A branch that takes the file away changes every rule.
+git checkout -q -b fix/9-deleted origin/main && git rm -q .dev-loop.json && git commit -q -m "fix: rm" &&
+  git push -q -u origin fix/9-deleted
+git checkout -q -b fix/10-renamed origin/main && git mv .dev-loop.json old.json && git commit -q -m "fix: mv" &&
+  git push -q -u origin fix/10-renamed
+git checkout -q main
+for dtrain in fix/9-deleted fix/10-renamed; do
+  printf 'fix: rules\n\n## Config\nThe loop moves elsewhere.\n' >"$("$plugin/scripts/paths.sh" notes "$dtrain")"
+  rm -f "$dfile"
+  expect "decisions: a dark gate records a branch that takes .dev-loop.json away ($dtrain)" \
+    "TRAIN GREEN 1. [gate] #${dtrain//[!0-9]/} $dtrain changes .dev-loop.json (base_branch, checks)" "$(dgate dark) $(dheads)"
+done
+
+# A store that cannot be read or written is never "no decisions", and never a green dark train.
+dtrain="feat/7-rules"
+rm -f "$dfile" && mkdir "$dfile"
+decide add gate what=x why=y alternative=z reverse=r >/dev/null 2>&1
+rc=$?
+decide report >/dev/null 2>&1
+expect "decisions: add and report fail when the store cannot be used" "2 2" "$rc $?"
+hook=$(dhook startup)
+expect "decisions: the hook then names the file and claims no list" "yes 0" \
+  "$(echo "$hook" | grep -qF "$dfile" && echo yes) $(echo "$hook" | grep -c 'above')"
+expect "decisions: a dark gate that cannot record is not green, and leaves no train to merge" "0 no train" \
+  "$(dgate dark | grep -c 'TRAIN GREEN') $([ -e "$DEV_LOOP_HOME/decide/train-green.txt" ] && echo train || echo no train)"
+rmdir "$dfile"
 
 cd "$work/project" || exit 1
 dl_suite_end smoke "$work" "$passed" "$failed"

@@ -12,14 +12,16 @@ dl_decisions_file() {
 }
 
 # _dl_decisions_lock FILE: take the lock file. bash itself creates it exclusively (noclobber): the mkdir of some
-# systems can succeed for two processes at once. A writer holds the lock for some milliseconds, so one that is
-# still there after 10 seconds belongs to a writer that died, and is removed.
+# systems can succeed for two processes at once. The file holds the pid of its writer. After 10 seconds, a waiter
+# removes the lock only when that process is gone (or never wrote its pid); after 30 seconds it gives up.
 _dl_decisions_lock() {
-  local tries=0
-  until (set -C && : >"$1") 2>/dev/null; do
+  local tries=0 owner
+  until (set -C && echo "$$" >"$1") 2>/dev/null; do
     tries=$((tries + 1))
-    [ "$tries" -ne 100 ] || rm -f "$1"
-    [ "$tries" -lt 120 ] || return 1
+    [ "$tries" -lt 300 ] || return 1
+    if [ "$tries" -ge 100 ] && owner=$(cat "$1" 2>/dev/null); then
+      if [ -z "$owner" ] || ! kill -0 "$owner" 2>/dev/null; then rm -f "$1"; fi
+    fi
     sleep 0.1
   done
 }
@@ -36,7 +38,7 @@ dl_decisions_append() {
   done
   mkdir -p "$DL_STATE" && _dl_decisions_lock "$file.lock" || return 1
   # A torn last line (a full disk, a crash) must not swallow this entry.
-  if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then line=$'\n'$line; fi
+  if [ -s "$file" ] && [ -n "$(tail -c 1 "$file" 2>/dev/null)" ]; then line=$'\n'$line; fi
   { printf '%s}\n' "$line" >>"$file"; } 2>/dev/null || status=1
   rm -f "$file.lock"
   return "$status"

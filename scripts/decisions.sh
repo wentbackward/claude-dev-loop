@@ -12,8 +12,8 @@
 #
 # The kinds are gate, prd, architecture and cleanup. add records a decision and ask records a question; with
 # key, the same key again records nothing. report prints the decisions that are not reported (gate changes
-# first) and the waiting questions, or one line when there are none; check prints the same, and nothing when
-# there are none (the SessionStart hook). Neither marks anything: reported marks exactly the decisions it is
+# first), the command that marks them, and the waiting questions, or one line when there are none; check prints the
+# entries without that command, and nothing when there are none (the SessionStart hook). Neither marks anything: reported marks exactly the decisions it is
 # given, after they were shown, so one that was recorded in between is not lost. answer ends a question. list
 # prints every entry with its state. Several writers can run at the same time. The gate (dark mode) and the
 # orchestrator write. Exit: 0, 1 no such decision or no such waiting question (nothing is written), 2 usage or
@@ -40,7 +40,7 @@ append() {
 
 # read_rows: set rows to the entries, or stop: an unreadable file must not look like "no decisions".
 read_rows() {
-  rows=$(dl_decisions_rows) || dl_die "cannot read $(dl_decisions_file)"
+  rows=$(dl_decisions_rows 2>/dev/null) || dl_die "cannot read $(dl_decisions_file)"
 }
 
 # ids_in STATE: the ids of the entries in that state, one per line.
@@ -108,11 +108,12 @@ print_entries() {
     [ "$reverse" = - ] || printf '   reverse: %s\n' "$reverse"
     printf '   recorded: %s\n' "$time"
     [ "$state" = unreported ] ||
-      printf "   after the answer, run: %s/decisions.sh answer %s '<the answer>'\n" "$scripts_dir" "$id"
+      printf "   after the answer, write it on the ticket, then run: %s/decisions.sh answer %s '<the answer>'\n" "$scripts_dir" "$id"
   done <<<"$rows"
 }
 
-# report [quiet]: the decisions to report and the waiting questions; without any, one line (nothing if quiet).
+# report [quiet]: the decisions to report, the command that marks them and the waiting questions; without any, one
+# line. With quiet, no command, and nothing when there are none.
 report() {
   local decisions questions unreadable
   read_rows
@@ -122,7 +123,7 @@ report() {
   if [ -n "$decisions" ]; then
     echo "critical decisions to report ($(printf '%s\n' "$decisions" | wc -l | tr -d ' ')), the most important first:"
     print_entries unreported
-    echo "after the user saw them, run: $scripts_dir/decisions.sh reported $(printf '%s\n' "$decisions" | paste -sd' ' -)"
+    [ -n "${1:-}" ] || echo "after the user saw them, run: $scripts_dir/decisions.sh reported $(printf '%s\n' "$decisions" | paste -sd' ' -)"
   elif [ -z "${1:-}" ]; then
     echo "critical decisions: none to report"
   fi
