@@ -169,6 +169,8 @@ dl_tmpdir_absolute
 work=$(dl_make_work_dir dev-loop-smoke) || { echo "cannot make a work dir" >&2; exit 1; }
 # Named at once, so the gate records a run that never reaches its summary (a crash, a signal, a stall).
 echo "started smoke (work dir $work)"
+# tests/run-parts.sh reads this line to make sure that every section ran.
+echo "sections: ${smoke_select:-$(smoke_sections | cut -f1 | paste -sd' ' -)}"
 export DEV_LOOP_HOME="$work/home" DEV_LOOP_LOCK_DIR="$work/locks" DEV_LOOP_GH_SETTLE_SECONDS=0 DEV_LOOP_STOP_GRACE_SECONDS=2
 export FAKE_GH_DIR="$work/gh" GIT_CONFIG_GLOBAL="$work/gitconfig" SMOKE_WORK="$work"
 # doctor reads Claude Code's settings: fake ones under $work, never the real ~/.claude or managed settings.
@@ -7420,4 +7422,100 @@ expect "doctor outside a git repository exits 1" 1 $?
 expect "doctor outside a git repository says what to do, also for a new project" \
   "MISSING a git repository (run inside the project; for a new project, create the repository and its GitHub remote, then run the setup skill)" \
   "$(echo "$out" | grep -F 'a git repository')"
+
+# 38. Parallel parts (#151): tests/run-parts.sh runs the suites in parts at the same time; it is red when a part
+# fails, dies or does not start and when a section ran in no part; all parts finish first. Here it runs a
+# copy of itself on fake suites.
+pwork="$work/parts"
+mkdir -p "$pwork/tree/tests" "$pwork/tmp"
+ln -s "$plugin/scripts" "$pwork/tree/scripts"
+cp "$plugin/tests/run-parts.sh" "$pwork/tree/tests/run-parts.sh"
+printf 'validate:\n\t@echo "Validation passed"\nlint:\n\t@test ! -e "$(PARTS)/bad-lint"\n' >"$pwork/tree/Makefile"
+# The fake suites: a part logs its name and TMPDIR, then does what the file $PARTS/do-<part> says. "meet" waits
+# until the part identity is running too, so it is green only when the two run at the same time.
+cat >"$pwork/tree/tests/smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+[ "${1:-}" != --list ] || { cat "$PARTS/list"; exit; }
+part=${2:-all}
+echo "$part $TMPDIR" >>"$PARTS/calls"
+echo "started smoke (work dir $TMPDIR/x)"
+echo "sections: $(awk -v p="$part" 'p == "all" || $1 == p { print $1; $1 = $2 = ""; print }' "$PARTS/list" | tr '\n' ' ')"
+case $(cat "$PARTS/do-$part" 2>/dev/null) in
+  fail) echo "FAIL broken $part"; echo "smoke: 1 passed, 1 failed (work dir $TMPDIR/x)"; exit 1 ;;
+  die) kill -9 $$ ;;
+  stop-early) exit 0 ;;
+  bad-status) echo "smoke: 2 passed, 0 failed (work dir removed)"; exit 3 ;;
+  meet) for _ in $(seq 100); do grep -q '^identity ' "$PARTS/calls" && break; sleep 0.1; done
+    grep -q '^identity ' "$PARTS/calls" || { echo "FAIL $part ran alone"; exit 1; } ;;
+esac
+echo "smoke: 2 passed, 0 failed (work dir removed)"
+EOF
+printf '#!/usr/bin/env bash\necho "identity $TMPDIR" >>"$PARTS/calls"\necho "identity: 5 passed, 0 failed (work dir removed)"\n' \
+  >"$pwork/tree/tests/identity.sh"
+chmod +x "$pwork/tree/tests/smoke.sh" "$pwork/tree/tests/identity.sh"
+# parts JOBS [PART...]: run the copy with JOBS parts at the same time; sets out and rc.
+parts() {
+  local jobs=$1
+  shift
+  rm -f "$pwork/calls"
+  out=$(cd "$pwork" && PARTS="$pwork" TMPDIR="$pwork/tmp" DEV_LOOP_KEEP_WORK='' DEV_LOOP_TEST_JOBS="$jobs" \
+    "$pwork/tree/tests/run-parts.sh" "$@" 2>&1)
+  rc=$?
+}
+parts_ran() { cut -d' ' -f1 "$pwork/calls" | LC_ALL=C sort | paste -sd' ' -; }
+parts_gate() { printf '%s\n' "$out" | grep -E 'Validation (passed|failed)|^(smoke|identity): ' | tail -n 3 | sed 's/ (.*//' | paste -sd'|' -; }
+printf '1\tneeds: \tOne\n2\tneeds: 1\tTwo\n3\tneeds: 1 2\tThree\n4\tneeds: \tFour\n' >"$pwork/list"
+
+echo meet >"$pwork/do-3"
+parts 4
+rm "$pwork/do-3"
+expect "parts: a green run exits 0, and a smoke part runs at the same time as identity" 0 "$rc"
+expect "parts: each section no other one needs is a part, and it brings the sections it needs" "3 4 identity" "$(parts_ran)"
+expect "parts: each part has its own TMPDIR" 3 "$(cut -d' ' -f2 "$pwork/calls" | sort -u | wc -l | tr -d ' ')"
+expect "parts: the gate's summary shows Validation and the two totals" \
+  "Validation passed|smoke: 4 passed, 0 failed|identity: 5 passed, 0 failed" "$(parts_gate)"
+expect "parts: a green run leaves no work dir" "" "$(ls -A "$pwork/tmp")"
+parts 1
+expect "parts: one job runs smoke.sh once with all its sections, then identity.sh" "0 all identity" \
+  "$rc $(cut -d' ' -f1 "$pwork/calls" | paste -sd' ' -)"
+
+# parts_red DESCRIPTION PATTERN: the last run is red, printed a line that matches PATTERN and ran every part.
+parts_red() {
+  [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -qE -- "$2" && [ "$(parts_ran)" = "3 4 identity" ] && pass "parts: $1" ||
+    fail "parts: $1 (exit $rc, ran $(parts_ran)): $out"
+  rm -rf "$pwork/tmp"/dev-loop-smoke.*
+}
+echo fail >"$pwork/do-3"
+parts 2
+expect "parts: a failed check is in the smoke total, and identity still reports" \
+  "Validation passed|smoke: 3 passed, 1 failed|identity: 5 passed, 0 failed" "$(parts_gate)"
+[ -d "$(printf '%s\n' "$out" | sed -n 's/^smoke: .*(work dir \([^)]*\)).*/\1/p')" ] && pass "parts: a red run keeps its work dir and names it" ||
+  fail "parts: no work dir after a red run: $out"
+parts_red "a failed part makes the run red, with its FAIL line, after all parts ran" '^FAIL broken 3$'
+for how in die stop-early bad-status; do
+  echo "$how" >"$pwork/do-3"
+  parts 2
+  parts_red "a part that ends badly ($how) makes the run red" '^smoke: [24] passed, 1 failed '
+done
+rm "$pwork/do-3"
+touch "$pwork/bad-lint"
+parts 2
+parts_red "a red lint makes the run red" '^red parts: lint$'
+rm "$pwork/bad-lint"
+chmod -x "$pwork/tree/tests/identity.sh"
+parts 2 smoke identity
+[ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^identity: 0 passed, 1 failed ' && pass "parts: a part that cannot start makes the run red" ||
+  fail "parts: a part that cannot start (exit $rc): $out"
+rm -rf "$pwork/tmp"/dev-loop-smoke.*
+chmod +x "$pwork/tree/tests/identity.sh"
+# Sections 5 and 6 need each other, so both are needed and neither becomes a part.
+printf '5\tneeds: 6\tFive\n6\tneeds: 5\tSix\n' >>"$pwork/list"
+parts 2
+parts_red "a section that ran in no part makes the run red" '^FAIL smoke section 5 ran in no part$'
+: >"$pwork/list"
+parts 2
+expect "parts: an empty section list is red" 1 "$rc"
+parts 0
+expect "parts: a job number that is not positive is a usage error" 2 "$rc"
+cd "$work/project" || exit 1
 dl_suite_end smoke "$work" "$passed" "$failed"
