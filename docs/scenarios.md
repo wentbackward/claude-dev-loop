@@ -67,6 +67,11 @@ than one line.
 - It reports a `pass`, `min_satisfaction` or `sealed` that is not a number from 0 to 1.
 - It notes a store that does not exist, or a store inside the repository, where the coding agents can read it.
 
+**To switch a scenario off**, rename its file to `<name>.md.off`. The scripts then ignore it: they do not judge,
+count or check it. To switch it on again, rename it back. With `docs.prd`, the `scenario-writer` does this when you
+drop a requirement that no ticket builds, or when a ticket closes as not planned. The loop tells you the number.
+`required: false` does not switch a scenario off: its score still counts in the mean.
+
 The functions for the store are in `scripts/lib/scenarios.sh`: `dl_scenarios_on`, `dl_scenarios_dir`,
 `dl_scenarios_files`, `dl_scenario_front`, `dl_scenario_field`, `dl_scenario_list`, `dl_scenario_problems`,
 `dl_scenarios_validate`, `dl_scenarios_count`, `dl_scenarios_required_count` and `dl_scenarios_share_ok`. The

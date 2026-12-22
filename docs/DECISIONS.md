@@ -1960,6 +1960,9 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - A new requirement for an archived section gets a new section in the live PRD. The archive does not change.
   - The `doc-auditor` puts PRD findings in its report and opens no tickets for them.
   - `doctor.sh` does not check for a missing `PRD:` line.
+  - The scenarios of a drop that no ticket builds are switched off with the name `<name>.md.off`. The scripts read
+    only `*.md`, so no script changes. `required: false` is not sufficient: the score of such a scenario stays in the
+    mean, and a score of 0 can make each train red.
 - **Reason:**
   - The user owns the intent. A ticket for a PRD finding could make an implementer write a requirement that nobody
     gave, most of all in `dark`.

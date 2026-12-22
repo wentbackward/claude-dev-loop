@@ -16,6 +16,8 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     PRD section, and PRD sections that contradict Features.
   - Before the loop closes a ticket as not planned, it checks that the PRD holds the intent, or that the user
     dropped it.
+  - With scenarios, the `scenario-writer` switches off the scenarios of a dropped requirement that no ticket builds,
+    or of a ticket that closes as not planned. It renames the file to `<name>.md.off` and deletes nothing.
 
 ## 0.11.0 — 2026-12-22
 

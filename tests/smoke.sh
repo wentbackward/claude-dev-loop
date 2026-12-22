@@ -2368,6 +2368,7 @@ title: Front matter never closed
 required: false
 EOF
 echo "not a scenario" >"$scen/notes.txt"
+cp "$scen/login.md" "$scen/dropped.md.off"
 echo "---" >"$scen/.git/HEAD.md"
 scenlib() { # scenlib CODE [ARG]: run CODE (ARG is its $1) with the scenario library loaded, in the throwaway project
   DEV_LOOP_CONFIG="${scen_config:-$work/scen.json}" bash -c '. "$0/scripts/lib/common.sh"; . "$0/scripts/lib/scenarios.sh"
@@ -2385,7 +2386,7 @@ expect "paths.sh scenarios expands ~ and <repo> in scenarios.dir" "$HOME/stores/
   "$(DEV_LOOP_CONFIG="$work/scen-repo.json" "$plugin/scripts/paths.sh" scenarios)"
 expect "the library knows when scenarios are configured" "on off" \
   "$(scenlib 'dl_scenarios_on && echo on || echo off') $(scen_config="$work/scen-none.json" scenlib 'dl_scenarios_on && echo on || echo off')"
-expect "the library lists the Markdown files of the store, sorted, subfolders included, .git left out" \
+expect "the library lists the Markdown files of the store, sorted, subfolders included, .git and switched-off (.md.off) files left out" \
   "billing/invoice.md crlf.md empty.md login.md maybe.md no-id.md no-required.md no-title.md open.md plain.md same-id.md" \
   "$(scenlib 'dl_scenarios_files "$(dl_scenarios_dir)"' | sed "s#^$scen/##" | paste -sd' ' -)"
 expect "a store that does not exist lists no files" "" "$(scenlib 'dl_scenarios_files /nonexistent/store')"

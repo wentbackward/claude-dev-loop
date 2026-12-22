@@ -150,9 +150,9 @@ every worktree, where the coding agents never see them.
 Skip this section when scenarios are off: no `scenarios` in `.dev-loop.json` and no `"factory"` of `grey` or
 `dark`, or `"scenarios": false`. `doctor.sh` prints `scenarios on` or `off` on its `factory` line.
 
-- **When:** at ticket creation, after the issue exists and before its implementer starts. A `docs/` ticket that only
-  changes the PRD gets none (section 1c, step 7). Launch a fresh `scenario-writer` agent (`model` from
-  `models.scenario-writer`, see step 0) with:
+- **When:** at ticket creation, after the issue exists and before its implementer starts. For a PRD change, the table
+  in section 1c (step 7) says when; a `docs/` ticket that only changes the PRD gets none. Launch a fresh
+  `scenario-writer` agent (`model` from `models.scenario-writer`, see step 0) with:
 
 ```text
 Write the holdout scenarios for ticket #<n>: <title>, in <absolute path of the main checkout> (on the
@@ -233,7 +233,7 @@ makes goes to `docs/DECISIONS.md` (section 8), not to the PRD.
      commit changes Features (section 1a). When the branch is already in work, use its next commit.
    - **Its own `docs/` ticket and branch**, in all other cases. Examples are a new feature, a change for several
      tickets, a requirement for later, and a dropped requirement that is not built. The tickets that build the
-     change start after this branch merges.
+     change start after this branch merges (the table in step 7 has one exception).
    - Two open branches never change the same PRD section. Put both changes in one branch, or let the second ticket
      depend on the first. If the first merge changes the text that the second one replaces, do steps 3 and 4 again
      for the second one.
@@ -243,12 +243,22 @@ makes goes to `docs/DECISIONS.md` (section 8), not to the PRD.
    - **A held ticket:** give it its new text. When a separate `docs/` branch has the PRD change, the implementer
      rebases the held branch on the base after that merge (with `repush.sh` if the branch was pushed). Then release
      the ticket, and review its branch again.
-   - **With scenarios** (section 1b), launch the `scenario-writer` for the tickets that build the change, never for a
-     `docs/` ticket that only changes the PRD. With a separate `docs/` branch, wait until it merged. For a changed or
-     dropped requirement, give the writer the old and the new text. It updates the scenarios of the old behaviour to
-     what the user must now see.
-   - The gate judges at least each required scenario of the store, on the top of each train. Thus, after the update,
-     a train without the tickets that build the change can be red. Gate these tickets first, all in one train.
+   - **With scenarios** (section 1b), the `scenario-writer` runs as in this table:
+
+     | Case | When | For |
+     |------|------|-----|
+     | The PRD change is in the ticket's branch | After the agreement | That ticket |
+     | A separate `docs/` branch | After it merged | The tickets that build the change |
+     | The same, in `grey` or `dark`, and the store has no valid required scenario | After the agreement | The tickets that build the change. Stack them on the `docs/` branch, and gate all in one train. Without scenarios, that gate is red. |
+     | No ticket builds the drop, or a ticket closes as not planned | After the agreement, before the next gate | The dropped or closed ticket: switch off its scenarios |
+
+     - For a changed or dropped requirement that a ticket builds, give the writer the old and the new text. It updates
+       the scenarios of the old behaviour to what the user must now see.
+     - **Switch off:** give the writer the ticket, the old text, and "switch off the scenarios that only this
+       requirement needs". It deletes nothing. Comment only the number of these scenarios on the ticket, and tell the
+       user this number: in `dark`, record the decision after the writer reported, with the number in `what`.
+     - The gate judges at least each required scenario of the store, on the top of each train. Thus, after an update,
+       a train without the tickets that build the change can be red. Gate these tickets first, all in one train.
 
 **The `PRD:` line.** Each feature ticket names its section of the live PRD on a short line, for example
 `PRD: export`. Name the file too when `docs.prd` has more than one. Bug fixes, refactoring and maintenance have
@@ -257,7 +267,8 @@ ticket that drops a full section, or removes its feature, has `PRD: export (drop
 does not have that section. A ticket without the line gets it before its implementer starts.
 
 **Before you close a ticket as not planned**, in every mode, look for its intent in the PRD on the base branch. A
-PRD change that is only in the ticket's branch goes away with that branch.
+PRD change that is only in the ticket's branch goes away with that branch. When the ticket has scenarios
+and no other open ticket builds that behaviour, switch them off (step 7).
 
 - The user dropped it: first remove it from the PRD, if it is there, with the steps above.
 - The PRD has the intent, or the ticket has `PRD: none`: close the ticket.
