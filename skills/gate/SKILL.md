@@ -271,8 +271,10 @@ What to do:
 
 - There is no `checks` in `.dev-loop.json`.
 - A file in the gate worktree is in the way of a checkout. Move that file and run the gate again.
-- `the gate worktree <path> is not the gate's own: <cause>`. The path has the work of a person or an implementer, and
-  the gate changed nothing. Do not end that work to make the gate pass. Correct `gate_worktree` in `.dev-loop.json`.
+- `the gate worktree <path> is not the gate's own: <cause>`. The path can have the work of a person or an
+  implementer, and the gate changed nothing. Do not end that work to make the gate pass. Correct `gate_worktree` in
+  `.dev-loop.json`. If the path is the gate's own worktree, follow "The gate worktree" in
+  `${CLAUDE_PLUGIN_ROOT}/docs/gate-and-merge.md`.
 
 The gate runs in its own worktree (`gate_worktree`, default `<worktrees_dir>/gate` or `../<repo>-gate`),
 detached. It never touches the main checkout or the implementers' worktrees. It rebases branches only locally,
