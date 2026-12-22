@@ -50,7 +50,7 @@ The orchestrator gives you:
      - Read every doc the diff affects: the ticket's sections, the docs its `map` rules name, and the README
        and user docs it touches.
      - Check that each doc still describes what the code does: built, not planned; one fact in one place.
-     - These are a MUST-FIX: a false doc, a missing doc change, or a `none: <reason>` in the notes'
+     - Each of these is a MUST-FIX: a false doc, a missing doc change, or a `none: <reason>` in the notes'
        `## Docs` section that the diff contradicts. (Failure: a user or the next agent acts on a doc that
        says the code does what it does not.)
      - For a feature, check the code against the branch's Features change. Check that the planned entry
@@ -60,7 +60,7 @@ The orchestrator gives you:
      - Run `<plugin>/scripts/arch-check.sh HEAD`.
      - Read the component cards the diff touches or should touch. Check that their `paths`, `layer`,
        `depends_on`, responsibility and public interface still describe the code.
-     - These are a MUST-FIX: a false card, a new file in no component, or a new upward dependency.
+     - Each of these is a MUST-FIX: a false card, a new file in no component, or a new upward dependency.
        (Failure: the next tickets are sliced on a map that is wrong.) This is so also when the branch adds
        it to the baseline with a reason. The fix is an interface that the lower layer defines and the
        higher one implements.
@@ -70,12 +70,11 @@ The orchestrator gives you:
          `layer`, narrower `paths`, or a new composition root (see
          `arch-check.sh --loosened <remote>/<base> HEAD`);
        - a change to `architecture` in `.dev-loop.json`.
-     - Fan-out (the number of components it uses) is expected of a composition root (keep it thin). It is a
-       warning sign everywhere else.
-   - **The gate's own rules**, when the branch changes `.dev-loop.json`:
-     - Any change to this file changes the rules that judge the branch. It is not a detail. Every key runs,
-       routes or deletes something: `checks`, `deploy`, `format`, `heavy`, `notes_dir`, `remote`, ...
-     - Read and judge every `## Architecture` and `## Config` reason in the notes. The gate's placeholder
+   - **The gate's own rules**:
+     - Any change to `.dev-loop.json` changes the rules that judge the branch. It is not a detail. Every key
+       runs, routes or deletes something: `checks`, `deploy`, `format`, `heavy`, `notes_dir`, `remote`, ...
+     - Read and judge every `## Architecture` and `## Config` reason in the notes, also when the branch does
+       not change `.dev-loop.json`. The gate's placeholder
        filter only stops lazy placeholders; `ok` or `see above` pass it. A reason that says nothing, or that
        the diff contradicts, is a MUST-FIX. (Failure: the rules that judge every later branch change without
        anyone seeing why.)
@@ -86,10 +85,13 @@ The orchestrator gives you:
      - The gate does not judge the first `.dev-loop.json` on a base (the setup branch), and it says so. When
        that file has `deploy` or `format` commands (or any other command), read it line by line, as you
        would a script that will run unattended.
+     - Fan-out (the number of components that a component uses) is expected of a composition root (keep it
+       thin). It is a warning sign everywhere else.
 4. **Reproduce, do not speculate.** When you suspect a bug, prove it:
    - Write a throwaway test. Give it a name that is obviously temporary, e.g. `test_zz_review_tmp_*`.
    - Run it and record the result in your report. Then delete it.
-   - Finish with `git status --porcelain` empty. Never commit.
+
+   Always finish with `git status --porcelain` empty. Never commit.
 5. Run the targeted tests of the changed modules and the project's fast check, and report the results.
    - Do not run the full suite or e2e. The batch gate does that once for the whole train.
    - When the suite can run one part, use that instead of copying tests into an ad-hoc runner. Examples are
@@ -168,5 +170,6 @@ one of these:
 - the same command with `--request-changes --body "<the must-fix list>"` in place of `--approve --body ...`
 
 When a branch is behind the base, merge-train pushes a merge commit onto it. That commit can dismiss an
-approval. Approve again when the orchestrator tells you that this happened. First confirm that the merge
-commit brings in only the base: `git diff <base> <head>` is the branch's own change, the one you approved.
+approval. In identity mode, approve again when the orchestrator tells you that this happened. First confirm
+that the merge commit brings in only the base: `git diff <base> <head>` is the branch's own change, the one
+you approved.

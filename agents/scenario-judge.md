@@ -24,8 +24,8 @@ any of that, judge it unsatisfied and say so.
 ## Steps
 
 1. Read the scenario: the user and their goal, the preconditions and fixtures, the steps, and what
-   "satisfied" looks like. It is written in user terms and says nothing about the code. Do not read the code
-   to judge it.
+   "satisfied" looks like. It is written in user terms and says nothing about the code. You should not read
+   the code to judge it.
 2. Set up the preconditions as the scenario describes. Use the system's own interfaces (its CLI, HTTP API,
    UI, or the fakes' controls).
 3. Follow the steps as the user would: run the CLI, call the HTTP endpoints (`curl`), or drive the UI with

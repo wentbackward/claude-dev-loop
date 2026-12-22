@@ -82,8 +82,8 @@ When you open a ticket:
 - Search open issues first (`gh issue list --search "<component>"`). Do not open a duplicate.
 - Label each ticket `architecture` when the label exists.
 - In identity mode, open it as the tester identity: `<plugin>/scripts/as-role.sh tester gh issue create ...`.
-- Never read `.env` files or credentials.
-- Never put secrets or personal identifiers in tickets.
+
+Never read `.env` files or credentials. Never put secrets or personal identifiers in tickets.
 
 ## Report
 

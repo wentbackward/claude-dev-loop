@@ -90,7 +90,7 @@ of code must earn its cost.
 - Bash, `set -u`, shellcheck clean (`make lint`). Python helpers only with `python3 -I`, ruff clean.
 - **Portable to Linux and macOS:** use bash 3.2 features only. Use no GNU-only tool options (`find -printf`,
   `xargs -r`, `sed -i` without a suffix, `touch -d`, `date -d`). Prefer plain globs, `awk`, `git`.
-- Read JSON through `json_get` and `cfg` in `scripts/lib/common.sh` (jq, else python3).
+- Handle JSON through `json_get` and `cfg` in `scripts/lib/common.sh` (jq, else python3).
 - Every option is off or backwards compatible by default. A project without the new key behaves as before.
 - Anything that deletes:
   - is a dry run by default;
