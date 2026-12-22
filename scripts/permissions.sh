@@ -1,10 +1,13 @@
 #!/usr/bin/env bash
-# Merge the permission rules the loop needs into the project's Claude Code settings, only adding: the template's
+# Merge the permission rules the loop needs into the project's Claude Code settings: the template's
 # and the project's rules (its commands, and one Bash(<prefix> *) per accepted "targeted" entry, whose arguments
 # the guard checks; a refused entry is a warning) into .claude/settings.json, the plugin-script rules (this
 # machine's plugin path) into .claude/settings.local.json, with the absolute notes directory, worktrees_dir and gate directory in its
-# permissions.additionalDirectories (so auto mode edits there without a prompt). A dry run by default, ending
-# with the owner's apply command when anything is missing; --apply writes.
+# permissions.additionalDirectories (so auto mode edits there without a prompt). It removes only the rules that
+# it wrote itself, now or in an earlier version, and that the present version and mode ("factory",
+# "release.unattended", "guard") do not want; every other rule stays. When the owner removed all ask rules of the
+# plugin, it does not add them again and says so. A dry run by default, ending with the owner's apply command when
+# anything changes; --apply writes.
 #
 # Usage: permissions.sh [--apply]
 set -u
@@ -15,23 +18,9 @@ dl_help "$0" "${1:-}"
 # shellcheck source=lib/permissions.sh
 . "$scripts_dir/lib/permissions.sh"
 
-# perm_missing FILE KIND: the wanted rules of KIND that FILE lacks, "<list><TAB><rule>" lines, once each; an
-# additionalDirectories entry is there when either project settings file lists it or a directory holding it.
-perm_missing() {
-  local list rule
-  while IFS=$'\t' read -r list rule; do
-    if [ "$list" = additionalDirectories ]; then
-      dl_perm_dir_covered "$rule" "$DL_ROOT/.claude/settings.json" "$DL_ROOT/.claude/settings.local.json" ||
-        printf '%s\t%s\n' "$list" "$rule"
-    else
-      dl_perm_rules "$1" "$list" | grep -qxF -- "$rule" || printf '%s\t%s\n' "$list" "$rule"
-    fi
-  done < <(dl_perm_wanted "$root" "$2") | awk '!seen[$0]++'
-}
-
-# perm_add_json MISSING: the missing rules as {"allow": [...], "ask": [...], "deny": [...],
+# perm_lists_json RULES: "<list><TAB><rule>" lines as {"allow": [...], "ask": [...], "deny": [...],
 # "additionalDirectories": [...]} (lists with entries only).
-perm_add_json() {
+perm_lists_json() {
   local list out=""
   for list in allow ask deny additionalDirectories; do
     [ -n "$(printf '%s\n' "$1" | awk -F'\t' -v l="$list" '$1 == l')" ] || continue
@@ -40,12 +29,15 @@ perm_add_json() {
   printf '{%s}' "$out"
 }
 
-# perm_merge FILE ADD_JSON: append the ADD_JSON lists to FILE's permissions, keeping every other key and rule.
+# perm_merge FILE ADD_JSON REMOVE_JSON: append the ADD_JSON lists to FILE's permissions and take the rules of the
+# REMOVE_JSON lists out of the same lists there, keeping every other key and rule.
 perm_merge() {
   local tmp="$1.dev-loop.tmp"
   if dl_have_jq; then
-    jq --argjson add "$2" '.permissions = ((.permissions // {}) as $p
-      | reduce ($add | keys_unsorted[]) as $k ($p; .[$k] = ((.[$k] // []) + $add[$k])))' "$1" >"$tmp"
+    jq --argjson add "$2" --argjson remove "$3" '.permissions = ((.permissions // {}) as $p
+      | reduce ($add | keys_unsorted[]) as $k ($p; .[$k] = ((.[$k] // []) + $add[$k]))
+      | reduce ($remove | keys_unsorted[]) as $k (.;
+          .[$k] |= map(select(. as $r | any($remove[$k][]; . == $r) | not))))' "$1" >"$tmp"
   else
     python3 -I -c '
 import json, sys
@@ -53,8 +45,10 @@ settings = json.load(open(sys.argv[1]))
 permissions = settings["permissions"] = settings.get("permissions") or {}
 for key, rules in json.loads(sys.argv[2]).items():
     permissions[key] = (permissions.get(key) or []) + rules
+for key, gone in json.loads(sys.argv[3]).items():
+    permissions[key] = [rule for rule in permissions[key] if rule not in gone]
 sys.stdout.write(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
-' "$1" "$2" >"$tmp"
+' "$1" "$2" "$3" >"$tmp"
   fi && cat "$tmp" >"$1"
   local status=$?
   rm -f "$tmp"
@@ -75,7 +69,11 @@ wdir=$(dl_worktrees_dir) && dl_perm_holds_root "$wdir" &&
 while IFS=$'\t' read -r entry reason; do
   dl_warn "targeted \"$entry\" not written: $reason"
 done < <(dl_perm_targeted_refused "$root")
+dl_perm_guard_on "$root" # asked once here, for the subshells below
+dl_perm_asks_declined "$root" &&
+  echo "permissions: ask rules not added: the owner removed all of them from .claude/settings.json (to get them back, add one of them there, such as \"Bash(git fetch *:**)\" in \"ask\", and run this again)"
 total=0
+removed=0
 status=0
 for kind in shared local; do
   rel=.claude/settings.json
@@ -86,14 +84,17 @@ for kind in shared local; do
     status=2
     continue
   fi
-  missing=$(perm_missing "$file" "$kind")
-  [ -n "$missing" ] || continue
-  printf '%s\n' "$missing" | awk -F'\t' -v f="$rel" '{ printf "%s: + %s %s\n", f, $1, $2 }'
-  total=$((total + $(printf '%s\n' "$missing" | wc -l)))
+  missing=$(dl_perm_missing "$root" "$kind" "$file")
+  obsolete=$(dl_perm_obsolete "$root" "$kind" "$file")
+  [ -n "$missing$obsolete" ] || continue
+  printf '%s\n' "$missing" | awk -F'\t' -v f="$rel" 'NF { printf "%s: + %s %s\n", f, $1, $2 }'
+  printf '%s\n' "$obsolete" | awk -F'\t' -v f="$rel" 'NF { printf "%s: - %s %s\n", f, $1, $2 }'
+  total=$((total + $(printf '%s\n' "$missing" | grep -c .)))
+  removed=$((removed + $(printf '%s\n' "$obsolete" | grep -c .)))
   [ -n "$apply" ] || continue
   mkdir -p "$DL_ROOT/.claude"
   [ -f "$file" ] || echo '{}' >"$file"
-  perm_merge "$file" "$(perm_add_json "$missing")" || { dl_warn "could not write $rel"; status=2; }
+  perm_merge "$file" "$(perm_lists_json "$missing")" "$(perm_lists_json "$obsolete")" || { dl_warn "could not write $rel"; status=2; }
 done
 # The local file holds this machine's plugin path: keep it out of git.
 if [ -n "$apply" ] && [ -f "$DL_ROOT/.claude/settings.local.json" ] &&
@@ -102,12 +103,16 @@ if [ -n "$apply" ] && [ -f "$DL_ROOT/.claude/settings.local.json" ] &&
   echo ".claude/settings.local.json" >>"$DL_ROOT/.gitignore"
   echo ".gitignore: + .claude/settings.local.json"
 fi
-if [ "$total" -eq 0 ]; then
+if [ $((total + removed)) -eq 0 ]; then
   echo "permissions: complete"
 elif [ -n "$apply" ]; then
-  echo "permissions: added $total rules"
+  removal=""
+  [ "$removed" -eq 0 ] || removal=", removed $removed"
+  echo "permissions: added $total rules$removal"
 else
+  removal=""
+  [ "$removed" -eq 0 ] || removal=", $removed to remove"
   # The agent may not change its own permissions: the owner runs the apply (the ! prefix runs it as the owner).
-  echo "permissions: $total rules to add (dry run). The owner applies them in the session with: $(dl_perm_apply_line "$scripts_dir")"
+  echo "permissions: $total rules to add$removal (dry run). The owner applies them in the session with: $(dl_perm_apply_line "$scripts_dir")"
 fi
 exit "$status"

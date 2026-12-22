@@ -2152,3 +2152,44 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - A separate limit for each slow input. It needs more code, and it does not cover an input that we did not
     find.
   - `shlex` with its quadratic time. A word of 400,000 characters took 1.8 seconds for each pass.
+
+## 2026-12-22 — Few ask rules that follow the mode (#170)
+
+- **Decision:**
+  - An ask rule stays only when neither a deny rule nor the git guard stops the command. Each ask rule starts with
+    the exact command. No ask rule starts with a wildcard while the guard is on.
+  - When the guard does not work, `permissions.sh` still writes the old ask rules for pushes and git options, because
+    nothing else stops these commands. It asks the guard one harmless command and one that only the git check
+    refuses (`git -c a=b status`) to know this. The role check of identity mode also refuses some pushes.
+  - The hook refuses a command that may run git when `python3` ends with a status other than 0 or 2. Claude Code
+    permits a call after such a status. It looks only at the command, because a path in the event can contain "git".
+  - The guard refuses the push of a tag that the same line makes, and a push to `refs/` outside `refs/heads/`. The old
+    rule `Bash(*git*push*refs/*)` asked for the second one. The loop never needs it.
+  - `git tag` has rules for the options that change a tag, and for names that start with `v`. A light tag with
+    another name matches no rule. Such a tag stays on this machine: the guard refuses its push, also in the same line.
+  - The cleanup rule is not in the set in `dark`.
+  - `permissions.sh` removes an ask rule only when its text is one that a version of the script writes for the present
+    configuration. `Bash(git tag *)` can also be a rule of the owner, so it goes only together with
+    `Bash(*gh release *)`. All versions wrote both.
+  - **Owner removed the rules:** when the loop's push is in the allow list and no ask rule of the plugin is in the
+    shared file, the script adds no ask rule, also not to the local file, and says so. When only some are gone, the
+    dry run lists them and `--apply` adds them.
+  - The key for releases is `release.unattended`. It is a separate object, so that later release options have a
+    place. It has an effect only in `dark`, and only as the JSON value `true`. The gate records each change of it as a
+    critical decision, as for all keys of `.dev-loop.json`.
+  - The key makes allow rules from the ask rules for a new tag, `gh release create` and `new`. Without an allow
+    rule, the default permission mode still asks. All other rules for tags and releases stay, and 6 more ask rules
+    find a force or a deletion later in an allowed command. `gh release upload` still asks: `--clobber` replaces a
+    file, and `gh release create` can attach files. The allow rules go when the key has no effect, but
+    only when `Bash(git tag --local-user*)` is one of them: an owner has no reason to write that rule.
+- **Reason:** a question stops the loop until a person answers. Rules with a wildcard at the start match text, so
+  they stopped agents that wrote documents. The rules match the parts of a compound command (code.claude.com/docs/en/permissions,
+  read on 2026-12-22). An allow rule cannot make an exception to an ask rule, so the read-only forms need ask rules that
+  do not match them.
+- **Alternatives:**
+  - A guard that answers "ask" for `git tag`. It finds each spelling, but it asks also when the owner removed the
+    rules.
+  - One ask rule for each first letter of a tag name (62 rules).
+  - A file that records which rules the script wrote. It is not in the clone of another person, and old versions did
+    not write it.
+  - To treat a missing part of the set as the owner's choice. A new rule of a later version looks the same.

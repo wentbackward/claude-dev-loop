@@ -7,8 +7,10 @@ A no-op without .dev-loop.json. The git check runs in every loop project unless 
 scenario check only when scenarios are on ("scenarios", or "factory": "grey" or "dark"); the GitHub checks only when
 "identities" is configured. Exit 2 refuses the tool call. `--git-only` runs only the git check (guard-role.sh
 passes it when the project has neither scenarios nor identities). `guard-role.py --scenarios-dir [DIR]` prints the
-store path as resolved from DIR (for tests).
+store path as resolved from DIR (for tests). Needs Python 3.9 or later.
 """
+
+from __future__ import annotations
 
 import bisect
 import fnmatch
@@ -918,6 +920,13 @@ GIT_LONG = {
     "diff": {"output": "value", "output-indicator-new": "value", "output-indicator-old": "value",
              "output-indicator-context": "value"},
     "worktree remove": {"force": "none"},
+    "tag": {
+        "annotate": "none", "sign": "none", "local-user": "value", "force": "none", "message": "value",
+        "file": "value", "trailer": "value", "edit": "none", "cleanup": "value", "create-reflog": "none",
+        "list": "none", "lines": "optional", "delete": "none", "verify": "none", "contains": "value",
+        "no-contains": "value", "merged": "value", "no-merged": "value", "points-at": "value", "sort": "value",
+        "format": "value", "column": "optional", "color": "optional", "ignore-case": "none", "omit-empty": "none",
+    },
     "push": {
         "receive-pack": "value", "exec": "value", "repo": "value", "all": "none", "branches": "none",
         "mirror": "none", "delete": "none", "tags": "none", "follow-tags": "none", "force": "none",
@@ -938,6 +947,8 @@ GIT_SHORT = {
                "v": "verbose", "n": "stat", "C": "context"},
     "diff": {}, "log": {}, "show": {}, "blame": {}, "range-diff": {},
     "worktree remove": {"f": "force"},
+    "tag": {"a": "annotate", "s": "sign", "u": "local-user", "f": "force", "m": "message", "F": "file", "e": "edit",
+            "l": "list", "n": "lines", "d": "delete", "v": "verify", "i": "ignore-case"},
     "push": {"d": "delete", "f": "force", "n": "dry-run", "o": "push-option", "q": "quiet", "u": "set-upstream",
              "v": "verbose"},
 }
@@ -968,6 +979,8 @@ GIT_DANGER = {
 }
 GIT_GLOBAL_VALUE = {"-C", "-c", "--git-dir", "--work-tree", "--namespace", "--config-env", "--super-prefix",
                     "--list-cmds", "--attr-source"}
+# The git tag options (as in GIT_LONG; "lines" is -n) with which it makes no tag.
+TAG_READS = {"list", "lines", "delete", "verify", "contains", "no-contains", "merged", "no-merged", "points-at"}
 REBASE_ACTIONS = {"continue", "abort", "skip", "quit", "edit-todo", "show-current-patch"}
 CONFIG_READS = {"--get", "--get-all", "--get-regexp", "--get-urlmatch", "--get-color", "--get-colorbool", "--list",
                 "-l"}
@@ -1699,15 +1712,19 @@ def push_texts(options: list[tuple[str, str]], positional: list[str], base: str,
                 git_refuse(command, f"pushes a tag ({spec})")
             if names_base(ref, base):
                 git_refuse(command, f"pushes the base branch {base} ({spec})")
+        written = (destination or source).lower()
+        if written.startswith("refs/") and not written.startswith("refs/heads/"):
+            git_refuse(command, f"writes a remote ref that is not a branch ({spec})")
         pairs.append((source, destination))
     if len(refspecs) > MAX_REFSPECS:
         git_refuse(command, f"pushes {len(refspecs)} refspecs, more than the guard checks ({MAX_REFSPECS})")
     return pairs
 
 
-def push_refs(pairs: list[tuple[str, str]], dirs: set[str], base: str, command: str) -> None:
+def push_refs(pairs: list[tuple[str, str]], dirs: set[str], base: str, command: str, made: frozenset[str]) -> None:
     """Refuse a push of HEAD (or @) from a directory where the base branch is checked out or where the
-    branch cannot be read, and a push of a name that is a tag and not a branch."""
+    branch cannot be read, and a push of a name that is a tag (or one of made, the tags that the same line
+    makes before the push) and not a branch."""
     for directory in sorted(dirs):
         heads, tags = local_refs(directory)
         for source, destination in pairs:
@@ -1720,7 +1737,7 @@ def push_refs(pairs: list[tuple[str, str]], dirs: set[str], base: str, command: 
             if names_base(ref, base):
                 git_refuse(command, f"pushes the base branch {base} ({source} in {directory})")
             for name in (ref, destination):
-                if name in tags and name not in heads:
+                if (name in tags or name in made) and name not in heads:
                     git_refuse(command, f"pushes a tag ({name})")
 
 
@@ -1747,9 +1764,9 @@ def check_rebase(options: list[tuple[str, str]], positional: list[str], dirs: se
     return [functools.partial(rebase_branch, dirs, base, command)]
 
 
-def check_git(tokens: list[str], dirs: set[str], base: str) -> list:
+def check_git(tokens: list[str], dirs: set[str], base: str, made: set[str]) -> list:
     """Refuse a git command whose text hits a stop condition; returns the checks that need git itself (the
-    branch checked out, the tags), which run after every text check."""
+    branch checked out, the tags), which run after every text check. Adds the tag that it makes to made."""
     sub, args, dirs, flags = git_split(tokens, dirs)
     command = " ".join(tokens)
     if "config" in flags:
@@ -1774,7 +1791,9 @@ def check_git(tokens: list[str], dirs: set[str], base: str) -> list:
             git_refuse(command, GIT_DANGER[sub][option])
     if sub == "push":
         pairs = push_texts(options, positional, base, command)
-        return [functools.partial(push_refs, pairs, dirs, base, command)]
+        return [functools.partial(push_refs, pairs, dirs, base, command, frozenset(made))]
+    if sub == "tag" and not TAG_READS & {option for option, _ in options}:
+        made.update(positional[:1])
     if sub == "rebase":
         return check_rebase(options, positional, dirs, base, command)
     return []
@@ -1831,8 +1850,9 @@ def check_git_stop_conditions(event: dict, config: dict, cwd: str) -> None:
         refuse_not_plain(command, str(error))
         return
     deferred = []
+    made: set[str] = set()
     for tokens, dirs in invocations:
-        deferred += check_git(tokens, dirs, base)
+        deferred += check_git(tokens, dirs, base, made)
     for check in deferred:
         check()
 

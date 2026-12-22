@@ -172,6 +172,7 @@ See [Scenarios](scenarios.md).
 | Key | Default | Meaning |
 |-----|---------|---------|
 | `factory` | `collaborative` | The operating mode: `collaborative`, `grey` or `dark`. `grey` and `dark` turn `scenarios` on by default. `grey` asks the user before a [critical decision](scenarios.md#critical-decisions). `dark` makes the decision and reports it, and lets `cleanup.sh --apply` delete closed and stale branches. Any other value counts as `collaborative`, and `doctor.sh` reports it. |
+| `release.unattended` | `false` | `true` (the JSON value, not a string) lets the loop make tags and releases (`gh release create` and `new`) without a question, only with `"factory": "dark"`. To change, replace or delete a tag or a release still asks, and so does `gh release upload`. The owner turns it on, and then runs `permissions.sh --apply`. In the other modes, it has no effect. See [The rules and the factory mode](permissions.md#the-rules-and-the-factory-mode). |
 | `scenarios` | off (on with `"factory": "grey"` or `"dark"`) | A block turns the scenario store and the scenario stage on. `false` or `null` keeps them off. |
 | `scenarios.dir` | `~/.dev-loop/<repo>/scenarios` | The store of the holdout scenarios. |
 | `scenarios.run` | none | The command that starts the system for the scenario stage. Its first output line tells how to connect to the system. |

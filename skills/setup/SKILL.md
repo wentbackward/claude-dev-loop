@@ -155,7 +155,8 @@ If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a n
 3. **`docs/DECISIONS.md`** from `templates/DECISIONS.md` if it is missing. Add a first entry that records the
    setup choices you made without asking.
 4. **Permissions** (`.claude/settings.json` and `.claude/settings.local.json`), after `.dev-loop.json`:
-   1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh`. It is a dry run that lists the missing rules.
+   1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh`. It is a dry run that lists the rules to add (`+`) and to
+      remove (`-`).
    2. Show the owner the list and the dry run's last line, the one command
       `! ${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh --apply` (with the plugin's absolute path). The `!`
       prefix runs it in the session as the owner.
@@ -164,7 +165,8 @@ If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a n
    To apply the rules is the owner's step: the agent may not change its own permissions (auto mode refuses
    it). Never edit `.claude/settings.json` or `.claude/settings.local.json` yourself, and never run `--apply`.
 
-   `permissions.sh` only adds rules:
+   `permissions.sh` adds these rules. It removes only ask rules that it wrote itself and that the present version and
+   mode do not need:
    - Into `.claude/settings.json`: the allow, ask and deny rules of `templates/settings.json`, the loop's one
      push (`git push -u <remote> HEAD`) and rebase (`git rebase <remote>/<base>`), one exact rule per
      `fast_check` and `checks` command, and one `Bash(<prefix> *)` per accepted `targeted` entry.
@@ -172,7 +174,8 @@ If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a n
      path. Its `permissions.additionalDirectories` gets the absolute notes directory and `worktrees_dir` (and
      a gate worktree outside it).
 
-   Run it again whenever `fast_check`, `checks` or `targeted` change (`doctor.sh` notes a stale list).
+   Run it again whenever `fast_check`, `checks`, `targeted`, `factory`, `release.unattended` or `guard` change, and
+   after an update of the plugin (`doctor.sh` notes a stale list).
 
    The project's settings may already hold runner or interpreter wildcards (`Bash(make *)`, `Bash(go *)`,
    `Bash(python3 *)`, `Bash(git stash *)`, ...). `doctor.sh` notes each with the reason. Propose `targeted`
@@ -332,6 +335,12 @@ user's OK.
    `MISSING factory` line.
 5. Add an entry to `docs/DECISIONS.md`: the date, the switch to `grey` or `dark`, why, and what the user now
    reviews (scenarios and outcomes instead of diffs, and the critical decisions).
+6. After the merge, the permission rules must follow the mode. Without this step, dark mode still stops with a
+   question at `cleanup.sh --apply`. Do step 4 of section 3 again: run `permissions.sh` (a dry run), show the owner
+   the list and the `!` apply line, and wait. Do this after each change of the mode, also back to `collaborative`.
+7. For `dark`, tell the user that tags and releases still ask. With the key below, only a change or a deletion of
+   one asks. Set `"release": {"unattended": true}` only when the
+   user asks for releases without a question. Then the owner applies the rules again.
 
 ## 4. Check and commit
 

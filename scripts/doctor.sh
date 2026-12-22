@@ -310,12 +310,13 @@ doctor_schedule_windows() {
 
 # doctor_permissions: check the permissions of the project's .claude/settings.json and settings.local.json
 # (never the user's own files): a deny rule that blocks a loop command is MISSING (in either file, also without
-# .claude/settings.json); a missing or incomplete allow list is a note; nothing is printed when the rules are
-# complete. Without .claude/settings.json one note about the allow list.
+# .claude/settings.json); a missing or incomplete allow list is a note, and so are ask rules that do not fit the
+# present version and mode; nothing is printed when the rules are complete. Without .claude/settings.json one note about the allow list.
 doctor_permissions() {
-  local root rel file rule cmd allow commands="" lacking=0 samples
+  local root rel file rule cmd allow commands="" lacking=0 samples add=0 remove=0 kind
   root=$(cd "$scripts_dir/.." && pwd)
   samples=$(dl_perm_loop_samples "$root")
+  dl_perm_guard_on "$root" # asked once here, for the subshells below
   for rel in .claude/settings.json .claude/settings.local.json; do
     file="$DL_ROOT/$rel"
     while IFS= read -r rule; do
@@ -347,6 +348,18 @@ doctor_permissions() {
     grep -vxF -f <(dl_perm_project_commands | awk '{ print "allow\tBash(" $0 ")" }'))
   [ "$lacking" -gt 0 ] &&
     optional "permissions: the allow list lacks $lacking of the loop's rules (permissions.sh lists them; the owner adds them: $(dl_perm_apply_line "$scripts_dir"))"
+  for kind in shared local; do
+    file="$DL_ROOT/.claude/settings.json"
+    [ "$kind" = local ] && file="$DL_ROOT/.claude/settings.local.json"
+    add=$((add + $(dl_perm_missing "$root" "$kind" "$file" | grep -c '^ask')))
+    remove=$((remove + $(dl_perm_obsolete "$root" "$kind" "$file" | grep -c .)))
+  done
+  [ $((add + remove)) -gt 0 ] &&
+    optional "permissions: the ask rules do not fit this version and the $(dl_factory) mode: $add to add, $remove to remove (permissions.sh lists them; the owner runs: $(dl_perm_apply_line "$scripts_dir"))"
+  dl_perm_asks_declined "$root" && ! dl_perm_guard_on "$root" &&
+    optional "permissions: the git guard does not work here (\"guard\": false, or python3 is missing or older than 3.9) and the owner removed the ask rules: in bypass mode nothing stops a push of $DL_BASE or of a tag (turn the guard on, or add one ask rule of the plugin again, such as Bash(git fetch *:**), then the owner runs: $(dl_perm_apply_line "$scripts_dir"))"
+  dl_perm_release_key && ! dl_factory_decides &&
+    optional "permissions: release.unattended has an effect only with \"factory\": \"dark\": tags and releases still ask"
   return 0
 }
 
@@ -384,17 +397,26 @@ doctor_release_denies() {
 # settings (only their permissions.ask), that matches a command the loop runs or one the project configures
 # stops auto mode for confirmation every time (ask beats allow): a note per rule with the first such command.
 # The gate and the format hook run gate_setup, affected and format outside the Bash tool, so a rule that
-# matches only those stops an agent that runs the command itself, and its note says so.
+# matches only those stops an agent that runs the command itself, and its note says so. The fix for a rule that
+# permissions.sh wrote is the owner's apply line.
 doctor_ask_rules() {
-  local direct configured user rule fix first_match i labels files
-  direct=$(dl_perm_loop_samples "$(cd "$scripts_dir/.." && pwd)"; dl_perm_project_commands)
+  local direct configured user rule fix first_match i labels files root obsolete
+  root=$(cd "$scripts_dir/.." && pwd)
+  direct=$(dl_perm_ask_samples "$root"; dl_perm_project_commands)
   configured=$(dl_perm_configured_commands)
   user="$(dl_mp_claude_dir)/settings.json"
   labels=(.claude/settings.json .claude/settings.local.json "the user settings ($user)")
   files=("$DL_ROOT/.claude/settings.json" "$DL_ROOT/.claude/settings.local.json" "$user")
   for i in 0 1 2; do
+    obsolete=""
+    case $i in
+      0) obsolete=$(dl_perm_obsolete_asks "$root" shared "${files[i]}") ;;
+      1) obsolete=$(dl_perm_obsolete_asks "$root" local "${files[i]}") ;;
+    esac
     while IFS= read -r rule; do
       fix="$(doctor_inside_words "$rule") (narrow it, e.g. to the paths it guards; ask beats allow; the owner edits the settings)"
+      printf '%s\n' "$obsolete" | grep -qxF -- "$rule" &&
+        fix=" (this version and mode do not need it; the owner removes it with: $(dl_perm_apply_line "$scripts_dir"))"
       if doctor_first_match "$rule" "$direct"; then
         optional "permissions: ask rule $rule in ${labels[i]} stops \"$first_match\", a command the loop runs: auto mode stops for confirmation every time$fix"
       elif doctor_first_match "$rule" "$configured"; then

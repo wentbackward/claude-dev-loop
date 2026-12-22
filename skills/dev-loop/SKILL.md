@@ -14,6 +14,10 @@ A **train** is an ordered list of approved branches that the gate tests together
 Plugin scripts live in `${CLAUDE_PLUGIN_ROOT}/scripts`. Agents do not see that variable: always put the
 absolute paths into their prompts.
 
+**Commands and questions.** One question stops the full Bash call. Put a command that can ask (a tag, a release,
+`cleanup.sh --apply` outside dark mode) in its own call. Write files with the Write or Edit tool, not with a
+here-document.
+
 ## 0. Start of a session
 
 1. Read `CLAUDE.md` (or `.claude/CLAUDE.md`), the spec it names, `.dev-loop.json` and `docs/DECISIONS.md`. If
@@ -641,7 +645,10 @@ Report: the signals and what they mean, the tickets you opened, the ladder steps
 
 ## 7c. Before a release
 
-The release itself (version, tag, GitHub release) happens only on the user's go. Before it:
+The release itself (version, tag, GitHub release) happens only on the user's go. The one exception is
+`"factory": "dark"` with `"release": {"unattended": true}`. Then publish with
+`gh release create <tag> --target <commit>`, which makes the tag. Never push a tag: the guard refuses it. Only the
+user turns this key on. Never propose it in a branch without their request. Before a release:
 
 - Run the doc audit (section 7a). Fix or ticket what it finds, its docs maintenance included.
 - Check that the planned list and Features agree with the tickets merged since the last release
@@ -793,6 +800,7 @@ This is the only list of critical decisions. Other texts link to it. A decision 
    narrower docs map or a higher limit. This is also so outside `.dev-loop.json`: a Makefile target, a linter
    configuration, a CI file. A looser architecture rule is one too: a new baseline entry, a higher
    `max_lines` or budget, a `layer` change that permits more, a wider `depends_on`, or narrower `paths`.
+   `release.unattended` set to `true` is one too, and it needs the user's request in all modes.
 2. **`cleanup`**: the loop deletes a closed or stale branch, or closes a planned ticket as not planned.
 3. **`prd`**: the loop adds, changes or drops a requirement in the PRD (section 1c), or selects an answer to a PRD
    question that changes what users get.

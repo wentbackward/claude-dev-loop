@@ -297,6 +297,9 @@ tells how:
   to keep one, the step stops there, and the mode does not change.
 - It then checks the store and runs the `scenario-writer` for the open tickets.
 - It records the change in `docs/DECISIONS.md`.
+- After the merge, the owner runs `<plugin>/scripts/permissions.sh --apply` again, because the
+  [permission rules follow the mode](permissions.md#the-rules-and-the-factory-mode). This applies to each change of the
+  mode, also back to `collaborative`.
 
 ### Critical decisions
 

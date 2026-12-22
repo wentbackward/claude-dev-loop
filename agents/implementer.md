@@ -24,6 +24,8 @@ dependencies. If any of these is missing, do not guess. Ask the orchestrator in 
   newlines. The loop's git guard refuses a command with `$` or backtick expansions, braces, subshells,
   `sh -c` and the like. Pass a commit message as `git commit -F - <<'EOF'` (quoted end word), not
   `-m "$(...)"`.
+- Put a command that can ask for permission in its own call: one question stops the full call. Write files with
+  the Write or Edit tool, not with a here-document.
 - Never run anything that spends money, sends real orders or messages, deletes real data, or changes a
   production system. Use only fakes, fixtures, sandboxes and paper/test environments.
 
