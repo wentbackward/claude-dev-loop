@@ -197,8 +197,8 @@ base branch is `base_branch` (default `main`). The hook needs `python3`: without
 
 **A command names git** when it contains the text `git`, in upper or lower case, so `GIT_*` variables count
 too. The guard first removes quotes, a `$` before a quote, backslashes, braces, commas and line continuations,
-and decodes `$'...'` escapes. A glob that can match `git` (`gi?`, `g[i]t`) also counts. The plain-line rule does
-not apply to commands that do not name git.
+and decodes `$'...'` escapes. A glob that can match `git` (`gi?`, `g[i]t`, `g[^a]t`) also counts. The
+plain-line rule does not apply to commands that do not name git.
 
 **A `$'...'` string that may end early** also counts, because it can hide the name: bash reads `gi$'\0x't` as
 `git`. The guard does not try to read such a string. It refuses a command that has a `$'` and, after it, an escape
@@ -312,10 +312,11 @@ in less than one second. A Bash call that does not name git starts no git proces
 - A crash or an interrupt on a command that names git or a targeted runner refuses the command. An interrupt
   before the guard read the event also refuses it. The message gives the type of the error, not the command. It
   also says how to write the command: put long text in a file with the Write tool.
-- A check that takes more than 10 seconds refuses the call, with or without the name git in it. The timeout of
-  the hook in `hooks/hooks.json` is 20 seconds. What Claude Code does with the call when that timeout ends is
-  not tested, because the test needs a live session. The guard stops itself before that, so that the timeout
-  does not matter.
+- A check that takes more than 10 seconds refuses the call, with or without the name git in it. A normal
+  command does not get there: a word of 100,000 characters takes less than one second. The timeout of the hook
+  in `hooks/hooks.json` is 20 seconds. What Claude Code does with the call when that timeout ends is not
+  tested, because the test needs a live session. The guard stops itself before that, so that the timeout does
+  not matter.
 - The guard refuses a Bash event that it cannot read (cut off, or not UTF-8) when its text names git.
 - It reads a `tool_input` that is not an object as the command.
 

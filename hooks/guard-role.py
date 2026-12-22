@@ -89,9 +89,8 @@ def spells_git(text: str) -> bool:
         joined += "\n" + ANSI_C_ESCAPE.sub(ansi_c_char, joined)
     if "git" in re.sub(r"\$(?=['\"])|[\\'\"{},]", "", joined).lower():
         return True
-    globs = re.findall(r"[^\s;&|<>()'\"]*[*?[][^\s;&|<>()'\"]*", joined)
-    return any(set(word.lower()) & set("git") and fnmatch.fnmatchcase("git", os.path.basename(word).lower())
-               for word in globs)
+    words = re.split(r"[\s;&|<>()'\"]+", joined)
+    return any(GLOB_CHARS & set(word) and set(word.lower()) & set("git") and glob_names_git(word) for word in words)
 
 
 def refuse(reason: str) -> None:
@@ -1370,23 +1369,51 @@ def other_program(words: list[Word], targets: list[Word], dirs: set[str]) -> lis
     return []
 
 
+# A character class in a glob set, such as [:alpha:], [=g=] or [.g.].
+GLOB_CLASS = re.compile(r"\[([:=.])([^\[\]]*)\1\]")
+LETTER_CLASSES = {"alpha", "alnum", "lower", "upper", "graph", "print", "word", "ascii"}
+
+
+def class_letters(match: re.Match) -> str:
+    """The letters a character class adds to its set, or 0 (no letter of git) for a class without them."""
+    if match.group(1) != ":":
+        return match.group(2)
+    return "a-zA-Z" if match.group(2) in LETTER_CLASSES else "0"
+
+
 def glob_names_git(word: str) -> bool:
-    """True when a glob may match git in any case: fnmatch("git", the last path part of word), in one pass.
+    """True when a glob may match git in any case: the last path part of word, read as fnmatch does, or as
+    bash does ([^...] is the same as [!...], and a set can hold classes)."""
+    pattern = os.path.basename(word)
+    return glob_reads_git(pattern, "!") or glob_reads_git(GLOB_CLASS.sub(class_letters, pattern), "!^")
+
+
+def glob_reads_git(pattern: str, negations: str) -> bool:
+    """True when pattern may match git in any case, in one pass; negations: the characters that negate a set.
     spots holds how many letters of git the pattern read so far can have matched; each part other than *
     adds one to all of them, so at most four such parts are read."""
-    pattern, index, spots = os.path.basename(word).lower(), 0, {0}
+    index, spots = 0, {0}
     while index < len(pattern) and spots:
         end = index + 1
         if pattern[index] == "*":
             spots = set(range(min(spots), 4))
         else:
-            if pattern[index] == "[":  # a set ends at the first ] after its first character
-                close = pattern.find("]", index + (3 if pattern.startswith("!", index + 1) else 2))
-                end = close + 1 if close > 0 else end
-            part = pattern[index:end]
-            spots = {spot + 1 for spot in spots if spot < 3 and fnmatch.fnmatchcase("git"[spot], part)}
+            part = pattern[index]
+            if part == "[":  # a set ends at the first ] after its first character
+                negated = pattern[end : end + 1] in set(negations)
+                close = pattern.find("]", index + (3 if negated else 2))
+                if close > 0:
+                    end = close + 1
+                    part = "[!" + pattern[index + 2 : end] if negated else pattern[index:end]
+            spots = {spot + 1 for spot in spots if spot < 3 and part_matches("git"[spot], part)}
         index = end
     return 3 in spots
+
+
+def part_matches(letter: str, part: str) -> bool:
+    """True when one part of a glob matches letter, in upper or lower case."""
+    return (fnmatch.fnmatchcase(letter, part) or fnmatch.fnmatchcase(letter.upper(), part)
+            or fnmatch.fnmatchcase(letter, part.lower()))
 
 
 def git_argv(texts: list[str]) -> list[str]:

@@ -2031,6 +2031,8 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - The guard has no limit on the length of a command. These parts took quadratic time and now read the text
     one time: the end words of here-documents, the split into words, the globs, grouped flags and `git -C`.
   - The guard splits words with its own function. The result is the same as the result of `shlex`.
+  - The guard tests each glob in two ways: as `fnmatch` reads it, and with the sets of bash (`[^...]`,
+    `[[:alpha:]]`). A match in one of them is sufficient.
   - The guard refuses a call when the check takes more than 10 seconds, also when the text does not name git.
     This does not apply in a project without `.dev-loop.json`.
 - **Reason:** we do not know what Claude Code does with a call when the timeout of the hook (20 seconds) ends.
