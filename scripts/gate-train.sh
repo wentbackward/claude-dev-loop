@@ -154,7 +154,7 @@ for branch in "$@"; do
   git checkout -q "train-$branch" || dl_die "cannot check out $branch in the gate worktree $gate (see the git error above)"
   start=$(upstream_of "$branch")
   dl_report_merge_changes "$branch" "$start" "$source_head" "$DL_REMOTE/$DL_BASE" || stop_at "$branch"
-  if ! dl_git_union rebase -q --onto "$base_ref" "$start" >/dev/null 2>&1; then
+  if ! dl_git_union rebase -q --merge --onto "$base_ref" "$start" >/dev/null 2>&1; then
     dl_conflict_files "TRAIN"
     git rebase --abort >/dev/null 2>&1
     stop_at "$branch"

@@ -25,7 +25,9 @@ true.
 
 - **An aspect** is one subject, such as features or operations. It names a file, or a folder with an index and
   one file for each area. An aspect describes only what is built. Planned work stays in the tickets and in the
-  `planned` list.
+  `planned` list. One exception: the Architecture doc keeps an
+  [agreed design](architecture.md#design-before-the-first-ticket) under `## Planned (not built yet)` until the
+  code exists.
 - **`docs/DECISIONS.md`** is the only history. Its old entries are in `docs/archive/`. See
   [Journals and the archive](#journals-and-the-archive).
 - **The map** says which docs describe which code. `paths` are shell globs for the full path in the

@@ -2025,6 +2025,110 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - `MISSING` for no `fast_check`. Projects that are ready now would become not ready.
   - One scanner for many languages. The user did not find it useful.
 
+## 2026-12-21 — A design mode for the architect, before the first ticket (#136)
+
+- **Decision:** the `architect` agent has two modes, and the prompt names the mode. Without a mode, it does a
+  review, as before.
+  - Design mode is only text: the agent brief and section 7d of the `dev-loop` skill. No script changes. Only
+    the orchestrator writes the architect marker, and only after a review.
+  - A project is new when it has no cards, no product code and no tickets. A part of the PRD is large when it
+    needs a new component or changes the interface between components.
+  - A component without code has no card. The agreed design, with the proposed card headers, goes to one place:
+    `## Planned (not built yet)` in the Architecture doc. This includes a planned change to an existing
+    component. The ticket that adds the code creates or changes the card and removes the part from this section.
+  - Without an `architecture` aspect in `docs`, the design goes into the entry in `docs/DECISIONS.md`.
+  - The user can refuse the design. The orchestrator can skip the run for a very small PRD, and tells the user.
+  - The `docs/` ticket of the design exists before the agreement, but it waits. It holds the proposal on disk, and
+    the questions in `grey` name it. A line on the ticket shows that it waits for the user (in `dark`, only
+    for a stop condition).
+  - The design ticket has no scenarios. In `grey` or `dark`, with a store that has no valid required scenario, the gate
+    is red for it alone. It then goes in one train with the first code ticket, as the PRD tickets of #140 do.
+  - The architect never adds a requirement. An answer of the user that gives or changes one is a PRD change with its
+    own ticket (section 1c). In `dark`, a recommended answer is a choice of the loop, so it does not change the PRD.
+  - The `PRD:` line names a section of the PRD, never a planned part. The ticket of the design has `PRD: none`.
+  - Cards do not turn `architecture.check` on. The user decides that when there is code with dependencies
+    (step 3c of the `setup` skill).
+  - A question or a choice with a stop condition goes to the user in every mode, and so does a move of an existing
+    component to a separate repository or service.
+- **Reason:** the same agent then judges the later merges against the design that it proposed, with the same card
+  format. Cards always describe code, so the auditor, the reviewer and `arch-check.sh` need no exception for them.
+  The template of the Features file already uses the heading of the planned section. `docs/DECISIONS.md` exists in
+  every project, and a design is a decision; a project without current-state docs has no other doc to keep true.
+- **Alternatives:**
+  - A new `designer` agent. It needs its own model key, role and doctor checks for the same knowledge.
+  - Cards before the code, with a mark `Not built yet.`. Each reader of the cards then needs an exception, and
+    partly built or changed components have no clear state.
+  - A new `docs/architecture.md` in a project without `docs`. No audit and no gate check would keep it true.
+  - The PRD change and the design in one ticket. The user agrees to them separately, and other tickets can need the
+    new PRD text first.
+  - A script that starts the design run. No step of it needs one.
+
+## 2026-12-22 — How the gate knows its own worktree (#166)
+
+- **Decision:** `gate-train.sh` and `merge-train.sh` call one check, `dl_check_gate_worktree` in
+  `scripts/lib/common.sh`, before their first change. A worktree is the gate's own only when all of these are true:
+  - It is not the main worktree of the repository, also when the HEAD of the main worktree is detached.
+  - HEAD is detached, or on a `train-*` or `replay-*` branch.
+  - A rebase in progress is of a `train-*` or `replay-*` branch. HEAD is detached during a rebase, so the check reads
+    the branch from the state of the rebase. When the state has no branch, the check refuses: it can be a `git am` of
+    a person. A killed gate of 0.11.0 or earlier can also leave this state, and the message then gives the solution.
+  - There is no unfinished merge, cherry-pick, revert or bisect. The gate never does these in its worktree. The
+    directory `sequencer` shows a cherry-pick or revert that is between two commits.
+- Both scripts now rebase with `--merge`, also when the user set `rebase.backend=apply`. The apply backend records the
+  branch only when the rebase stops at a conflict. After a kill in the middle, the check could not know the gate's own
+  rebase.
+- `merge-train.sh` aborts a replay that a killed run left, as the gate does. Before, the next run ended with a false
+  replay conflict.
+- **Reason:** a false refusal costs one message. A false acceptance costs the work of a person.
+- **What stays:** a person can have a clean, detached worktree, or a branch with the name `train-...`. The check
+  accepts these, as the issue says. The gate then changes HEAD there, but it does not overwrite files with changes.
+  It aborts a rebase of such a branch.
+- **Alternatives:**
+  - A marker file that the gate writes when it makes its worktree. The worktrees of earlier versions have no marker,
+    so the check of the state is necessary anyway.
+  - To accept only the default path. `gate_worktree` is there to change the path.
+
+## 2026-12-22 — No hooks in the temporary worktree for merge commits (#166)
+
+- **Decision:** the git commands that make and use the temporary worktree run with `-c core.hooksPath=/dev/null`.
+  The hooks run as before in the gate worktree.
+- **Reason:** the gate uses this worktree only to make a merge again and compare the tree. A `post-checkout` hook is
+  for a checkout where a person or the checks work. It can fail without a message in a checkout that is not set up,
+  and it can be slow.
+- **Alternatives:** to print that a hook can be the cause. The gate would still end with exit 2, and the user would
+  need to change the hook for a worktree that only the gate uses.
+
+## 2026-12-22 — The brainstorm skill (#138): a file before setup, tickets after it
+
+- **Decision:** `/dev-loop:brainstorm` is only text, and optional. No script changes.
+  - Before `setup`, it writes the PRD and one entry `Agreed in the brainstorm` in `docs/DECISIONS.md`. It does not commit
+    them, and it makes no `.dev-loop.json`, cards or tickets. `setup` reads the entry, writes the options into
+    `.dev-loop.json` and commits both files on its branch. The loop creates the first tickets from the entry.
+  - After `setup`, it edits no files. It creates tickets with the exact texts and the user's OK, in the form of
+    sections 1c and 7d of the `dev-loop` skill. The loop makes the branches.
+  - Component cards still describe only code that exists. An agreed design is in the entry, or in the planned section
+    of the Architecture doc.
+  - A new PRD goes to `docs/SPEC.md`, a location that `setup` already looks at.
+  - The entry keeps apart what the user decided and the defaults that the user accepted. The PRD has only what the user
+    said or decided.
+  - A small project gets at most two rounds of questions before the approval. The options and the tools are not a round.
+  - When no user can answer, the skill gives its summary and its questions, and writes nothing.
+  - The options of an existing project that need the user again (docs of existing code, the component map, the mode) stay
+    in the `setup` skill. The entry names the setup step.
+- **Reason:**
+  - In a trial with a small PRD, the first version asked 13 questions in 7 rounds, and the user ended with "you decide".
+    Its own choices, such as the algorithm, then looked like decisions of the user.
+  - A partial `.dev-loop.json` before `setup` turns on the hooks, also the stop gate, before the tools exist. One file
+    that each project has anyway also works without a git repository.
+  - The loop can run in another session at the same time. Tickets are the place where both sessions look, and each
+    change of the base goes through the gate.
+- **Alternatives:**
+  - A separate file for the results. `setup` and the loop must then know one more file, and nobody removes it.
+  - A setup branch or GitHub issues before `setup`. Both need a repository, and issues also need a remote. The route for
+    a folder without them must exist in any case.
+  - Branches and PRs from the skill after `setup`. This is a second route next to the implementer.
+  - A step in `setup` or in the loop that starts the skill. A run without a user would then wait for an answer.
+
 ## 2026-12-21 — The guard reads in linear time and has its own time limit (#158)
 
 - **Decision:**

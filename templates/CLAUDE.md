@@ -61,7 +61,8 @@ The current-state docs say what the system does now: {{DOCS_ASPECTS_E_G_FEATURES
 - **Built, not planned.** The current-state docs describe only what is built. Planned work lives in the
   tickets and in the planned list (`{{PLANNED_LIST_PATH}}`), which links them. Specs and the PRD are
   proposals. As a ticket merges, its part moves into the current-state docs in the same branch. Archive a
-  spec whose work has all merged.
+  spec whose work has all merged. The one exception is an agreed design: the Architecture doc keeps it under
+  `## Planned (not built yet)` until the code exists.
 - **Same branch as the code.** Every branch updates the docs it makes untrue. Each ticket names its doc
   sections and components (`Docs:` and `Components:` lines). For a feature, the branch's first commit changes
   Features to the intended state, and the ticket's planned entry moves to Features before the ticket merges.

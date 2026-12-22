@@ -39,8 +39,10 @@ Do these steps in this sequence. Each step links to its details.
 1. [Install](#install) the tools and the plugin.
 2. Make sure that the project has a git repository, a GitHub remote and a first commit. See
    [Project prerequisites](#project-prerequisites).
-3. Start Claude Code in the project. Run `/dev-loop:setup` and answer its questions.
-4. Apply the permission rules. This is your step, because an agent must not change its own permissions. Setup
+3. Write [the spec](#the-spec), if you can: setup looks for it. If you have only an idea, or the spec is unclear or
+   large, start Claude Code in the project and run `/dev-loop:brainstorm`. This is optional.
+4. Start Claude Code in the project. Run `/dev-loop:setup` and answer its questions.
+5. Apply the permission rules. This is your step, because an agent must not change its own permissions. Setup
    shows you the exact line. Type it at the Claude Code prompt, with the `!`:
 
    ```text
@@ -48,10 +50,9 @@ Do these steps in this sequence. Each step links to its details.
    ```
 
    `<plugin>` is the folder of the installed plugin. See [The plugin path](#the-plugin-path).
-5. Run `/dev-loop:doctor`. Correct each `MISSING` line until the last line is `doctor: ready`.
-6. Make sure that [the spec](#the-spec) is complete. If you can, write it before step 3, because setup looks
-   for it.
-7. Run `/dev-loop:dev-loop`. The loop makes the tickets and starts the work.
+6. Run `/dev-loop:doctor`. Correct each `MISSING` line until the last line is `doctor: ready`.
+7. Make sure that the spec is complete.
+8. Run `/dev-loop:dev-loop`. The loop makes the tickets and starts the work.
 
 ## Install
 
@@ -225,6 +226,16 @@ Python 3.12, one local file for the data, no network. Budgets are out of scope.
 Both items are merged, and the commands operate on a new machine.
 ```
 
+**To prepare the spec with Claude**, run `/dev-loop:brainstorm`. It is optional. You can use it before setup, or
+later for a large new part.
+
+- It reads the files first. Then it asks only a few questions, each with a recommended answer.
+- It agrees with you how to prove that the product works, the large design choices, the options of the loop, the
+  quality tools and the first tickets.
+- It writes nothing before you approve one summary. You can stop at any time and keep the agreed points.
+- Before setup, it writes only the spec and `docs/DECISIONS.md`. Setup then uses your answers and does not ask again.
+  After setup, it makes tickets, and the loop does the changes through its normal gate.
+
 **The spec and `docs.prd`:** `docs.prd` is an optional key in `.dev-loop.json`. It names the spec files again,
 for the optional [current-state docs](docs/current-state-docs.md). A PRD (product requirements document) is a
 spec for this purpose. Without `docs.prd`, the loop uses the spec that `CLAUDE.md` names. With it, the loop
@@ -234,6 +245,11 @@ requirement.
 When `docs` has at least one aspect, the loop compares the spec with the list of built features. It then makes
 tickets for the next part of the difference. Without an aspect, it makes all the tickets of the spec at the
 start.
+
+For a new project or a large new part of the spec, the `architect` agent first
+[proposes a design](docs/architecture.md#design-before-the-first-ticket). In `dark` mode, the loop uses the
+recommended answers. In the other modes, it shows you the proposal and its questions before it makes code tickets.
+You can also refuse the design. For a very small spec, the loop can skip this step, and tells you.
 
 ## Set up a project
 
@@ -322,6 +338,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | Kind | Name | Job |
 |------|------|-----|
 | skill | `dev-loop` | The workflow of the orchestrator, with the prompts for the implementer and the reviewer. |
+| skill | `brainstorm` | Talks with you about the spec before the first ticket or a large new part. Writes only what you approve. Optional. See [The spec](#the-spec). |
 | skill | `setup` | Prepares a project (`CLAUDE.md`, `DECISIONS.md`, `.dev-loop.json`, permission rules, Makefile). |
 | skill | `gate` | Runs the batch gate and reads the result. |
 | skill | `merge` | Runs the merge in order and reads the result. |
@@ -332,7 +349,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | agent | `test-engineer` | Writes the minimum set of failing behaviour tests for a ticket, before the code. |
 | agent | `verifier` | Checks the outputs of a real run. Read-only. |
 | agent | `doc-auditor` | Compares the current-state docs and component cards with the code. Opens one ticket for each difference. Lists housekeeping in its report. Read-only. |
-| agent | `architect` | Reviews the architecture from the merge evidence. Proposes refactoring tickets and steps on the extraction ladder (from a clean layer, to a package, to a separate service). Read-only. |
+| agent | `architect` | Reviews the architecture from the merge evidence. Proposes refactoring tickets and steps on the extraction ladder (from a clean layer, to a package, to a separate service). In design mode, proposes a design from the PRD [before the first ticket](docs/architecture.md#design-before-the-first-ticket). Read-only. |
 | agent | `scenario-writer` | Writes the holdout scenarios for a ticket, from the spec. These are user scenarios that the coding agents never see. See [Scenarios](docs/scenarios.md). |
 | agent | `scenario-judge` | Judges one holdout scenario against the running system. The gate runs it. Never changes the project. Changes data only in the system that it judges and its fakes. |
 | hook | SessionStart (`session-start.sh`) | When a session starts, shows the [critical decisions](docs/scenarios.md#critical-decisions) that are not reported, the questions that wait, and the overdue, due and upcoming items of the [schedule](docs/schedule.md). |

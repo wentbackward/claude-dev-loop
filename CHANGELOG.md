@@ -4,6 +4,39 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- A new optional skill, `/dev-loop:brainstorm` (#138). It talks with the user about the PRD before the first ticket, or
+  before a large new part.
+  - It reads the files first. Then it asks at most 4 questions in one round, each with a recommended answer. A small
+    project gets at most two rounds before the approval. The options and the tools are defaults in the summary.
+  - It agrees how to prove that the product works, the large design choices (with the design mode of the `architect`),
+    the options of the loop, the quality tools and the first tickets. When there is no check harness, the first ticket
+    builds it.
+  - It writes nothing before the user approves one summary. The user can stop at any time and keep the agreed points.
+  - Before setup, it writes only the spec and one entry in `docs/DECISIONS.md`. `setup` uses the entry, does not ask
+    these questions again, and commits both files. After setup, it creates tickets, and the loop does the changes.
+  - The entry keeps apart what the user decided and the defaults that the user accepted. The loop can change such a
+    default for a good reason, and then says so.
+  - It writes no product code and starts no implementer. The loop and `dark` mode never start it or wait for it. `setup`
+    names it in one line when the spec is missing, unclear or large.
+- The `architect` agent has a design mode (#136). It reads the PRD and proposes a design before the first ticket
+  exists.
+  - The proposal has the open questions with recommended answers, options for the large choices, the components
+    as card headers, the proof that the product works, the growth, and what is left out on purpose. A small PRD
+    gets a small design.
+  - It needs no merges, no cards and no `architecture` block. The agent edits no files and opens no tickets.
+  - The `dev-loop` skill uses it for a new project, for a large new part of the PRD, and when the user asks
+    (section 7d). In `collaborative` and `grey` mode, the user agrees to the proposal before the loop creates
+    code tickets. A `docs/` ticket keeps the proposal and waits for the answers. In `dark` mode, the loop uses the
+    recommended answers, records them as critical decisions, and reports them when it stops.
+  - The architect never adds a requirement. With `docs.prd`, an answer of the user that gives or changes a requirement
+    changes the PRD first (#140).
+  - The user can refuse the design. For a very small PRD, the loop can skip it, and tells the user. A question or
+    a choice with a stop condition goes to the user in every mode.
+  - After the agreement, a `docs/` ticket writes the decisions, and the design under `## Planned (not built yet)`
+    in the Architecture doc. Without an Architecture doc, the design is in `docs/DECISIONS.md`. The ticket that
+    adds the code of a component creates its card and removes that part from the planned section.
+  - The `doc-auditor` and the `code-reviewer` know the planned section. `templates/CLAUDE.md` names it.
+  - Review mode and its cadence do not change. A design run does not write the architect marker.
 - The guard hook reads long commands faster, and it stops itself before the timeout of the hook (#158).
   - Before, some long commands took longer than the 20 seconds of the hook. Examples are a word of 100,000
     characters (such as base64 text) and 5000 here-documents without an end line. The time of these checks now
@@ -62,6 +95,15 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     and offers more. It never removes a rule, and it installs nothing before the user agrees.
   - All other tools are off by default. `setup` asks one question about them.
   - `doctor.sh` prints a note when `fast_check` is not set. The exit status does not change.
+- The gate and the merge refuse a `gate_worktree` that is not the gate's own (#166).
+  - Before, a wrong path could end an unfinished merge or rebase of a person. Now both scripts stop with exit 2
+    before their first change. The message names the path and the cause.
+  - They refuse the main worktree, a worktree on a branch that is not `train-*` or `replay-*`, and a worktree with
+    unfinished work that the gate did not start.
+  - After a kill in the middle of a replay, `merge-train.sh` can run again immediately. Before, the next run ended
+    with a false replay conflict.
+- The hooks of the repository do not run in the temporary worktree where the gate checks merge commits (#166).
+  Before, a `post-checkout` hook that failed there ended the gate with exit 2, without the cause.
 
 ## 0.11.0 — 2026-12-22
 

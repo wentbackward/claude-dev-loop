@@ -21,6 +21,15 @@ into it and show the user what changed.
   for the other tools of step 2a, and for an earlier choice about them in `docs/DECISIONS.md`.
 - The spec: `docs/*SPEC*.md`, `SPEC.md`, `docs/spec/`, or a design doc that the README links.
 - An existing `CLAUDE.md`, `.claude/settings.json`, `.dev-loop.json`, `docs/DECISIONS.md`.
+- The results of the optional `brainstorm` skill: entries `Agreed in the brainstorm` in `docs/DECISIONS.md`, possibly
+  not committed yet.
+  - Use each agreed point, also in steps 2, 2a, 3, 3b to 3d and 5, and do not ask again. When two entries differ on a
+    point, the newest one is valid. You can change a point under `Defaults that the user accepted` for a good reason.
+    Then tell the user. Never change the cost cap or the dangers yourself.
+  - A point under `Still open` is not an answer. Use its default, and ask when a step needs the answer.
+  - Do not propose again what is under `Declined`. An option that is off needs no proposal.
+  - For an option that is on, do its step, and ask only for what the entry does not have. The conditions of steps 3 and
+    3d for `dark` still apply.
 - Leftovers of a hand-built loop: the project ran its own loop before the plugin, or started from an early
   copy of it. See step 3a. Look for these:
   - `.claude/agents/` files named `implementer`, `code-reviewer`, `test-engineer` or `verifier`: they shadow
@@ -39,7 +48,8 @@ into it and show the user what changed.
 ## 2. Ask once, only for what is still unknown
 
 Ask in one question round (AskUserQuestion if available). Give your inferred answer as the default option.
-Skip any question whose answer you already have. Ask for:
+Skip any question whose answer you already have. When the spec is missing, unclear or large, say in one line that the
+user can run `/dev-loop:brainstorm` first (optional). Ask for:
 
 - the language or toolchain, if it is ambiguous;
 - the fast check and the full check commands, if no Makefile or CI shows them;
@@ -106,6 +116,8 @@ If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a n
      with the due and upcoming items of the durable schedule. Set `timezone` when the project's times follow
      another zone (a market's or a service's). Remove the block for a project with no time-bound work
      and no periodic tool (step 2a).
+   - `"scenarios": {}`: only when the user wants holdout scenarios in `collaborative` mode. Then also do point 2 of
+     step 3d. `grey` and `dark` have them on without this key.
    - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `grey` or `dark`, do
      step 3d before the first gate. Leave `dark` out for now when the user wants to keep closed or stale
      branches (steps 3a and 3d), or when the main checkout has no `.dev-loop.json` yet (step 3d).
@@ -239,6 +251,8 @@ the only history (why).
    merges pass between doc audits.
 4. Write the agreed block into `.dev-loop.json` `docs`. Add the "Documentation" section of
    `templates/CLAUDE.md` to `CLAUDE.md`. With `docs` configured, the gate runs `docs-check.sh` per branch.
+   When a brainstorm entry has an agreed design that is not built, copy it to `## Planned (not built yet)` in the
+   Architecture doc, also when that doc exists already.
 5. **Existing project: a one-time rebuild of the current-state docs**, one aspect at a time (Features first).
    1. Write the aspect from the specs, the merged tickets and the code. Describe only what is built.
    2. Move what is planned to the planned list.
@@ -326,7 +340,8 @@ user's OK.
   dealt with.
 - Run the fast check once and each full check once (through `${CLAUDE_PLUGIN_ROOT}/scripts/heavy.sh`), to
   prove that the commands work. Fix the config if they do not.
-- Commit the files above on a branch: `chore: set up the dev loop`. Then follow the dev loop to merge it. In a
+- Commit the files above on a branch: `chore: set up the dev loop`. Include the spec and `docs/DECISIONS.md` when the
+  `brainstorm` skill wrote them and they are not committed. Then follow the dev loop to merge it. In a
   brand-new repository with no history, you may commit to the base directly instead.
 - Keep the main checkout on the base branch. Until this merge the base has no `.dev-loop.json`, so
   `gate-train.sh` and `merge-train.sh` read it from the setup branch (merge-train: the first branch of the

@@ -30,7 +30,7 @@ put into `fast_check` and `checks`.
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `gate_worktree` | `../<repo>-gate`, or `<worktrees_dir>/gate` | The worktree of the gate. The first use creates it. |
+| `gate_worktree` | `../<repo>-gate`, or `<worktrees_dir>/gate` | The worktree of the gate. The first use creates it. Only the gate can use it: see [The gate worktree](gate-and-merge.md#the-gate-worktree). |
 | `worktrees_dir` | none (siblings `../<repo>-<n>`) | One directory for the worktrees of the loop. See the notes below. |
 | `notes_dir` | `~/.dev-loop/<repo>/notes` | The notes files for the PRs, `pr-<branch with / as _>.md`. They are outside git, and all worktrees share them. |
 | `logs_dir` | `~/.dev-loop/<repo>/logs` | The logs of the gate. |
