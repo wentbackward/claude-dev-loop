@@ -1780,3 +1780,23 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 - **Alternatives:** one branch for each ticket (each merge would cause a rebase of the others); change the
   references in the skills to the new pages (other tickets own those files); an optional `make check` test for
   the table (#126).
+
+## 2026-12-21 — A stacked branch replays only its own commits; a double entry stops the train (#152)
+
+- **Decision:** with `merge.union_files`, the gate leaves out the commits that a branch shares with other
+  branches (`scripts/lib/stack.sh`).
+  - The other branches are:
+    - an earlier branch of the train;
+    - a head that the merge ledger records as merged;
+    - an old head on a `Supersedes` line in the notes of a `-vN` branch.
+  - A merge in the ledger counts only while the base still has its changes. In doubt, the commits replay as
+    before.
+  - A double entry that remains stops the train. The merge driver stops when the base already has the full block
+    that the branch adds. After each replay, the gate also counts the entries in each listed file.
+- **Reason:** commit hashes show the stack without a guess. The gated commits already contain the result, so the
+  replay of the merge needs no change. After a revert, only the upper branch has the commits, so they must
+  replay.
+- **Alternatives:**
+  - To remove equal entries in the merge driver. It can join two different entries.
+  - To compare patch ids. They change when the lines around the change are different.
+  - The same rule without `merge.union_files`. This changes behaviour that the ticket does not ask to change.

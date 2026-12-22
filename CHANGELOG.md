@@ -4,6 +4,14 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- A stacked branch does not add a log entry twice (#152).
+  - The rule applies with `merge.union_files`. The gate replays only the commits that belong to the branch. It
+    leaves out the commits of an earlier branch of the train, and those of a branch that merged before.
+  - The commits of a merged branch stay in the replay when the base does not have its changes any more, for
+    example after a revert.
+  - When the history does not show the stack, a double entry stops the train with exit 3. The output names the
+    file. The gate prints `TRAIN double entry in <file>: <entry>` when it finds the double after the replay.
+  - The `CHANGELOG.md` of this repository had the #129 entry twice from that bug. The second copy is gone.
 - The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
   gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
   skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
