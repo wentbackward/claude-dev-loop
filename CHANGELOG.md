@@ -13,6 +13,9 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     `gh pr merge` after 1100 `eval` words passed.
   - The guard reads a set in a glob as bash does. It finds the name git in `g[^a]t`, `[!G]it` and
     `g[[:alpha:]]t`. Before, a path with such a glob passed.
+  - Quotes do not change this. Thus a regular expression such as `'g[^a]t'` now also counts, and a command that is
+    not plain (with `$(...)`, for example) is refused because of it. The message names the pattern. Expressions such
+    as `'[^\t]*'` still pass, because they have no letter of git outside the negated set.
 - The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`
   or `\U` without a digit after it (#153).
   - Such text passes in a here-document with a quoted end word, when no shell or unknown program reads it.

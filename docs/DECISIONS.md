@@ -2032,7 +2032,10 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     one time: the end words of here-documents, the split into words, the globs, grouped flags and `git -C`.
   - The guard splits words with its own function. The result is the same as the result of `shlex`.
   - The guard tests each glob in two ways: as `fnmatch` reads it, and with the sets of bash (`[^...]`,
-    `[[:alpha:]]`). A match in one of them is sufficient.
+    `[[:alpha:]]`). A match in one of them is sufficient. A set with `[=`, `[.` or an unknown `[:` counts as a
+    match, because bash reads it differently in different versions and locales.
+  - A glob needs a letter of git to count, so `*` alone does not. For the sets that only bash reads, the letters
+    inside a negated set do not count. Thus the common expression `'[^\t]*'` is not refused.
   - The guard refuses a call when the check takes more than 10 seconds, also when the text does not name git.
     This does not apply in a project without `.dev-loop.json`.
 - **Reason:** we do not know what Claude Code does with a call when the timeout of the hook (20 seconds) ends.

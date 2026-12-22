@@ -84,13 +84,31 @@ def spells_git(text: str) -> bool:
     """True when text has "git" in any case (GIT_ variables included) once line continuations, quotes,
     backslashes, braces and commas are removed (with the $ of $'...' and $"...") and $'...' escapes decoded,
     or a glob that may match git (such as gi? or g[i]t)."""
+    joined = decoded_text(text)
+    return literal_git(joined) or bool(git_glob(joined))
+
+
+def decoded_text(text: str) -> str:
+    """text without its line continuations; with a $'...' string, also the text with its escapes decoded."""
     joined = join_lines(text)
-    if "$'" in joined:
-        joined += "\n" + ANSI_C_ESCAPE.sub(ansi_c_char, joined)
-    if "git" in re.sub(r"\$(?=['\"])|[\\'\"{},]", "", joined).lower():
-        return True
-    words = re.split(r"[\s;&|<>()'\"]+", joined)
-    return any(GLOB_CHARS & set(word) and set(word.lower()) & set("git") and glob_names_git(word) for word in words)
+    return joined + "\n" + ANSI_C_ESCAPE.sub(ansi_c_char, joined) if "$'" in joined else joined
+
+
+def literal_git(joined: str) -> bool:
+    """True when decoded text has the letters git once quotes, backslashes, braces and commas are removed."""
+    return "git" in re.sub(r"\$(?=['\"])|[\\'\"{},]", "", joined).lower()
+
+
+def git_glob(joined: str) -> str:
+    """The first glob in decoded text that may match git, else empty. A glob without a letter of git (*, ???) does
+    not count. Outside its negated sets, such as [^\\t]*, it needs one too, for the sets that only bash reads."""
+    letters = set("git")
+    for word in re.split(r"[\s;&|<>()'\"]+", joined):
+        if GLOB_CHARS & set(word) and letters & set(word.lower()):
+            outside = NEGATED_SET.sub("", GLOB_CLASS.sub("", word))
+            if glob_names_git(word, bool(letters & set(outside.lower()))):
+                return word
+    return ""
 
 
 def refuse(reason: str) -> None:
@@ -1369,51 +1387,98 @@ def other_program(words: list[Word], targets: list[Word], dirs: set[str]) -> lis
     return []
 
 
-# A character class in a glob set, such as [:alpha:], [=g=] or [.g.].
-GLOB_CLASS = re.compile(r"\[([:=.])([^\[\]]*)\1\]")
-LETTER_CLASSES = {"alpha", "alnum", "lower", "upper", "graph", "print", "word", "ascii"}
+# A character class in a glob set, such as [:alpha:], [=g=] or [.g.], and a negated set without classes.
+GLOB_CLASS = re.compile(r"\[([:=.])[^\[\]]*\1\]")
+NEGATED_SET = re.compile(r"\[[!^]\]?[^\[\]]*\]")
+GIT_LETTERS = set("gitGIT")
+# The classes of bash, and which letters of git each one holds (none for those that are not in CLASS_LETTERS).
+KNOWN_CLASS = re.compile(r"\[:(alnum|alpha|ascii|blank|cntrl|digit|graph|lower|print|punct|space|upper|word|xdigit):\]")
+CLASS_LETTERS = {"lower": set("git"), "upper": set("GIT")}
+CLASS_LETTERS.update(dict.fromkeys(("alpha", "alnum", "ascii", "graph", "print", "word"), GIT_LETTERS))
 
 
-def class_letters(match: re.Match) -> str:
-    """The letters a character class adds to its set, or 0 (no letter of git) for a class without them."""
-    if match.group(1) != ":":
-        return match.group(2)
-    return "a-zA-Z" if match.group(2) in LETTER_CLASSES else "0"
-
-
-def glob_names_git(word: str) -> bool:
-    """True when a glob may match git in any case: the last path part of word, read as fnmatch does, or as
-    bash does ([^...] is the same as [!...], and a set can hold classes)."""
+def glob_names_git(word: str, bash_sets: bool = True) -> bool:
+    """True when a glob may match git in any case: the last path part of word, read as fnmatch does, or
+    (bash_sets) as bash does."""
     pattern = os.path.basename(word)
-    return glob_reads_git(pattern, "!") or glob_reads_git(GLOB_CLASS.sub(class_letters, pattern), "!^")
+    return glob_reads_git(pattern, fnmatch_part) or (bash_sets and glob_reads_git(pattern, bash_part))
 
 
-def glob_reads_git(pattern: str, negations: str) -> bool:
-    """True when pattern may match git in any case, in one pass; negations: the characters that negate a set.
-    spots holds how many letters of git the pattern read so far can have matched; each part other than *
-    adds one to all of them, so at most four such parts are read."""
+def glob_reads_git(pattern: str, read_part) -> bool:
+    """True when pattern may match git in any case, in one pass; read_part gives the end of the part at an index
+    and the letters it matches. spots holds how many letters of git the pattern read so far can have matched;
+    each part other than * adds one to all of them, so at most four such parts are read. A part with no letters
+    given (None) cannot be read for sure, so it counts as a match."""
     index, spots = 0, {0}
     while index < len(pattern) and spots:
-        end = index + 1
         if pattern[index] == "*":
             spots = set(range(min(spots), 4))
+            index += 1
         else:
-            part = pattern[index]
-            if part == "[":  # a set ends at the first ] after its first character
-                negated = pattern[end : end + 1] in set(negations)
-                close = pattern.find("]", index + (3 if negated else 2))
-                if close > 0:
-                    end = close + 1
-                    part = "[!" + pattern[index + 2 : end] if negated else pattern[index:end]
-            spots = {spot + 1 for spot in spots if spot < 3 and part_matches("git"[spot], part)}
-        index = end
+            index, letters = read_part(pattern, index)
+            if letters is None:
+                return True
+            spots = {spot + 1 for spot in spots if spot < 3 and "git"[spot] in letters}
     return 3 in spots
 
 
-def part_matches(letter: str, part: str) -> bool:
-    """True when one part of a glob matches letter, in upper or lower case."""
-    return (fnmatch.fnmatchcase(letter, part) or fnmatch.fnmatchcase(letter.upper(), part)
-            or fnmatch.fnmatchcase(letter, part.lower()))
+def fnmatch_part(pattern: str, index: int) -> tuple[int, set[str]]:
+    """The part of a glob at index as fnmatch reads it in lower case: (the index after it, the letters of git)."""
+    end = index + 1
+    if pattern[index] == "[":  # a set ends at the first ] after its first character
+        close = pattern.find("]", index + (3 if pattern.startswith("!", end) else 2))
+        end = close + 1 if close > 0 else end
+    part = pattern[index:end].lower()
+    return end, {letter for letter in "git" if fnmatch.fnmatchcase(letter, part)}
+
+
+def bash_part(pattern: str, index: int) -> tuple[int, set[str] | None]:
+    """The part of a glob at index as bash reads it: (the index after it, the letters of git, in any case), or None
+    for the letters of a set that bash_set cannot read for sure."""
+    char, end = pattern[index], index + 1
+    if char == "?":
+        return end, set("git")
+    if char == "[":
+        end, letters = bash_set(pattern, end)
+        return end, None if letters is None else {letter.lower() for letter in letters}
+    if char == "\\" and end < len(pattern):
+        char, end = pattern[end], end + 1
+    return end, {char.lower()}
+
+
+def bash_set(pattern: str, index: int) -> tuple[int, set[str] | None]:
+    """The set after the [ before index: (the index after its ], which of gitGIT it matches). ! and ^ negate it; a ]
+    at its start, and a character after a backslash, are members. A [ that never closes is a plain character.
+    Letters None: the set has a [: [= or [. that does not start a known class. How bash reads it depends on its
+    version and the locale."""
+    opened = index
+    negated = pattern[index : index + 1] in ("!", "^")
+    index += negated
+    start, found = index, set()
+    while index < len(pattern):
+        if pattern[index] == "]" and index > start:
+            return index + 1, GIT_LETTERS - found if negated else found
+        known = KNOWN_CLASS.match(pattern, index)
+        if known:
+            found |= CLASS_LETTERS.get(known.group(1), set())
+            index = known.end()
+            continue
+        low, index = set_member(pattern, index)
+        high = low
+        if low and pattern.startswith("-", index) and index + 1 < len(pattern) and pattern[index + 1] != "]":
+            high, index = set_member(pattern, index + 1)
+        if not low or not high:
+            return index, None
+        found |= {letter for letter in GIT_LETTERS if low <= letter <= high}
+    return opened, set()
+
+
+def set_member(pattern: str, index: int) -> tuple[str, int]:
+    """One character of a set (plain, or after a backslash) and the index after it; empty for a [ before : = or ."""
+    if pattern[index] == "\\" and index + 1 < len(pattern):
+        index += 1
+    unsure = pattern[index] == "[" and pattern[index + 1 : index + 2] in (":", "=", ".")
+    return "" if unsure else pattern[index], index + 1
 
 
 def git_argv(texts: list[str]) -> list[str]:
@@ -1475,8 +1540,10 @@ def refuse_not_plain(command: str, reason: str) -> None:
             " the escape, or write the script to a file with the Write tool and run the file. Or ask the owner to"
             " run it"
         )
+    joined = decoded_text(command)
+    named = "it names git but" if literal_git(joined) else f"its pattern {git_glob(joined)[:80]} can match git, and it"
     refuse(
-        f"'{first}' is refused: it names git but is not a plain command line ({reason}), so the guard"
+        f"'{first}' is refused: {named} is not a plain command line ({reason}), so the guard"
         " cannot tell what it runs. Write it plainly: literal words joined by &&, ||, ;, | or newlines, no $"
         " or backtick expansions, braces, subshells, functions, aliases, eval or sh -c; a commit message as"
         " git commit -F - <<'EOF' (a quoted end word). Or ask the owner to run it"
@@ -1720,13 +1787,10 @@ def names_git(event: dict) -> bool:
     return text_names_git(str((event.get("tool_input") or {}).get("command", "")))
 
 
-def refuse_unparsable(command: str) -> None:
-    """Refuse a command that names git but cannot be parsed (identity and scenario checks)."""
-    first = command.strip().splitlines()[0] if command.strip() else command
-    refuse(
-        f"'{first}' (and what follows) cannot be parsed by the guard (a quote it reads differently from"
-        " bash could hide a git command); ask the owner to run it"
-    )
+def refuse_unparsable(command: str, why: str) -> None:
+    """Refuse a command that the identity and scenario checks cannot parse."""
+    first = command.strip().splitlines()[0][:120] if command.strip() else command
+    refuse(f"'{first}' (and what follows) cannot be parsed by the guard ({why}); ask the owner to run it")
 
 
 def refuse_hidden(command: str) -> None:
@@ -1737,12 +1801,15 @@ def refuse_hidden(command: str) -> None:
 
 
 def parsed_segments(command: str) -> list[list[str]]:
-    """segments(command), refusing the call when a command that names git cannot be parsed."""
+    """segments(command), refusing the call when a command that names git cannot be parsed, or any command that is
+    nested deeper than the guard reads."""
     try:
         return segments(command)
-    except (Unparsable, RecursionError):  # RecursionError: nested deeper than the guard reads
-        refuse_unparsable(command)
-        return []
+    except Unparsable:
+        refuse_unparsable(command, "a quote it reads differently from bash could hide a git command")
+    except RecursionError:
+        refuse_unparsable(command, "it has more nested commands than the guard reads")
+    return []
 
 
 def check_git_stop_conditions(event: dict, config: dict, cwd: str) -> None:
