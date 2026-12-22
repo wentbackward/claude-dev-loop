@@ -180,11 +180,12 @@ dl_perm_guard_answer() {
 }
 
 # dl_perm_guard_on ROOT: true when the git guard of the plugin at ROOT works in this project: it lets a harmless
-# command pass and refuses a forbidden one (not with "guard": false or a python3 that cannot run it). The first
-# answer stays in DL_PERM_GUARD, so call it once before a subshell needs it.
+# command pass and refuses one that only the git check refuses, not the role check of identity mode (not with
+# "guard": false or a python3 that cannot run it). The first answer stays in DL_PERM_GUARD, so call it once before
+# a subshell needs it.
 dl_perm_guard_on() {
   [ -n "${DL_PERM_GUARD:-}" ] ||
-    DL_PERM_GUARD="$(dl_perm_guard_answer "$1" "git status") $(dl_perm_guard_answer "$1" "git push --mirror")"
+    DL_PERM_GUARD="$(dl_perm_guard_answer "$1" "git status") $(dl_perm_guard_answer "$1" "git -c a=b status")"
   [ "$DL_PERM_GUARD" = "0 2" ]
 }
 
@@ -197,6 +198,20 @@ dl_perm_release_key() {
 # dark mode).
 dl_perm_release_unattended() {
   dl_factory_decides && dl_perm_release_key
+}
+
+# dl_perm_creation_rules ROOT: the template's ask rules for the commands that make a tag or a release, one per
+# line. With release.unattended they are allow rules.
+dl_perm_creation_rules() {
+  dl_perm_rules "$1/templates/settings.json" ask |
+    grep -E '^Bash\((git tag (v|-[asumF]|--(annotate|sign|local-user|message|file))\*|gh release (create|new|upload) \*)\)$'
+}
+
+# dl_perm_unattended_asks: the ask rules, one per line, for a command that an allowed creation rule matches and that
+# replaces or deletes a tag or a release file: the option comes later in the command, in a bundle or shortened.
+dl_perm_unattended_asks() {
+  printf 'Bash(%s)\n' "git tag * -f*" "git tag * --forc*" "git tag * -d*" "git tag * --d*" "git tag *-af*" \
+    "git tag *-sf*" "gh release upload * --clobber*"
 }
 
 # dl_perm_guard_asks: ask rules, one per line, for what the git guard refuses (pushes of tags, of the base branch
@@ -234,6 +249,7 @@ dl_perm_known_asks() {
   printf '%s\n' "Bash(git tag *)" "Bash(*gh release *)"
   dl_perm_rules "$1/templates/settings.json" ask
   dl_perm_guard_asks
+  dl_perm_unattended_asks
 }
 
 # dl_perm_obsolete_asks ROOT KIND FILE: the ask rules in FILE that permissions.sh wrote and that the present mode
@@ -250,6 +266,18 @@ dl_perm_obsolete_asks() {
     [ "$rule" = "Bash(git tag *)" ] && ! printf '%s\n' "$listed" | grep -qxF "Bash(*gh release *)" && continue
     printf '%s\n' "$rule"
   done < <(printf '%s\n' "$listed" | awk 'NF && !seen[$0]++')
+}
+
+# dl_perm_obsolete ROOT KIND FILE: "<list><TAB><rule>" lines for the rules in FILE that permissions.sh wrote and that
+# the present mode and version do not want: ask rules, and the allow rules of release.unattended when it has no
+# effect. Those count only together with Bash(git tag --local-user*), so an owner's allow rule for a release stays.
+dl_perm_obsolete() {
+  local allowed
+  dl_perm_obsolete_asks "$@" | awk '{ print "ask\t" $0 }'
+  [ "$2" = shared ] && ! dl_perm_release_unattended || return 0
+  allowed=$(dl_perm_rules "$3" allow)
+  printf '%s\n' "$allowed" | grep -qxF "Bash(git tag --local-user*)" || return 0
+  dl_perm_creation_rules "$1" | grep -xF -f <(printf '%s\n' "$allowed") | awk '{ print "allow\t" $0 }'
 }
 
 # dl_perm_asks_declined ROOT: true when the owner removed all ask rules of the plugin from the shared settings:
@@ -322,23 +350,29 @@ dl_perm_targeted_rules() {
   }'
 }
 
-# dl_perm_template_rules TEMPLATE: "<list><TAB><rule>" lines of the template's allow, ask and deny rules, without
-# the questions for tags and releases when the loop may publish.
+# dl_perm_template_rules ROOT: "<list><TAB><rule>" lines of the template's allow, ask and deny rules. When the loop
+# may publish, the questions for making a tag or a release are allow rules.
 dl_perm_template_rules() {
-  local list rule unattended=""
-  dl_perm_release_unattended && unattended=yes
+  local list rule creations=""
+  if dl_perm_release_unattended; then
+    creations=$(dl_perm_creation_rules "$1")
+    dl_perm_unattended_asks | awk '{ print "ask\t" $0 }'
+  fi
   for list in allow ask deny; do
     while IFS= read -r rule; do
-      case $unattended$list$rule in "yesaskBash(git tag "* | "yesaskBash(gh release "*) continue ;; esac
-      printf '%s\t%s\n' "$list" "$rule"
-    done < <(dl_perm_rules "$1" "$list")
+      if [ "$list" = ask ] && printf '%s\n' "$creations" | grep -qxF -- "$rule"; then
+        printf 'allow\t%s\n' "$rule"
+      else
+        printf '%s\t%s\n' "$list" "$rule"
+      fi
+    done < <(dl_perm_rules "$1/templates/settings.json" "$list")
   done
 }
 
 # dl_perm_plugin_rules ROOT: "<list><TAB><rule>" lines for the plugin's scripts (with and without arguments),
 # heavy.sh with each project command, as-role.sh with the implementer's push, a prompt for cleanup.sh --apply,
 # except in dark mode (the loop then deletes branches without a question), and prompts for a release through a
-# wrapper, unless the loop may publish.
+# wrapper (the loop never publishes that way).
 dl_perm_plugin_rules() {
   local dir name command
   dir=$(dl_perm_script_dir "$1")
@@ -350,7 +384,7 @@ dl_perm_plugin_rules() {
   done < <(dl_perm_project_commands)
   printf 'allow\tBash(%s/as-role.sh implementer git push -u %s HEAD)\n' "$dir" "$DL_REMOTE"
   dl_factory_decides || printf 'ask\t%s\n' "$(dl_perm_cleanup_ask "$1")"
-  dl_perm_release_unattended || dl_perm_wrapped_asks "$1" | awk '{ print "ask\t" $0 }'
+  dl_perm_wrapped_asks "$1" | awk '{ print "ask\t" $0 }'
 }
 
 # dl_perm_wanted ROOT KIND: the rules the loop needs in the shared (.claude/settings.json) or local
@@ -358,7 +392,7 @@ dl_perm_plugin_rules() {
 dl_perm_wanted() {
   case $2 in
     shared)
-      dl_perm_template_rules "$1/templates/settings.json"
+      dl_perm_template_rules "$1"
       dl_perm_project_rules
       dl_perm_targeted_rules "$1"
       dl_perm_guard_on "$1" || dl_perm_guard_asks | awk '{ print "ask\t" $0 }'

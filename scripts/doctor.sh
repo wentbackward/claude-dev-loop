@@ -352,7 +352,7 @@ doctor_permissions() {
     file="$DL_ROOT/.claude/settings.json"
     [ "$kind" = local ] && file="$DL_ROOT/.claude/settings.local.json"
     add=$((add + $(dl_perm_missing "$root" "$kind" "$file" | grep -c '^ask')))
-    remove=$((remove + $(dl_perm_obsolete_asks "$root" "$kind" "$file" | grep -c .)))
+    remove=$((remove + $(dl_perm_obsolete "$root" "$kind" "$file" | grep -c .)))
   done
   [ $((add + remove)) -gt 0 ] &&
     optional "permissions: the ask rules do not fit this version and the $(dl_factory) mode: $add to add, $remove to remove (permissions.sh lists them; the owner runs: $(dl_perm_apply_line "$scripts_dir"))"

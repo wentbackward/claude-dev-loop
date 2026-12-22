@@ -60,6 +60,7 @@
       "Bash(gh release edit *)",
       "Bash(gh release upload *)",
       "Bash(gh release delete*)",
+      "Bash(gh release -*)",
       "Bash(git fetch *:**)"
     ],
     "deny": [

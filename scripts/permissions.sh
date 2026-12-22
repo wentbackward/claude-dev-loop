@@ -3,7 +3,7 @@
 # and the project's rules (its commands, and one Bash(<prefix> *) per accepted "targeted" entry, whose arguments
 # the guard checks; a refused entry is a warning) into .claude/settings.json, the plugin-script rules (this
 # machine's plugin path) into .claude/settings.local.json, with the absolute notes directory, worktrees_dir and gate directory in its
-# permissions.additionalDirectories (so auto mode edits there without a prompt). It removes only the ask rules that
+# permissions.additionalDirectories (so auto mode edits there without a prompt). It removes only the rules that
 # it wrote itself, now or in an earlier version, and that the present version and mode ("factory",
 # "release.unattended", "guard") do not want; every other rule stays. When the owner removed all ask rules of the
 # plugin, it does not add them again and says so. A dry run by default, ending with the owner's apply command when
@@ -18,9 +18,9 @@ dl_help "$0" "${1:-}"
 # shellcheck source=lib/permissions.sh
 . "$scripts_dir/lib/permissions.sh"
 
-# perm_add_json MISSING: the missing rules as {"allow": [...], "ask": [...], "deny": [...],
+# perm_lists_json RULES: "<list><TAB><rule>" lines as {"allow": [...], "ask": [...], "deny": [...],
 # "additionalDirectories": [...]} (lists with entries only).
-perm_add_json() {
+perm_lists_json() {
   local list out=""
   for list in allow ask deny additionalDirectories; do
     [ -n "$(printf '%s\n' "$1" | awk -F'\t' -v l="$list" '$1 == l')" ] || continue
@@ -30,13 +30,14 @@ perm_add_json() {
 }
 
 # perm_merge FILE ADD_JSON REMOVE_JSON: append the ADD_JSON lists to FILE's permissions and take the rules of the
-# REMOVE_JSON array out of its ask list, keeping every other key and rule.
+# REMOVE_JSON lists out of the same lists there, keeping every other key and rule.
 perm_merge() {
   local tmp="$1.dev-loop.tmp"
   if dl_have_jq; then
     jq --argjson add "$2" --argjson remove "$3" '.permissions = ((.permissions // {}) as $p
       | reduce ($add | keys_unsorted[]) as $k ($p; .[$k] = ((.[$k] // []) + $add[$k]))
-      | if $remove == [] then . else .ask |= map(select(. as $r | any($remove[]; . == $r) | not)) end)' "$1" >"$tmp"
+      | reduce ($remove | keys_unsorted[]) as $k (.;
+          .[$k] |= map(select(. as $r | any($remove[$k][]; . == $r) | not))))' "$1" >"$tmp"
   else
     python3 -I -c '
 import json, sys
@@ -44,9 +45,8 @@ settings = json.load(open(sys.argv[1]))
 permissions = settings["permissions"] = settings.get("permissions") or {}
 for key, rules in json.loads(sys.argv[2]).items():
     permissions[key] = (permissions.get(key) or []) + rules
-remove = json.loads(sys.argv[3])
-if remove:
-    permissions["ask"] = [rule for rule in permissions["ask"] if rule not in remove]
+for key, gone in json.loads(sys.argv[3]).items():
+    permissions[key] = [rule for rule in permissions[key] if rule not in gone]
 sys.stdout.write(json.dumps(settings, indent=2, ensure_ascii=False) + "\n")
 ' "$1" "$2" "$3" >"$tmp"
   fi && cat "$tmp" >"$1"
@@ -85,16 +85,16 @@ for kind in shared local; do
     continue
   fi
   missing=$(dl_perm_missing "$root" "$kind" "$file")
-  obsolete=$(dl_perm_obsolete_asks "$root" "$kind" "$file")
+  obsolete=$(dl_perm_obsolete "$root" "$kind" "$file")
   [ -n "$missing$obsolete" ] || continue
   printf '%s\n' "$missing" | awk -F'\t' -v f="$rel" 'NF { printf "%s: + %s %s\n", f, $1, $2 }'
-  printf '%s\n' "$obsolete" | awk -v f="$rel" 'NF { printf "%s: - ask %s\n", f, $0 }'
+  printf '%s\n' "$obsolete" | awk -F'\t' -v f="$rel" 'NF { printf "%s: - %s %s\n", f, $1, $2 }'
   total=$((total + $(printf '%s\n' "$missing" | grep -c .)))
   removed=$((removed + $(printf '%s\n' "$obsolete" | grep -c .)))
   [ -n "$apply" ] || continue
   mkdir -p "$DL_ROOT/.claude"
   [ -f "$file" ] || echo '{}' >"$file"
-  perm_merge "$file" "$(perm_add_json "$missing")" "$(printf '%s\n' "$obsolete" | dl_json_list)" || { dl_warn "could not write $rel"; status=2; }
+  perm_merge "$file" "$(perm_lists_json "$missing")" "$(perm_lists_json "$obsolete")" || { dl_warn "could not write $rel"; status=2; }
 done
 # The local file holds this machine's plugin path: keep it out of git.
 if [ -n "$apply" ] && [ -f "$DL_ROOT/.claude/settings.local.json" ] &&
