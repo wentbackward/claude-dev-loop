@@ -3,7 +3,8 @@
 #
 # Usage: tests/run-parts.sh [validate] [lint] [smoke] [identity]     (none: all four)
 #
-# validate and lint are the make targets, identity is tests/identity.sh. smoke is one part for each section of
+# validate and lint are the make targets (lint-suite, which needs the memory for itself, runs alone and first;
+# lint-scripts runs with the other parts), identity is tests/identity.sh. smoke is one part for each section of
 # tests/smoke.sh that no other section needs: --section adds the sections it needs, so a new section gets a part
 # by itself. Each part has its own TMPDIR and log in the run's work dir. A green run removes that dir.
 #
@@ -12,17 +13,17 @@
 # smoke and identity ("smoke: <n> passed, <n> failed ..."; a check that ran in two parts counts twice).
 #
 # Environment: DEV_LOOP_TEST_JOBS is the number of parts at the same time. The default is half of the processors,
-# from 1 to 6: the gate's heavy slot has a memory cap. 1 gives the plain sequence: validate, lint, smoke.sh with
-# all its sections, identity.sh. DEV_LOOP_KEEP_WORK=1 keeps the work dir.
+# from 1 to 8: the heavy queue has two slots, each with a memory cap. 1 gives the plain sequence: validate, lint,
+# smoke.sh with all its sections, identity.sh. DEV_LOOP_KEEP_WORK=1 keeps the work dir.
 set -u
 root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 # shellcheck source=../scripts/lib/workdirs.sh
 . "$root/scripts/lib/workdirs.sh"
 
-max_default_jobs=6
+max_default_jobs=8
 # The sections that take the longest start first, so that none of them runs alone at the end. A section that is
 # not in this list starts after them: the list changes the time only, not what runs.
-slow_first="16 22 24"
+slow_first="30 26b 31 33 29 12 16d 16 14c 20 24 16f 26"
 
 # usage_error MESSAGE: say what is wrong and exit 2.
 usage_error() {
@@ -63,10 +64,11 @@ start_part() {
   running="$running $name:$!:$SECONDS"
 }
 
-# launch NAME: start the part NAME (validate, lint, identity, smoke or smoke-<section>).
+# launch NAME: start the part NAME (validate, lint, lint-suite, lint-scripts, identity, smoke or
+# smoke-<section>).
 launch() {
   case $1 in
-    validate | lint) start_part "$1" "${MAKE:-make}" --no-print-directory "$1" ;;
+    validate | lint | lint-*) start_part "$1" "${MAKE:-make}" --no-print-directory "$1" ;;
     identity) start_part "$1" tests/identity.sh ;;
     smoke) start_part "$1" tests/smoke.sh ;;
     smoke-*) start_part "$1" tests/smoke.sh --section "${1#smoke-}" ;;
@@ -139,6 +141,15 @@ reap() {
   running=$still
 }
 
+# wait_below N: wait until fewer than N parts run, and finish each part that ends.
+wait_below() {
+  reap
+  while [ "$(count "$running")" -ge "$1" ]; do
+    sleep 0.2
+    reap
+  done
+}
+
 # stop_parts STATUS: on a signal, stop the running parts and exit with STATUS.
 stop_parts() {
   local entry pid
@@ -181,11 +192,12 @@ fi
 queue=""
 for part in validate lint smoke identity; do
   has "$part" "$wanted" || continue
-  if [ "$part" = smoke ] && [ "$jobs" -gt 1 ]; then
-    for id in $(smoke_parts); do queue="$queue smoke-$id"; done
-  else
-    queue="$queue $part"
-  fi
+  case $jobs:$part in
+    1:*) queue="$queue $part" ;;
+    *:lint) queue="lint-suite$queue lint-scripts" ;;
+    *:smoke) for id in $(smoke_parts); do queue="$queue smoke-$id"; done ;;
+    *) queue="$queue $part" ;;
+  esac
 done
 
 dl_tmpdir_absolute
@@ -199,16 +211,11 @@ trap 'stop_parts 143' TERM
 trap 'stop_parts 130' INT
 trap 'stop_parts 129' HUP
 for part in $queue; do
-  while [ "$(count "$running")" -ge "$jobs" ]; do
-    reap
-    [ "$(count "$running")" -lt "$jobs" ] || sleep 0.2
-  done
+  wait_below "$jobs"
   launch "$part"
+  [ "$part" != lint-suite ] || wait_below 1
 done
-while [ -n "$running" ]; do
-  reap
-  [ -z "$running" ] || sleep 0.2
-done
+wait_below 1
 trap - TERM INT HUP
 
 # Every section of the list must have run (each part says which sections it ran).

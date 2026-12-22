@@ -7433,7 +7433,7 @@ pwork="$work/parts"
 mkdir -p "$pwork/tree/tests" "$pwork/tmp"
 ln -s "$plugin/scripts" "$pwork/tree/scripts"
 cp "$plugin/tests/run-parts.sh" "$pwork/tree/tests/run-parts.sh"
-printf 'validate:\n\t@echo "Validation passed"\nlint:\n\t@test ! -e "$(PARTS)/bad-lint"\n' >"$pwork/tree/Makefile"
+printf 'validate:\n\t@echo "Validation passed"\nlint lint-scripts:\n\t@test ! -e "$(PARTS)/bad-lint"\nlint-suite:\n\t@test ! -e "$(PARTS)/calls"\n' >"$pwork/tree/Makefile"
 # The fake suites: a part logs its name and TMPDIR, then does what the file $PARTS/do-<part> says. "meet" waits
 # until the part identity is running too, so it is green only when the two run at the same time.
 cat >"$pwork/tree/tests/smoke.sh" <<'EOF'
@@ -7472,7 +7472,7 @@ printf '1\tneeds: \tOne\n2\tneeds: 1\tTwo\n3\tneeds: 1 2\tThree\n4\tneeds: \tFou
 echo meet >"$pwork/do-3"
 parts 4
 rm "$pwork/do-3"
-expect "parts: a green run exits 0, and a smoke part runs at the same time as identity" 0 "$rc"
+expect "parts: a green run exits 0: lint-suite ran before all suites, a smoke part at the same time as identity" 0 "$rc"
 expect "parts: each section no other one needs is a part, and it brings the sections it needs" "3 4 identity" "$(parts_ran)"
 expect "parts: each part has its own TMPDIR" 3 "$(cut -d' ' -f2 "$pwork/calls" | sort -u | wc -l | tr -d ' ')"
 expect "parts: the gate's summary shows Validation and the two totals" \
@@ -7503,7 +7503,7 @@ done
 rm "$pwork/do-3"
 touch "$pwork/bad-lint"
 parts 2
-parts_red "a red lint makes the run red" '^red parts: lint$'
+parts_red "a red lint makes the run red" '^red parts: lint-scripts$'
 rm "$pwork/bad-lint"
 chmod -x "$pwork/tree/tests/identity.sh"
 parts 2 smoke identity
