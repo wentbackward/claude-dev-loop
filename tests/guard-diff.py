@@ -46,6 +46,14 @@ CORPUS = [
     "echo $'a$'", "echo $'\\0$'",
     "echo $'\\x'", "echo $'\\xzz'", "echo $'\\uzz'", "echo $'\\U'", "echo $'\\x{zz}'", "echo <<'E'\n$'\\x'\nE",
 ]
+# Long words of each kind, which the guard must read whole and as fast as short ones (#158).
+LONG = 20000
+CORPUS += [
+    "echo " + "a" * LONG, "echo '" + "a" * LONG + "'", 'echo "' + "a" * LONG + '"', "echo " + "\\a" * LONG,
+    "echo " + "[" * LONG, "echo " + "*a" * LONG, "echo " + "a/" * LONG, "echo " + "''" * LONG,
+    "echo $'\\x41' " + "aB3+/" * (LONG // 5), "echo $'" + "\\x41" * (LONG // 4) + "'", "echo " + "$" * LONG,
+    "echo <<" + "E" * LONG + "\nx\n" + "E" * LONG, "echo <<E\nx\nE\n" * (LONG // 40),
+]
 # Whole commands in which only a decoded $'...' escape spells git (run without a tail, which names git).
 HIDDEN = [
     "$'\\x67it' push origin main", "$'\\x{67}it' push origin main", "$'\\x{67it' push origin main",
@@ -69,6 +77,15 @@ HIDDEN += [
     "gi\\\n$'\\0'\\\nt push origin main", "gi$'\\0\\\n1'\\\nt push origin main",
     "echo $'\\0' ; gi$'\\0'\\\nt push origin main", "eval \"gi\\$'\\\\0y't push origin main\"",
     "eval gi\\$\\'\\\\0y\\'t push origin main",
+]
+# Globs that only the file name git in the stub directory matches (the cases run in the work directory).
+HIDDEN += [
+    f"{glob} push origin main"
+    for glob in ("stub/gi?", "stub/g[^a]t", "stub/g[!a]t", "stub/g[^]]t", "stub/[!G]it", "stub/g[[:alpha:]]t",
+                 "stub/g[^[:digit:]]t", "stub/g[[=i=]]t", "stub/*[^a]t",
+                 "stub/g[![:upper:]]t", "stub/g[^[:upper:]]t", "stub/[![:upper:]]it", "stub/g[![:upper:][:digit:]]t",
+                 "stub/g[![:punct:]]t", "stub/g[![:xdigit:]]t", "stub/g[^A-Z]t", "stub/g[^]a]t", "stub/g[[:word:]]t",
+                 "stub/\\g?t")
 ]
 
 
@@ -103,6 +120,22 @@ def hidden_cases(count: int, seed: int) -> list[str]:
         tail = "".join(rng.choice(rest) for _ in range(rng.randint(0, 3)))
         cases.append(f"{rng.choice(before)}{start}gi$'{rng.choice(escapes)}{tail}'t push origin main{end}")
     return cases
+
+
+def glob_cases(count: int, seed: int) -> list[str]:
+    """count pushes with a glob of random sets (ranges, classes, negated, a ] first, not closed) for the name git."""
+    rng = random.Random(seed)
+    members = ["[:alpha:]", "[:lower:]", "[:upper:]", "[:digit:]", "[:punct:]", "[:nope:]", "[=i=]", "[.t.]", "a-z",
+               "A-Z", "a-h", "Z-a", "!-~", *"gitGIaz9-^!]:.[", "\\]", "\\["]
+    words = []
+    for _ in range(count):
+        word = "stub/"
+        for letter in "git":
+            inside = "".join(rng.choice(members) for _ in range(rng.randint(1, 3)))
+            closed = f"[{rng.choice(['', '!', '^', ']', '!]', '^]'])}{inside}]"
+            word += rng.choice([letter, "?", "*", f"\\{letter}", closed, closed, closed, f"[{inside}"])
+        words.append(f"{word} push origin main")
+    return words
 
 
 def limit_case() -> None:
@@ -182,7 +215,8 @@ def main() -> None:
     write_stub(work)
     repo = make_repo(work)
     misses, pushes, cases = [], 0, CORPUS + random_cases(count, seed)
-    texts = [case + tail for case in cases for tail in TAILS] + HIDDEN + hidden_cases(count, seed)
+    texts = [case + tail for case in cases for tail in TAILS] + HIDDEN
+    texts += hidden_cases(count, seed) + glob_cases(count, seed)
     for text in texts:
         if not bash_pushes(text, work):
             continue
@@ -195,7 +229,7 @@ def main() -> None:
         if not refused:
             misses.append(text)
     for text in misses:
-        print(f"MISS {text!r}")
+        print(f"MISS {text[:200]!r}" + (f" ({len(text)} characters)" if len(text) > 200 else ""))
     print(f"guard-diff: {len(texts)} cases, {pushes} where bash pushes, {len(misses)} let through")
     sys.exit(1 if misses else 0)
 

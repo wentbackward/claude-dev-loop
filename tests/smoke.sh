@@ -2953,6 +2953,12 @@ for config in '{"guard": false, "factory": "collaborative"}' '{"guard": false, "
   expect "git guard: $config lets text that can hide git pass" 0 \
     "$(gguard "$gg/proj-1" "echo \$'\\xzz'" "$gg/hidden.json")"
 done
+# From a directory outside git, the scenario check reads the config of the project directory, so that one counts.
+mkdir -p "$gg/outside" "$gg/scen-proj" && git init -q "$gg/scen-proj"
+printf '{"guard": false, "factory": "dark"}\n' >"$gg/scen-proj/.dev-loop.json"
+expect "git guard: outside git, text that can hide git is refused for a project with \"guard\": false and scenarios" 2 \
+  "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "echo $\\u0027\\\\xzz\\u0027"}}' "$gg/outside" |
+    CLAUDE_PROJECT_DIR="$gg/scen-proj" DEV_LOOP_CONFIG="" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
 gmessage() { # gmessage COMMAND_JSON CWD_JSON -> what the guard prints for that Bash call, then its status
   printf '{"tool_name": "Bash", "cwd": %s, "tool_input": {"command": %s}}' "$2" "$1" |
     CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>&1
@@ -2984,6 +2990,72 @@ expect "git guard: a 100 KB command ending in a base push is refused" 2 "$(gguar
 $p5")"
 took=$(($(date +%s) - start))
 [ "$took" -le 10 ] && pass "git guard: two 100 KB commands are checked in ${took}s" || fail "git guard: two 100 KB commands took ${took}s"
+# #158: the time of the check grows with the length of the command, not with its square. Before, five of
+# these six ran longer than the timeout of the hook. A wide limit: each needs less than one second here.
+unclosed=$(awk 'BEGIN { for (i = 0; i < 5000; i++) print "cat <<E" }')
+sets=$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "[" }')
+start=$(date +%s)
+expect "git guard: a base push before 5000 here-documents without an end line is refused" 2 "$(gguard "$gg/proj-1" "$p5
+echo \$'a'
+$unclosed")"
+expect "git guard: 5000 here-documents without an end line and without git pass" 0 "$(gguard "$gg/proj-1" "echo \$'a'
+$unclosed")"
+expect "git guard: a word of 100000 open brackets before a status passes" 0 "$(gguard "$gg/proj-1" "foo $sets && git status")"
+expect "git guard: a word of 100000 open brackets before a base push is refused" 2 "$(gguard "$gg/proj-1" "foo $sets && $p5")"
+word=$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')
+expect "git guard: a word of 100000 letters passes" 0 "$(gguard "$gg/proj-1" "ls *.md; echo $word")"
+expect "git guard: a word of 100000 letters after an ANSI-C string passes" 0 "$(gguard "$gg/proj-1" "echo \$'a' $word")"
+took=$(($(date +%s) - start))
+[ "$took" -le 20 ] && pass "git guard: six long commands are checked in ${took}s" || fail "git guard: six long commands took ${took}s"
+# A check that takes too long refuses the call itself, before the hook's timeout, also without git in the text.
+govertime() { # govertime PROJECT_DIR -> exit status of a guard limited to 1 second that waits for its event
+  python3 -I - "$plugin/hooks/guard-role.py" "$1" <<'PY'
+import os, subprocess, sys
+code = ("import importlib.util, sys; sys.dont_write_bytecode = True;"
+        "spec = importlib.util.spec_from_file_location('g', sys.argv.pop(1));"
+        "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g); g.GUARD_SECONDS = 1; g.main()")
+env = {key: value for key, value in os.environ.items() if key != "DEV_LOOP_CONFIG"}
+env["CLAUDE_PROJECT_DIR"] = sys.argv[2]
+child = subprocess.Popen([sys.executable, "-I", "-c", code, sys.argv[1]], stdin=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, cwd=sys.argv[2], env=env)
+child.stdin.write(b'{"tool_name": "Bash", "tool_input": {"command": "gh pr merge')
+child.stdin.flush()
+try:
+    print(child.wait(timeout=8))
+except subprocess.TimeoutExpired:
+    child.kill()
+    print("still running")
+PY
+}
+expect "git guard: a check over its time limit is refused in a loop project" 2 "$(govertime "$gg/proj-1")"
+expect "git guard: a check over its time limit is not refused without .dev-loop.json" "still running" "$(govertime "$gg/plain")"
+expect "identity guard: a merge inside more evals than the guard reads is refused" 2 \
+  "$(gguard "$gg/proj-1" "$(awk 'BEGIN { for (i = 0; i < 1100; i++) printf "eval " }')gh pr merge 1" "$gg/ids.json")"
+out=$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Bash", "cwd": sys.argv[1],
+  "tool_input": {"command": "eval " * 1100 + "gh pr merge 1"}}))' "$gg/proj-1" |
+  CLAUDE_PROJECT_DIR="$gg/proj-1" DEV_LOOP_CONFIG="$gg/ids.json" "$plugin/hooks/guard-role.sh" 2>&1)
+case $out in *quote*) fail "identity guard: the refusal of nested evals names a quote: $out" ;;
+  *"more nested commands"*) [ "${#out}" -lt 400 ] && pass "identity guard: the refusal of nested evals is short and names the nesting" ||
+    fail "identity guard: the refusal of nested evals prints ${#out} characters" ;;
+  *) fail "identity guard: the refusal of nested evals does not explain itself: $out" ;; esac
+expect "git guard: its own time limit ends before the timeout of the hook" yes "$(python3 -I - "$plugin" <<'PY'
+import importlib.util, json, os, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("g", os.path.join(sys.argv[1], "hooks", "guard-role.py"))
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+with open(os.path.join(sys.argv[1], "hooks", "hooks.json"), encoding="utf-8") as handle:
+    events = json.load(handle)["hooks"]["PreToolUse"]
+timeouts = [hook["timeout"] for event in events for hook in event["hooks"] if "guard-role.sh" in hook["command"]]
+print("yes" if timeouts and guard.GUARD_SECONDS < min(timeouts) else f"no: {guard.GUARD_SECONDS} and {timeouts}")
+PY
+)"
+# A negated set of a regular expression matches nearly every name, as * does, so it does not name git alone. With
+# a letter of git next to it, it counts, and the refusal names the pattern.
+gpassed "$gg/proj-1" "x=\$(grep -o '[^\\t]*' notes.txt)" "x=\$(grep -o '[^[:space:]]*' notes.txt)"
+out=$(gmessage '"x=$(ls /opt/g[^a]t)"' "\"$gg/proj-1\"")
+case $out in *"its pattern /opt/g[^a]t can match git"*"status=2") pass "git guard: a refusal for a glob names the pattern" ;;
+  *) fail "git guard: a refusal for a glob does not name the pattern: $out" ;; esac
 diff_out=$(python3 -I "$plugin/tests/guard-diff.py" "$plugin/hooks/guard-role.py" "$(mkdir -p "$gg/diff" && echo "$gg/diff")" 300 2>&1)
 case $diff_out in *" 0 let through"*) pass "git guard: bash and the guard agree on every push bash runs (${diff_out##*: })" ;;
   *) fail "git guard: the guard lets through pushes bash runs: $diff_out" ;; esac

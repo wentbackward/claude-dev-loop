@@ -10,13 +10,14 @@ passes it when the project has neither scenarios nor identities). `guard-role.py
 store path as resolved from DIR (for tests).
 """
 
+import bisect
 import fnmatch
 import functools
 import glob
 import json
 import os
 import re
-import shlex
+import signal
 import subprocess
 import sys
 
@@ -57,6 +58,8 @@ SHELLS = {"bash", "sh", "zsh", "dash", "ksh"}
 SEPARATOR_CHARS = set(";&|()\n")
 SCENARIO_BLIND = {"implementer", "test-engineer", "code-reviewer"}
 GLOB_CHARS = set("*?[")
+# Seconds after which the guard stops and refuses the call: less than its timeout in hooks.json.
+GUARD_SECONDS = 10
 # A redirection word at the head of a simple command (its target attached, or the next word when the word
 # ends with an operator).
 REDIRECTION = re.compile(r"^[0-9]*(?:<<<|<<-?|<>|>>|>\||[<>]&|[<>])", re.S)
@@ -81,14 +84,31 @@ def spells_git(text: str) -> bool:
     """True when text has "git" in any case (GIT_ variables included) once line continuations, quotes,
     backslashes, braces and commas are removed (with the $ of $'...' and $"...") and $'...' escapes decoded,
     or a glob that may match git (such as gi? or g[i]t)."""
+    joined = decoded_text(text)
+    return literal_git(joined) or bool(git_glob(joined))
+
+
+def decoded_text(text: str) -> str:
+    """text without its line continuations; with a $'...' string, also the text with its escapes decoded."""
     joined = join_lines(text)
-    if "$'" in joined:
-        joined += "\n" + ANSI_C_ESCAPE.sub(ansi_c_char, joined)
-    if "git" in re.sub(r"\$(?=['\"])|[\\'\"{},]", "", joined).lower():
-        return True
-    globs = re.findall(r"[^\s;&|<>()'\"]*[*?[][^\s;&|<>()'\"]*", joined)
-    return any(set(word.lower()) & set("git") and fnmatch.fnmatchcase("git", os.path.basename(word).lower())
-               for word in globs)
+    return joined + "\n" + ANSI_C_ESCAPE.sub(ansi_c_char, joined) if "$'" in joined else joined
+
+
+def literal_git(joined: str) -> bool:
+    """True when decoded text has the letters git once quotes, backslashes, braces and commas are removed."""
+    return "git" in re.sub(r"\$(?=['\"])|[\\'\"{},]", "", joined).lower()
+
+
+def git_glob(joined: str) -> str:
+    """The first glob in decoded text that may match git, else empty. A glob without a letter of git (*, ???) does
+    not count. Outside its negated sets, such as [^\\t]*, it needs one too, for the sets that only bash reads."""
+    letters = set("git")
+    for word in re.split(r"[\s;&|<>()'\"]+", joined):
+        if GLOB_CHARS & set(word) and letters & set(word.lower()):
+            outside = NEGATED_SET.sub("", GLOB_CLASS.sub("", word))
+            if glob_names_git(word, bool(letters & set(outside.lower()))):
+                return word
+    return ""
 
 
 def refuse(reason: str) -> None:
@@ -311,7 +331,7 @@ def heredoc_word(command: str, index: int) -> tuple[bool, bool, str, int] | None
     if not word:
         return None
     try:
-        delimiter = "".join(shlex.split(word))
+        delimiter = "".join(shell_words(word, " \t\r\n"))
     except ValueError:
         return None
     return dash, any(char in word for char in "'\"\\"), delimiter, index
@@ -319,21 +339,31 @@ def heredoc_word(command: str, index: int) -> tuple[bool, bool, str, int] | None
 
 def take_bodies(command: str, index: int, pending: list[tuple[bool, bool, str]]) -> tuple[int, list[str]] | None:
     """Skip the bodies of the pending here-documents from index: (the index after the last end word, the
-    command substitutions of the unquoted bodies), or None when an end word never comes."""
-    found: list[str] = []
+    command substitutions of the unquoted bodies), or None when an end word never comes. It looks up the
+    end words before it reads a body, so many here-documents without an end cost one pass."""
+    bodies: list[str] = []
     for dash, quoted, word in pending:
-        while True:
-            if index > len(command):
-                return None
-            end = command.find("\n", index)
-            end = len(command) if end < 0 else end
-            line = command[index:end]
-            index = end + 1
-            if (line.lstrip("\t") if dash else line) == word:
-                break
-            if not quoted:
-                found += substitutions(line, heredoc=True)
-    return min(index - 1, len(command)), found
+        starts = line_starts(command, dash).get(word, [])
+        nearest = bisect.bisect_left(starts, index)
+        if nearest == len(starts):
+            return None
+        if not quoted:
+            bodies.append(command[index : starts[nearest]])
+        end = command.find("\n", starts[nearest])
+        index = (len(command) if end < 0 else end) + 1
+    found = [inner for body in bodies for line in body.split("\n") for inner in substitutions(line, heredoc=True)]
+    return index - 1, found
+
+
+@functools.lru_cache(maxsize=2)
+def line_starts(command: str, dash: bool) -> dict[str, list[int]]:
+    """Where each line of command starts, by its text (dash: without its leading tabs, as <<- reads it)."""
+    starts: dict[str, list[int]] = {}
+    index = 0
+    for line in command.split("\n"):
+        starts.setdefault(line.lstrip("\t") if dash else line, []).append(index)
+        index += len(line) + 1
+    return starts
 
 
 def arithmetic_end(command: str, index: int) -> int:
@@ -559,6 +589,53 @@ def substitutions(command: str, heredoc: bool = False) -> list[str]:
     return found
 
 
+WORD_RUN = re.compile(r"[^ \t\r\n;&|()'\"\\]+")
+DOUBLE_QUOTED = re.compile(r'"([^"\\]*(?:\\.[^"\\]*)*)"', re.S)
+
+
+def shell_words(text: str, whitespace: str, operators: str = "") -> list[str]:
+    """The words of text, quotes and backslashes resolved, and each run of operators as a word of its own.
+    The result, and the ValueError for an open quote or a last backslash, are those of shlex.shlex (posix,
+    whitespace_split, no comments, operators as punctuation_chars), which copies a word for each character."""
+    words: list[str] = []
+    parts: list[str] | None = None  # the pieces of the word being read
+    index = 0
+    while index < len(text):
+        char, start = text[index], index
+        if char in whitespace or char in operators:
+            if parts is not None:
+                words.append("".join(parts))
+                parts = None
+            index += 1
+            if char in operators:
+                while index < len(text) and text[index] in operators:
+                    index += 1
+                words.append(text[start:index])
+            continue
+        parts = [] if parts is None else parts
+        if char == "\\":
+            if index + 1 == len(text):
+                raise ValueError("No escaped character")
+            parts.append(text[index + 1])
+            index += 2
+        elif char == "'":
+            index = text.find("'", start + 1) + 1
+            if not index:
+                raise ValueError("No closing quotation")
+            parts.append(text[start + 1 : index - 1])
+        elif char == '"':
+            match = DOUBLE_QUOTED.match(text, index)
+            if not match:
+                raise ValueError("No closing quotation")
+            parts.append(re.sub(r'\\(["\\])', r"\1", match.group(1)))
+            index = match.end()
+        else:
+            match = WORD_RUN.match(text, index)
+            index = match.end() if match else index + 1
+            parts.append(text[start:index])
+    return words if parts is None else words + ["".join(parts)]
+
+
 def inner_command(segment: list[str]) -> str | None:
     """The command string a shell (bash -c, -lc, ...) or eval runs, or None."""
     program = os.path.basename(segment[0])
@@ -579,12 +656,8 @@ def segments(command: str) -> list[list[str]]:
     bash -c and eval strings and command substitutions expanded. Raises Unparsable when a command that
     names git cannot be split (a quote read differently from bash would hide every later command)."""
     command = strip_heredocs(command)
-    lexer = shlex.shlex(command, posix=True, punctuation_chars=";&|()\n")
-    lexer.whitespace = " \t\r"
-    lexer.commenters = ""
-    lexer.whitespace_split = True
     try:
-        tokens = list(lexer)
+        tokens = shell_words(command, " \t\r", ";&|()\n")
     except ValueError:
         if text_names_git(command):
             raise Unparsable(command) from None
@@ -645,7 +718,7 @@ def env_split_string(segment: list[str], index: int) -> list[str] | None:
             value = token[2:]
         if value is not None:
             try:
-                words = shlex.split(value)
+                words = shell_words(value, " \t\r\n")
             except ValueError:
                 if text_names_git(" ".join([value] + segment[rest:])):
                     raise Unparsable(value) from None
@@ -962,6 +1035,8 @@ class PlainLexer:
         self.commands = [Simple()]
         self.pending: list[tuple[bool, bool, str, Word]] = []  # here-documents waiting for their bodies
         self.word: Word | None = None
+        self.parts: list[str] = []  # the text of the current word, joined when it ends
+        self.size = 0  # its length
         self.redirect = ""  # a redirection waiting for its target word
         self.outside, self.outside_from = "", 0  # the text before outside_from, without here-document bodies
 
@@ -1005,11 +1080,12 @@ class PlainLexer:
     def add(self, chars: str, quoted: bool = False, glob: bool = False) -> None:
         """Append chars to the current word (starting one)."""
         if self.word is None:
-            self.word = Word()
+            self.word, self.parts, self.size = Word(), [], 0
         word = self.word
         if quoted and word.first_quote < 0:
-            word.first_quote = len(word.text)
-        word.text += chars
+            word.first_quote = self.size
+        self.parts.append(chars)
+        self.size += len(chars)
         word.quoted, word.glob = word.quoted or quoted, word.glob or glob
 
     def end_word(self) -> None:
@@ -1018,6 +1094,7 @@ class PlainLexer:
         word, self.word = self.word, None
         if word is None:
             return
+        word.text = "".join(self.parts)
         if word.first_quote != 0 and (word.text == "~" or word.text.startswith("~/")):
             word.text = os.environ.get("HOME", "") + word.text[1:]
         if self.redirect:
@@ -1064,7 +1141,7 @@ class PlainLexer:
         """A redirection operator (a file descriptor number before it is part of it); a here-document
         reads its end word now and its body after the next newline."""
         word = self.word
-        if word is not None and word.text.isdigit() and not word.quoted and self.text[self.index] in "<>":
+        if word and not word.quoted and self.text[self.index] in "<>" and "".join(self.parts).isdigit():
             self.word = None
         else:
             self.end_word()
@@ -1303,11 +1380,105 @@ def other_program(words: list[Word], targets: list[Word], dirs: set[str]) -> lis
         name = os.path.basename(word.text).lower()
         if name == "git" or name.startswith("git-"):
             return [(git_argv([word.text for word in words[position:]]), dirs)]
-        if word.glob and fnmatch.fnmatchcase("git", os.path.basename(word.text).lower()):
+        if word.glob and glob_names_git(word.text):
             raise NotPlain(f"a glob that may match git ({word.text})")
         if GIT_TEXT.search(word.text):
             raise NotPlain(f"{program} is given text naming git, which it may run")
     return []
+
+
+# A character class in a glob set, such as [:alpha:], [=g=] or [.g.], and a negated set without classes.
+GLOB_CLASS = re.compile(r"\[([:=.])[^\[\]]*\1\]")
+NEGATED_SET = re.compile(r"\[[!^]\]?[^\[\]]*\]")
+GIT_LETTERS = set("gitGIT")
+# The classes of bash, and which letters of git each one holds (none for those that are not in CLASS_LETTERS).
+KNOWN_CLASS = re.compile(r"\[:(alnum|alpha|ascii|blank|cntrl|digit|graph|lower|print|punct|space|upper|word|xdigit):\]")
+CLASS_LETTERS = {"lower": set("git"), "upper": set("GIT")}
+CLASS_LETTERS.update(dict.fromkeys(("alpha", "alnum", "ascii", "graph", "print", "word"), GIT_LETTERS))
+
+
+def glob_names_git(word: str, bash_sets: bool = True) -> bool:
+    """True when a glob may match git in any case: the last path part of word, read as fnmatch does, or
+    (bash_sets) as bash does."""
+    pattern = os.path.basename(word)
+    return glob_reads_git(pattern, fnmatch_part) or (bash_sets and glob_reads_git(pattern, bash_part))
+
+
+def glob_reads_git(pattern: str, read_part) -> bool:
+    """True when pattern may match git in any case, in one pass; read_part gives the end of the part at an index
+    and the letters it matches. spots holds how many letters of git the pattern read so far can have matched;
+    each part other than * adds one to all of them, so at most four such parts are read. A part with no letters
+    given (None) cannot be read for sure, so it counts as a match."""
+    index, spots = 0, {0}
+    while index < len(pattern) and spots:
+        if pattern[index] == "*":
+            spots = set(range(min(spots), 4))
+            index += 1
+        else:
+            index, letters = read_part(pattern, index)
+            if letters is None:
+                return True
+            spots = {spot + 1 for spot in spots if spot < 3 and "git"[spot] in letters}
+    return 3 in spots
+
+
+def fnmatch_part(pattern: str, index: int) -> tuple[int, set[str]]:
+    """The part of a glob at index as fnmatch reads it in lower case: (the index after it, the letters of git)."""
+    end = index + 1
+    if pattern[index] == "[":  # a set ends at the first ] after its first character
+        close = pattern.find("]", index + (3 if pattern.startswith("!", end) else 2))
+        end = close + 1 if close > 0 else end
+    part = pattern[index:end].lower()
+    return end, {letter for letter in "git" if fnmatch.fnmatchcase(letter, part)}
+
+
+def bash_part(pattern: str, index: int) -> tuple[int, set[str] | None]:
+    """The part of a glob at index as bash reads it: (the index after it, the letters of git, in any case), or None
+    for the letters of a set that bash_set cannot read for sure."""
+    char, end = pattern[index], index + 1
+    if char == "?":
+        return end, set("git")
+    if char == "[":
+        end, letters = bash_set(pattern, end)
+        return end, None if letters is None else {letter.lower() for letter in letters}
+    if char == "\\" and end < len(pattern):
+        char, end = pattern[end], end + 1
+    return end, {char.lower()}
+
+
+def bash_set(pattern: str, index: int) -> tuple[int, set[str] | None]:
+    """The set after the [ before index: (the index after its ], which of gitGIT it matches). ! and ^ negate it; a ]
+    at its start, and a character after a backslash, are members. A [ that never closes is a plain character.
+    Letters None: the set has a [: [= or [. that does not start a known class. How bash reads it depends on its
+    version and the locale."""
+    opened = index
+    negated = pattern[index : index + 1] in ("!", "^")
+    index += negated
+    start, found = index, set()
+    while index < len(pattern):
+        if pattern[index] == "]" and index > start:
+            return index + 1, GIT_LETTERS - found if negated else found
+        known = KNOWN_CLASS.match(pattern, index)
+        if known:
+            found |= CLASS_LETTERS.get(known.group(1), set())
+            index = known.end()
+            continue
+        low, index = set_member(pattern, index)
+        high = low
+        if low and pattern.startswith("-", index) and index + 1 < len(pattern) and pattern[index + 1] != "]":
+            high, index = set_member(pattern, index + 1)
+        if not low or not high:
+            return index, None
+        found |= {letter for letter in GIT_LETTERS if low <= letter <= high}
+    return opened, set()
+
+
+def set_member(pattern: str, index: int) -> tuple[str, int]:
+    """One character of a set (plain, or after a backslash) and the index after it; empty for a [ before : = or ."""
+    if pattern[index] == "\\" and index + 1 < len(pattern):
+        index += 1
+    unsure = pattern[index] == "[" and pattern[index + 1 : index + 2] in (":", "=", ".")
+    return "" if unsure else pattern[index], index + 1
 
 
 def git_argv(texts: list[str]) -> list[str]:
@@ -1369,8 +1540,10 @@ def refuse_not_plain(command: str, reason: str) -> None:
             " the escape, or write the script to a file with the Write tool and run the file. Or ask the owner to"
             " run it"
         )
+    joined = decoded_text(command)
+    named = "it names git but" if literal_git(joined) else f"its pattern {git_glob(joined)[:80]} can match git, and it"
     refuse(
-        f"'{first}' is refused: it names git but is not a plain command line ({reason}), so the guard"
+        f"'{first}' is refused: {named} is not a plain command line ({reason}), so the guard"
         " cannot tell what it runs. Write it plainly: literal words joined by &&, ||, ;, | or newlines, no $"
         " or backtick expansions, braces, subshells, functions, aliases, eval or sh -c; a commit message as"
         " git commit -F - <<'EOF' (a quoted end word). Or ask the owner to run it"
@@ -1380,7 +1553,7 @@ def refuse_not_plain(command: str, reason: str) -> None:
 def git_split(tokens: list[str], dirs: set[str]) -> tuple[str, list[str], set[str], set[str]]:
     """(subcommand, its arguments, the directories git runs in, the global options that matter: "config"
     for -c/--config-env, "elsewhere" for --git-dir/--work-tree, "exec-path" for --exec-path=<dir>)."""
-    index, flags = 1, set()
+    index, flags, changes = 1, set(), []
     while index < len(tokens):
         token = tokens[index]
         name = token.split("=", 1)[0]
@@ -1393,13 +1566,15 @@ def git_split(tokens: list[str], dirs: set[str]) -> tuple[str, list[str], set[st
         if token in GIT_GLOBAL_VALUE:
             value = tokens[index + 1] if index + 1 < len(tokens) else ""
             if token == "-C":
-                dirs = {os.path.normpath(os.path.join(directory, value)) for directory in dirs}
+                changes.append(value)
                 flags |= {"glob"} if GLOB_CHARS & set(value) else set()
             index += 2
         elif token.startswith("-"):
             index += 1
         else:
             break
+    if changes:
+        dirs = {os.path.normpath(os.path.join(directory, *changes)) for directory in dirs}
     if index >= len(tokens):
         return "", [], dirs, flags
     sub, rest = tokens[index].lower(), tokens[index + 1 :]
@@ -1439,15 +1614,13 @@ def git_parse(sub: str, args: list[str]) -> tuple[list[tuple[str, str]], list[st
                 index += 1
             options += [(option, value) for option in meanings]
         elif token.startswith("-") and len(token) > 1:
-            letters = token[1:]
-            while letters:
-                option = GIT_SHORT[sub].get(letters[0], letters[0])
-                letters = letters[1:]
+            for after, letter in enumerate(token[1:], start=2):
+                option = GIT_SHORT[sub].get(letter, letter)
                 kind = GIT_LONG[sub].get(option, "none")
-                if kind in {"value", "optional"} and letters:
-                    options.append((option, letters))
-                    letters = ""
-                elif kind == "value":
+                if kind in {"value", "optional"} and after < len(token):
+                    options.append((option, token[after:]))
+                    break
+                if kind == "value":
                     options.append((option, args[index] if index < len(args) else ""))
                     index += 1
                 else:
@@ -1614,13 +1787,10 @@ def names_git(event: dict) -> bool:
     return text_names_git(str((event.get("tool_input") or {}).get("command", "")))
 
 
-def refuse_unparsable(command: str) -> None:
-    """Refuse a command that names git but cannot be parsed (identity and scenario checks)."""
-    first = command.strip().splitlines()[0] if command.strip() else command
-    refuse(
-        f"'{first}' (and what follows) cannot be parsed by the guard (a quote it reads differently from"
-        " bash could hide a git command); ask the owner to run it"
-    )
+def refuse_unparsable(command: str, why: str) -> None:
+    """Refuse a command that the identity and scenario checks cannot parse."""
+    first = command.strip().splitlines()[0][:120] if command.strip() else command
+    refuse(f"'{first}' (and what follows) cannot be parsed by the guard ({why}); ask the owner to run it")
 
 
 def refuse_hidden(command: str) -> None:
@@ -1631,12 +1801,15 @@ def refuse_hidden(command: str) -> None:
 
 
 def parsed_segments(command: str) -> list[list[str]]:
-    """segments(command), refusing the call when a command that names git cannot be parsed."""
+    """segments(command), refusing the call when a command that names git cannot be parsed, or any command that is
+    nested deeper than the guard reads."""
     try:
         return segments(command)
     except Unparsable:
-        refuse_unparsable(command)
-        return []
+        refuse_unparsable(command, "a quote it reads differently from bash could hide a git command")
+    except RecursionError:
+        refuse_unparsable(command, "it has more nested commands than the guard reads")
+    return []
 
 
 def check_git_stop_conditions(event: dict, config: dict, cwd: str) -> None:
@@ -1799,15 +1972,13 @@ def flag_problem(style: str, flags: dict, args: list[Word], index: int) -> tuple
         if eq:
             return value_problem(key, kind, value, False), index, [value]
         return next_value(text, kind, args, index)
-    letters = text[1:]
-    while letters:
-        flag = "-" + letters[0]
+    for after, letter in enumerate(text[1:], start=2):
+        flag = "-" + letter
         kind = flags.get(flag)
         if kind is None:
             return f"{text} is not on the safe list ({flag})", index, []
-        letters = letters[1:]
-        if kind != NO and letters:
-            return value_problem(flag, kind, letters, False), index, [letters]
+        if kind != NO and after < len(text):
+            return value_problem(flag, kind, text[after:], False), index, [text[after:]]
         if kind != NO:
             return next_value(flag, kind, args, index, "" if text == flag else text)
     return None, index, []
@@ -1946,7 +2117,7 @@ def configured_argvs(config: dict) -> list[list[str]]:
             continue
         for part in re.split(r"\|\||&&|\|&|;|\||&", command):
             try:
-                argv = shlex.split(part)
+                argv = shell_words(part, " \t\r\n")
             except ValueError:
                 continue
             if argv:
@@ -2144,6 +2315,8 @@ def main() -> None:
             print(f"{entry}\t{targeted_refusal(entry)}")
         return
     chunks: list[bytes] = []
+    signal.signal(signal.SIGALRM, overtime)
+    signal.setitimer(signal.ITIMER_REAL, GUARD_SECONDS)
     try:
         read_stdin(chunks)
         event = read_event(b"".join(chunks))
@@ -2154,6 +2327,15 @@ def main() -> None:
     except BaseException as error:  # fail closed: a crash or an interrupt would let the command run unchecked
         fail_closed(chunks, type(error).__name__)
         raise
+
+
+def overtime(_signal: int, _frame: object) -> None:
+    """Refuse the call when the check takes more than GUARD_SECONDS, whatever its text: a hook that Claude
+    Code stops at the timeout of hooks.json may not block the call. Nothing in a project without a config."""
+    if in_loop_project() or os.path.isfile(config_path(os.getcwd())):
+        refuse(f"the check of this tool call took more than {GUARD_SECONDS} seconds, so the guard cannot tell what"
+               " runs. Write a shorter, plain command, and put long text in a file with the Write tool; or ask the"
+               " owner to run it")
 
 
 def read_stdin(chunks: list[bytes]) -> None:
