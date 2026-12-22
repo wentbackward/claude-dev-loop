@@ -190,21 +190,23 @@ Branch B is stacked on branch A when B starts from a commit of A. A squash merge
 commit on the base, but B still has the original commits of A. A second replay of these commits would add the
 entries of A to the logs two times.
 
-With `merge.union_files`, the gate replays only the commits that belong to B. It leaves out the commits that B
-shares with these branches:
+With `merge.union_files`, the gate leaves out the commits that B shares with an earlier branch of the same train.
+A can be anywhere below B in the train, and it can get new commits after B started from it. The shared commits are
+already in the stack, so no change is lost. The gate compares commit hashes, not texts. It prints the commits:
 
-- An earlier branch of the train. A can get new commits after B started from it.
-- A branch that merged into this base in an earlier train. The merge ledger (`merged.jsonl`) records its heads.
-- The old version of a `-vN` branch. The `Supersedes` line in the notes of the `-vN` branch records its head.
+```
+left out of <branch>: <n> commit(s) that an earlier branch of the train has: <short hashes>
+```
 
-The gate compares commit hashes, not texts. It does not leave out the commits of a merged branch when the base
-does not have all its changes any more, for example after a revert. These commits then replay.
+When no commit of a branch stays after its replay, the gate prints
+`NOTE <branch> replays no commits: it adds nothing to the train`. The train continues.
 
 The merge starts from the gated commits (`train-<branch>`). Thus it replays the same commits as the gate, also
 when a train merges in parts.
 
-Sometimes the history does not show that B is stacked. Examples are a merge that this machine did not record,
-and a branch that contains a copy of the commits of A. For this case, there are two checks:
+All other commits replay. This includes the commits of A when A merged in an earlier train, and the commits of the
+old version of a `-vN` branch. The gate cannot know that the base still has these changes, for example after a
+revert. Two checks prevent a double entry:
 
 - The merge driver stops when the base already has all the lines that the branch adds in a hunk, as one block.
 - After the replay of each branch, the gate counts the entries in the listed files. The train stops when an
@@ -213,13 +215,12 @@ and a branch that contains a copy of the commits of A. For this case, there are 
 
 An entry is a list item at the start of a line, with its indented lines, or a full Markdown section. The gate
 compares entries only below the same headings. Thus two decisions that both contain
-`- **Alternatives:** none.` stay whole. Two branches that add exactly the same entry can also
-stop the train.
+`- **Alternatives:** none.` stay whole. Two branches that add exactly the same entry can also stop the train.
 
 These checks do not find an entry of A whose text changed after B started from A. In that case, rebase B.
 
-In all these cases, the train stops with exit 3 and names the files. Rebase B after A merges, and publish it
-with `repush.sh`.
+For a double entry, the train stops with exit 3 and names the files. Rebase B with
+`git rebase --onto <remote>/<base> <old head of A> <B>`, and publish it with `repush.sh`.
 
 ### Other facts
 
