@@ -23,7 +23,7 @@ command. `<plugin>` is the folder of the installed plugin: see
 | Place | Use it for | Examples |
 |-------|------------|----------|
 | `fast_check` | A check that takes seconds. It also runs at each stop of the session. | format, linter |
-| `checks` (the gate) | A check that gives the same result for the same code, and that must stay green. | type check, tests with coverage, dead code, security rules |
+| `checks` (the gate) | A check that gives the same result for the same code, and that must stay green. | type check, tests with coverage, dead code, gosec |
 | periodic | A slow run, or a result that a person must judge. | mutation tests, churn, dependencies with known errors |
 
 For periodic work, add an item to the [schedule](schedule.md). An item occurs one time: after each run, add the
@@ -64,8 +64,8 @@ suppress at most places. Do not turn on all rules at once.
 | Rust | cargo-audit | `cargo audit` | dependencies with known errors | A project with few dependencies and no users. |
 | Go | gosec | `gosec ./...` | risky calls and settings | A command-line tool that only you use. |
 
-- The security rules of ruff and ESLint run with the linter, so they have the same place. Put gosec into
-  `checks`.
+- The security rules of ruff and ESLint run with the linter, so they go into `fast_check` with it.
+  Put gosec into `checks`.
 - Ruff `S101` refuses each `assert`. Ignore it for the test files with `per-file-ignores`.
 - The recommended rules of eslint-plugin-security have the level `warn`. Set those that you want to `error`. See
   the ESLint note above.
@@ -133,9 +133,14 @@ files or to an important module. Run it through the [heavy-job queue](gate-and-m
 | Go | - | This page has no tool for Go. |
 
 - Stryker: `--mutate` replaces the default list, which leaves out the test files. Thus exclude them in the
-  command, as above.
-- cargo-mutants: use a new diff file for each run, outside the project, for example from `mktemp`. Two runs at the
-  same time must not share a file.
+  command, as above. Use the file extension of the project, for example `.js` or `.tsx`.
+- cargo-mutants:
+  - The command in the table is for a ticket branch. On the base branch, that diff is empty, and the run tests
+    nothing. For a periodic run there, use `git diff <commit of the last run> HEAD ><diff file>`, and write the
+    commit of each run into the next schedule item. As an alternative, select the important module with
+    `cargo mutants --file <path>`.
+  - Use a new diff file for each run, outside the project, for example from `mktemp`. Two runs at the same time
+    must not share a file.
 - Look at each mutant that survived. Each one that matters becomes a ticket for a better test. Ignore a mutant
   that changes nothing important, for example a log text.
 - Do not set a mutation score as a goal.
@@ -169,9 +174,9 @@ only new findings. Correct the old ones in small tickets.
 |------|-------------------------------------|
 | ruff | `ruff check . --add-noqa` adds a `noqa` comment to each line with a finding. |
 | ESLint | First set the rules to `error`: ESLint does not suppress a rule at the level `warn`. Then `npx eslint . --suppress-all` writes `eslint-suppressions.json`. After a correction, run `npx eslint . --prune-suppressions`, because an entry that is not necessary makes ESLint fail. |
-| vulture | `vulture <package>/ --min-confidence 100 --make-whitelist >whitelist.py`, then check with `vulture <package>/ whitelist.py --min-confidence 100`. See the vulture notes below. |
+| vulture | `vulture <package>/ --min-confidence 100 --make-whitelist >vulture_whitelist.py`, then check with `vulture <package>/ vulture_whitelist.py --min-confidence 100`. See the vulture notes below. |
 | knip | `npx knip --suppress-all` writes `.knip-suppressions.json`. `npx knip --prune-suppressions` removes entries that are not necessary. |
-| clippy | In `Cargo.toml`, set each lint with findings to `allow`: a clippy lint in `[lints.clippy]`, and a lint of the compiler (for example `dead_code`) in `[lints.rust]`. |
+| clippy | In `Cargo.toml`, set each lint with findings to `allow`: a clippy lint in `[lints.clippy]`, and a lint of the compiler (for example `dead_code`) in `[lints.rust]`. In a workspace, use `[workspace.lints.clippy]` and `[workspace.lints.rust]` in the root file, and `workspace = true` below `[lints]` in each member. |
 | go vet | It has no baseline. Correct its findings first. |
 | staticcheck | Add `//lint:ignore <check> <reason>` above the line, or remove the check with `checks` in `staticcheck.conf`. |
 | gosec | Add `#nosec <rule> -- <reason>` to the line, or use `-exclude=<rule>`. |
@@ -181,9 +186,12 @@ only new findings. Correct the old ones in small tickets.
 - vulture:
   - Delete the code that cannot run first. vulture writes it into the whitelist only as a comment, so the check
     stays red.
-  - Exclude the whitelist from the linter. It contains names without a definition, which ruff reports as `F821`.
-    For ruff, add `extend-exclude = ["whitelist.py"]` at the top level of its settings (`[tool.ruff]` in
-    `pyproject.toml`).
+  - Exclude the whitelist from the linter and the type checker. It contains names without a definition, which ruff
+    reports as `F821`.
+    - ruff: `extend-exclude = ["vulture_whitelist.py"]` at the top level of its settings (`[tool.ruff]` in
+      `pyproject.toml`).
+    - mypy: `exclude = ['vulture_whitelist\.py$']` in `[tool.mypy]`. This is a regular expression.
+    - pyright: add `vulture_whitelist.py` to `exclude`.
 - ESLint and knip need a version that has these options. If yours does not, update the tool first.
 - A rule that is off for the full project (clippy, `staticcheck.conf`, `-exclude`) also hides new findings. Turn
   such rules on again, one at a time.

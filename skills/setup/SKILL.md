@@ -72,13 +72,13 @@ Install nothing and change no linter configuration before the user agrees. This 
 Write it as part of step 3, on the setup branch:
 
 1. Add the agreed tools with the package manager of the project.
-2. When step 3 makes `.dev-loop.json` from the template, put the commands into `fast_check` and `checks`. Do not
-   add a mutation test to `checks`.
+2. When step 3 makes `.dev-loop.json` from the template, put the commands into `fast_check` and `checks`,
+   or add them to the existing file. Do not add a mutation test to `checks`.
 3. If a tool reports old findings, accept them in a baseline, as the page describes. Start a coverage limit at
    the present value.
 4. When step 3 has made `docs/DECISIONS.md`, record the choice there, also the tools that the user declined.
 5. For a periodic tool, add an item with `${CLAUDE_PLUGIN_ROOT}/scripts/schedule.sh`, after `.dev-loop.json`
-   exists.
+   exists. An item occurs one time, so write "then add the next item" in its text. Keep the `schedule` block.
 
 If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a note and stays ready.
 
@@ -104,7 +104,8 @@ If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a n
      until the user confirms the component map.
    - `schedule`: keep the template's block (the machine's time zone, 7 days ahead). Then every session starts
      with the due and upcoming items of the durable schedule. Set `timezone` when the project's times follow
-     another zone (a market's or a service's). Remove the block for a project with no time-bound work.
+     another zone (a market's or a service's). Remove the block for a project with no time-bound work
+     and no periodic tool (step 2a).
    - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `grey` or `dark`, do
      step 3d before the first gate. Leave `dark` out for now when the user wants to keep closed or stale
      branches (steps 3a and 3d), or when the main checkout has no `.dev-loop.json` yet (step 3d).
