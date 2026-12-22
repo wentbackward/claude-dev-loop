@@ -2880,7 +2880,7 @@ EOF
 python3 check.py notes.txt"
 # A \$'...' string that a NUL escape may end early can hide git: the call is refused, also in text that another
 # program may run, and also when it hides nothing (echo).
-grefused "$gg/proj-1" "\$'\\x{67}it' push origin main" "gi\$'\\0\\'y't push origin main" "echo \$'\\xzz'" \
+grefused "$gg/proj-1" "\$'\\x{67}it' push origin main" "gi\$'\\0\\'y't push origin main" "echo \$'\\xzz'" "grep 'a\$'\\x f" \
   "echo \`gi\$'\\0\$'t push origin main\`" "ssh host \"gi\\\$'\\0y't push origin main\"" "ssh host <<'EOF'
 gi\$'\\0y't push origin main
 EOF" "echo \"gi\\\$'\\0y't push origin main\" | ssh host"
@@ -2943,8 +2943,7 @@ expect "git guard: a \$\"...\" string does not hide git from the fast path" 2 \
   "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "gi$\\"t\\" push origin main"}}' "$work/p71" |
     CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
 expect "git guard: a hidden name in an eval string does not pass the fast path" 2 \
-  "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "eval gi$\\\\'"'"'\\\\\\\\0y\\\\'"'"'t push origin main"}}' "$work/p71" |
-    CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
+  "$(gguard "$work/p71" "eval gi\\\$\\'\\\\0y\\'t push origin main")"
 # A Bash call without git in it starts no git process (the hook stays cheap).
 mkdir -p "$gg/spy" && printf '#!/bin/sh\necho "$*" >>"%s"\nexec "%s" "$@"\n' "$gg/spy.log" "$(command -v git)" >"$gg/spy/git" &&
   chmod +x "$gg/spy/git"
