@@ -2884,6 +2884,10 @@ grefused "$gg/proj-1" "\$'\\x{67}it' push origin main" "gi\$'\\x{}y't push origi
 printf '{"guard": false, "identities": {"implementer": {"type": "token"}}}\n' >"$gg/ids.json"
 expect "identity guard: a push with git spelled as a braces escape is refused" 2 \
   "$(gguard "$gg/proj-1" "\$'\\x{67}it' push -u origin HEAD" "$gg/ids.json")"
+expect "identity guard: a merge with gh spelled with a \$\"...\" string is refused" 2 \
+  "$(gguard "$gg/proj-1" "g\$\"h\" pr merge 1" "$gg/ids.json")"
+expect "identity guard: \"\$var\" and \$\"text\" arguments still pass" 0 \
+  "$(gguard "$gg/proj-1" "gh pr view \"\$n\" && echo \$\"a text\" \"5\$\"" "$gg/ids.json")"
 gmessage() { # gmessage COMMAND_JSON CWD_JSON -> what the guard prints for that Bash call, then its status
   printf '{"tool_name": "Bash", "cwd": %s, "tool_input": {"command": %s}}' "$2" "$1" |
     CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>&1

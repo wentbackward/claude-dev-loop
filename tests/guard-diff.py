@@ -52,7 +52,14 @@ HIDDEN = [
     "gi$'\\x{}y't push origin main", "gi$'\\x{zz't push origin main", "gi$'\\0y't push origin main",
     "gi$'\\0\\'y't push origin main", "gi$'\\u0000y't push origin main", "gi$'\\c@y't push origin main",
     "gi$'t' push origin main", "gi$\"t\" push origin main", "g$''it push origin main",
+    "gi$'\\U80000000't push origin main", "gi$'\\0 $'t push origin main",
 ]
+# The same after text that holds a NUL escape or a $' of its own, which must not hide the later string.
+HIDDEN += [
+    f"{prefix}gi$'{escape}y't push origin main{suffix}"
+    for prefix, suffix in (('echo "\\0"; ', ""), ('echo "$\'\\0"; ', ""), ('echo "\\0"; echo `', "`"))
+    for escape in ("\\0", "\\x0", "\\x{}", "\\x{zz", "\\400", "\\U0", "\\c@", "\\c ")
+] + ["echo \"\\0\"; gi$'\\c`y't push origin main"]
 
 
 def load_guard(path: str):
