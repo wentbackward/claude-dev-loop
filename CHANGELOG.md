@@ -49,6 +49,21 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
   - Quotes do not change this. Thus a regular expression such as `'g[^a]t'` now also counts, and a command that is
     not plain (with `$(...)`, for example) is refused because of it. The message names the pattern. Expressions such
     as `'[^\t]*'` still pass, because they have no letter of git outside the negated set.
+- The loop no longer stops for questions about safe steps, and the permission rules follow the mode (#170).
+  - **Owner step:** after the update, and after each change of `factory`, run `permissions.sh --apply` again. Without
+    it, the old rules stay. `doctor.sh` says when the rules and the mode do not fit.
+  - `permissions.sh` now removes the ask rules that it wrote in an earlier version and that are no longer necessary.
+    The dry run shows each one. It never removes a rule of the owner.
+  - The set has 14 ask rules in place of 27, and each starts with the exact command. The git guard already refuses
+    what the removed rules asked about: pushes of tags, of the base branch and of deletions, `git -c`,
+    `--upload-pack`, `rebase --exec` and a forced worktree removal. With `"guard": false`, those rules stay.
+  - A command that only writes text such as `git push origin main` does not ask.
+  - `git tag -l`, `git tag --list`, `gh release list`, `gh release view` and `git merge --ff-only <remote>/<base>` are
+    allowed. To make, change or delete a tag or a release still asks.
+  - In `dark`, `cleanup.sh --apply` does not ask.
+  - The new key `release.unattended` (default `false`) lets a project in `dark` publish without a question.
+  - When the owner removed all ask rules of the plugin, `permissions.sh` does not add them again, and says so.
+  - The deny rules do not change.
 - The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`
   or `\U` without a digit after it (#153).
   - Such text passes in a here-document with a quoted end word, when no shell or unknown program reads it.

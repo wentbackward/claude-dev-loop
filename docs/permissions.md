@@ -31,9 +31,23 @@ This is the step of the owner. An agent must not change its own permissions, and
 
 In a terminal, run the same command without the `!`.
 
-The script only adds rules. Each existing rule and key stays. The setup and doctor skills show you this line
-and wait. They do not change the settings files. Run the script again when `fast_check`, `checks` or
-`targeted` changes.
+The setup and doctor skills show you this line and wait. They do not change the settings files.
+
+**Run the script again:**
+
+- after an update of the plugin;
+- after a change of the mode (`factory`), `release.unattended` or `guard`;
+- after a change of `fast_check`, `checks` or `targeted`.
+
+**What the script removes.** It removes only ask rules that it wrote itself, in this or an earlier version, and that
+the present version and mode do not need. The dry run shows each one as `- ask <rule>`. All other rules and keys
+stay. `Bash(git tag *)` can also be your own rule. The script removes it only when the old rule
+`Bash(*gh release *)` is in the same file.
+
+**If you removed the ask rules.** When the rules were applied before, and no ask rule of the plugin is left in
+`.claude/settings.json`, the script does not add them again. It says so in one line. To get them back, add one of them
+to the `ask` list, for example `Bash(git fetch *:**)`, and run the script again. If you removed only some of them, the
+dry run shows them as `+ ask <rule>`, and `--apply` adds them.
 
 ### The shared rules: `.claude/settings.json`
 
@@ -42,8 +56,10 @@ You commit this file. It gets the rules of `templates/settings.json` and the rul
 **Allow:**
 
 - the read-only git commands, `git fetch`, `git worktree`, `git add` and `git commit`;
-- exactly `git rebase <remote>/<base>`, `git rebase --continue`, `--abort` and `--skip`. Any other rebase,
-  such as `--onto`, asks;
+- `git tag -l`, `git tag --list`, `gh release list` and `gh release view`;
+- exactly `git merge --ff-only <remote>/<base>`, which updates the local base branch;
+- exactly `git rebase <remote>/<base>`, `git rebase --continue`, `--abort` and `--skip`. No rule
+  allows any other rebase, such as `--onto`, so it asks in the default mode;
 - `gh issue` and `gh pr` with `view`, `list`, `create`, `comment` and `edit`; also `gh issue close`,
   `gh pr diff` and `gh pr checks`;
 - exactly `git push -u <remote> HEAD`. This is the only push command that an implementer types: it
@@ -53,16 +69,11 @@ You commit this file. It gets the rules of `templates/settings.json` and the rul
 - with `targeted`, one `Bash(<prefix> *)` for each accepted entry (`Bash(<prefix>*)` when it ends in `/`). The
   guard checks the arguments.
 
-**Ask** (matched at any position in a command, also after `git -C <dir>` or `git -c <key>=<value>`):
+**Ask** (each rule starts with the exact command, so text that quotes a command does not ask):
 
-- `git tag` and `gh release`;
-- pushes with `--tags`, `--follow-tags`, `refs/` (tags and heads), `--mirror`, `--all`, `--delete` or `-d`;
-- a push that names the base branch (`<base>`, `:<base>`), and a push that deletes a loop branch
-  (`:feat/...`);
-- `git worktree remove --force` or `-f`;
-- `git rebase --exec` or `-x`;
-- `git fetch` and `git pull` with `--upload-pack` or after `git -c <key>=<value>`. Each of these can run
-  another command;
+- the forms of `git tag` that make, change or delete a tag: `git tag v...`, `-a`, `-s`, `-m`, `-F`, `-f`, `-d`,
+  `--force` and `--delete`;
+- `gh release create`, `edit`, `upload`, `delete` and `delete-asset`;
 - `git fetch` with a colon in its arguments, such as `git fetch . feat/x:main`. A refspec (a source and
   destination pair) can write or move a local branch. The command that
   [restores a branch](branch-lifecycle.md) also asks. A repository URL with a colon asks too: use the name of
@@ -70,7 +81,12 @@ You commit this file. It gets the rules of `templates/settings.json` and the rul
   message that contains "fetch" and a colon. Claude Code can show a warning for this rule, because its `:*` is
   not at the end. This is not checked in a live session.
 
-**Deny** (matched at any position in the same way):
+There is no ask rule for what [the git guard](#the-git-guard) refuses: pushes of tags, of the base branch and of
+deletions, `git -c`, `--upload-pack`, `rebase --exec` and a forced worktree removal. Only with `"guard": false`,
+or without `python3`, `permissions.sh` writes ask rules for these. Those rules match text at any position. Thus they
+also ask for a command that only quotes such a push.
+
+**Deny** (matched at any position in a command):
 
 - force pushes (`--force`, `--force-with-lease`, `-f`, `+<ref>`, `:+<ref>`);
 - `gh repo delete` and `gh pr merge --admin`;
@@ -86,7 +102,8 @@ This file is only for this machine. `permissions.sh --apply` adds it to `.gitign
 - **The scripts of the plugin**, at the plugin path of this machine. The version is a wildcard, so the rules
   stay valid after a plugin update:
   `~/.claude/plugins/cache/<marketplace>/dev-loop/*/scripts/gate-train.sh *`, written as an absolute path.
-- **An ask rule** for `cleanup.sh --apply`.
+- **An ask rule** for `cleanup.sh --apply`, but not in `dark` mode. In that mode, the loop deletes branches without a
+  question.
 - **Narrow rules for `heavy.sh` and `as-role.sh`**, because these scripts run the command that they get. The
   allowed uses are `heavy.sh <command>` for each project command, and
   `as-role.sh implementer git push -u <remote> HEAD`.
@@ -107,11 +124,33 @@ all projects next to it.
 | auto | The rules decide first, then the classifier (the automatic check of Claude Code). |
 | bypass | Allow rules have no effect. Deny rules still block, and ask rules still ask. |
 
-In every mode, releases, tags and tag pushes ask, and force pushes are refused. No allow rule applies to other
+In every mode, releases and tags ask, and force pushes and tag pushes are refused. No allow rule applies to other
 actions outside the repository. In the default mode, they ask. In auto mode, the classifier judges them. In
 bypass mode, only the stop conditions in `CLAUDE.md` prevent them.
 
 Claude Code merges the rules of all settings files. A deny rule in any file wins.
+
+### The rules and the factory mode
+
+| `factory` | Tags and releases | `cleanup.sh --apply` |
+|-----------|-------------------|----------------------|
+| `collaborative`, `grey` | Ask. | Asks. |
+| `dark` | Ask. | Does not ask. |
+| `dark` with `"release": {"unattended": true}` | Do not ask. | Does not ask. |
+
+- The rules change only when the owner runs `permissions.sh --apply`. A change of the mode in `.dev-loop.json` alone
+  does not change them. `doctor.sh` says when the rules and the mode do not fit.
+- With `release.unattended`, the guard still refuses a push of a tag. The loop publishes with
+  `gh release create <tag> --target <commit>`, which makes the tag on GitHub. In identity mode, the role guard
+  refuses `gh release create` to all agents.
+
+### One question stops the full call
+
+Claude Code reads each part of a compound command. If one part asks, the full call waits, and the question can look
+like a question about another part. Thus:
+
+- put a command that can ask in its own call;
+- write files with the Write or Edit tool, not with a here-document.
 
 ### What doctor checks
 
@@ -137,8 +176,13 @@ rule that blocks the loop.
 - an allow list that is missing, or that does not contain the current `fast_check` and `checks` commands or
   other loop rules. The note gives the apply line for the owner;
 - sibling worktrees of the old layout, when `worktrees_dir` is set;
+- ask rules that do not fit the present version and mode: the number to add and to remove, and the apply line for
+  the owner;
+- `release.unattended` in a mode other than `dark`, where it has no effect;
 - an ask rule that matches a command of the loop or a command in `.dev-loop.json` (`fast_check`, `checks`,
-  `affected`, `gate_setup`, `format`). The note names the file, the rule and the command.
+  `affected`, `gate_setup`, `format`). The commands of the loop include the read-only forms for tags and releases, and
+  `cleanup.sh --apply` in dark mode. The note names the file, the rule and the command. If `permissions.sh` wrote the
+  rule, the note gives the apply line, which removes it.
 
 Such an ask rule stops auto mode each time, because ask wins over allow. Make the rule narrower, for example
 only for the paths that it protects. The gate and the format hook run `gate_setup`, `affected` and `format`
@@ -159,8 +203,14 @@ that is different:
 ### The limits of the rules
 
 - **A wildcard cannot exclude arguments.** `git push -u origin feat/*` would also match
-  `git push -u origin feat/x:main` or `... --tags`. Thus only the exact push is allowed. The ask and deny
-  rules find dangerous arguments as a second line.
+  `git push -u origin feat/x:main` or `... --tags`. Thus only the exact push is allowed. The deny rules and the
+  git guard stop dangerous arguments.
+- **An ask rule for `git tag` cannot find each name.** `git tag nightly` matches no rule, because no rule can match
+  each name and leave out `git tag -l`. In the default mode it asks, because no rule allows it. In auto mode the
+  classifier judges it. In bypass mode it makes a tag, but only on this machine: the guard refuses the push of a tag,
+  and `gh release create` asks.
+- **A wrapper hides a command from the ask rules.** `heavy.sh gh release create ...` matches no ask rule. No rule
+  allows it either.
 - **Other wildcard allow rules have the same limit.** `git diff`, `git log`, `git show`, `git blame` and
   `git range-diff` accept `--output=<file>`, which writes a file. The git guard refuses that option. With
   `"guard": false`, nothing stops it.

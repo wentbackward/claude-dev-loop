@@ -52,6 +52,8 @@ The spec is `{{SPEC_PATH}}`. It is the source of truth.
 - Merge in dependency order. Rebase stacked branches with `--onto`, so that they never carry foreign
   commits.
 - Run heavy commands (full suite, e2e, long builds) only through the plugin's `heavy.sh` queue.
+- Put a command that can ask for permission in its own call: one question stops the full call. Write files with
+  the Write or Edit tool, not with a here-document.
 
 ## Documentation
 

@@ -99,7 +99,8 @@ The orchestrator gives you:
        `.dev-loop.json`). Until the notes record the OK, it is a MUST-FIX. (Failure: a weaker gate merges what
        the user's gate would have stopped.) Loosening is: a removed or weaker check, `true` for a command, a
        narrower docs `map` or fewer aspects, or a looser `merge`, `cleanup`, `stop_gate`, `factory` or
-       `identities`.
+       `identities`. `release.unattended` set to `true` needs the user's request in the notes in every mode, dark
+       included. (Failure: the loop publishes releases that nobody approved.)
      - In grey and dark mode, look for the other looser rules of `<plugin>/skills/dev-loop/SKILL.md`, section
        8b, item 1. Compare with that list:
        - the cards, the baseline and `architecture` in `.dev-loop.json`, also when `arch-check.sh --loosened`

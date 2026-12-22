@@ -35,6 +35,8 @@ feature.
      the implementer.
    - Write git commands plainly, with literal words. The git guard refuses `$(...)` and other expansions in
      a command that names git. Pass a commit message as `git commit -F - <<'EOF'` with a quoted end word.
+   - Put a command that can ask for permission in its own call: one question stops the full call. Write files
+     with the Write or Edit tool, not with a here-document.
 
 Never read `.env` files or credentials. Never write personal identifiers into tests or fixtures.
 
