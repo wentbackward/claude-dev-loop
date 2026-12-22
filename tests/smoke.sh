@@ -39,8 +39,10 @@ smoke_needs() {
     14) echo 13 ;;
     14b) echo 14 ;;
     14c) echo 11b 14b ;;
-    16) echo 10 12 14 15 ;;
-    26) echo 16 ;;
+    16) echo 5 14 ;;
+    16b | 16e | 16g) echo 2 ;;
+    16d) echo 16c ;;
+    16f) echo 16b ;;
     27b) echo 27 ;;
   esac
 }
@@ -169,6 +171,8 @@ dl_tmpdir_absolute
 work=$(dl_make_work_dir dev-loop-smoke) || { echo "cannot make a work dir" >&2; exit 1; }
 # Named at once, so the gate records a run that never reaches its summary (a crash, a signal, a stall).
 echo "started smoke (work dir $work)"
+# tests/run-parts.sh reads this line to make sure that every section ran.
+echo "sections: ${smoke_select:-$(smoke_sections | cut -f1 | paste -sd' ' -)}"
 export DEV_LOOP_HOME="$work/home" DEV_LOOP_LOCK_DIR="$work/locks" DEV_LOOP_GH_SETTLE_SECONDS=0 DEV_LOOP_STOP_GRACE_SECONDS=2
 export FAKE_GH_DIR="$work/gh" GIT_CONFIG_GLOBAL="$work/gitconfig" SMOKE_WORK="$work"
 # doctor reads Claude Code's settings: fake ones under $work, never the real ~/.claude or managed settings.
@@ -185,6 +189,16 @@ pass() { echo "PASS $*"; passed=$((passed + 1)); }
 fail() { echo "FAIL $*"; failed=$((failed + 1)); }
 expect() { # expect DESCRIPTION EXPECTED ACTUAL
   if [ "$2" = "$3" ]; then pass "$1"; else fail "$1 (expected '$2', got '$3')"; fi
+}
+# result_lines: the "<stage> <result>" pairs of the gate output in $out, on one line.
+result_lines() { echo "$out" | grep -E '^[A-Za-z0-9_.-]+ (rc=[0-9]+|stopped|skipped)' | cut -d' ' -f1-2 | paste -sd'|'; }
+alive() { # alive PID...: the PIDs still running, space separated
+  local pid living=""
+  for pid in "$@"; do kill -0 "$pid" 2>/dev/null && living+="$pid "; done
+  printf '%s' "${living% }"
+}
+common_fn() { # common_fn FUNCTION ARGS...: run a helper of scripts/lib/common.sh (config loaded)
+  bash -c '. "$1/scripts/lib/common.sh"; dl_load_config; f=$2; shift 2; "$f" "$@"' _ "$plugin" "$@"
 }
 
 # The project: one source file, a check that fails when the source contains BROKEN.
@@ -362,10 +376,42 @@ for signal in TERM KILL; do
 done
 # A slot lock that cannot be made is an error: no endless wait, no run without a slot (descriptor 9 of the
 # caller must not be locked in its place).
-mkdir "$work/bad-locks"
-if command -v flock >/dev/null 2>&1; then mkdir "$work/bad-locks/slot1.lock"; else chmod 500 "$work/bad-locks"; fi
-out=$(DEV_LOOP_LOCK_DIR="$work/bad-locks" "$plugin/scripts/heavy.sh" echo RAN 9>"$work/caller-fd" 2>/dev/null)
-expect "heavy.sh fails without running its command when it cannot make the slot lock" "2|" "$?|$out"
+if command -v flock >/dev/null 2>&1; then
+  mkdir -p "$work/bad-locks/slot1.lock"
+  out=$(DEV_LOOP_LOCK_DIR="$work/bad-locks" "$plugin/scripts/heavy.sh" echo RAN 9>"$work/caller-fd" 2>/dev/null)
+  expect "heavy.sh fails without running its command when it cannot make the slot lock" "2|" "$?|$out"
+fi
+# The same without flock (#144), on every machine: a PATH that has each command but flock.
+mkdir "$work/noflock" "$work/noflock-locks" "$work/noflock-bad"
+IFS=: read -r -a path_dirs <<<"$PATH"
+for dir in "${path_dirs[@]}"; do
+  [ -d "$dir" ] && find "$dir" -mindepth 1 -maxdepth 1 ! -name flock -exec ln -s {} "$work/noflock/" \; 2>/dev/null
+done
+# noflock_heavy LOCK_DIR: "<status>|<output>" of heavy.sh without flock; a run that hangs is killed after 20 s
+# (status 137), so that an endless wait fails here.
+noflock_heavy() {
+  local pid tries=0
+  PATH="$work/noflock" DEV_LOOP_LOCK_DIR="$1" "$plugin/scripts/heavy.sh" echo RAN >"$work/noflock.out" 2>"$work/noflock.err" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 100 ]; do
+    sleep 0.2
+    tries=$((tries + 1))
+  done
+  kill -KILL "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+  echo "$?|$(cat "$work/noflock.out")"
+}
+expect "the test PATH hides flock" "" "$(PATH="$work/noflock" command -v flock)"
+expect "heavy.sh without flock runs its command in a slot" "0|RAN" "$(noflock_heavy "$work/noflock-locks")"
+chmod 500 "$work/noflock-bad"
+if [ -w "$work/noflock-bad" ]; then
+  echo "SKIP heavy.sh without flock and a lock directory that is not writable (it is writable here, as root)"
+else
+  expect "heavy.sh without flock fails without running its command when it cannot make the slot lock" "2|" \
+    "$(noflock_heavy "$work/noflock-bad")"
+  grep -qF "cannot write to $work/noflock-bad" "$work/noflock.err" && pass "heavy.sh without flock names the lock directory" ||
+    fail "heavy.sh without flock does not name the lock directory: $(cat "$work/noflock.err")"
+fi
 
 # 4. gate-train.sh stacks two branches (the second built on the first) and runs the checks once.
 git checkout -q -b feat/1-first
@@ -460,12 +506,6 @@ gate_with() {
   elapsed=$(($(date +%s) - start))
   echo "$out"
   echo "(gate took $elapsed s)"
-}
-result_lines() { echo "$out" | grep -E '^[A-Za-z0-9_.-]+ (rc=[0-9]+|stopped|skipped)' | cut -d' ' -f1-2 | paste -sd'|'; }
-alive() { # alive PID...: the PIDs still running, space separated
-  local pid living=""
-  for pid in "$@"; do kill -0 "$pid" 2>/dev/null && living+="$pid "; done
-  printf '%s' "${living% }"
 }
 
 # Defaults: the checks run one after the other, all of them, even after a failure.
@@ -1872,9 +1912,6 @@ expect "merge-train records the files, lines, ticket and review rounds of a merg
   '[["src.txt"],{"added":1,"deleted":0},1,1]' "$(ledger_of feat/1-first '[.files, .lines, .ticket, .review_rounds]')"
 expect "without architecture a merge records no components" '[]' "$(ledger_of feat/1-first .components)"
 expect "the ledger keeps its old fields" '["feat/2-second","2"]' "$(ledger_of feat/2-second '[.branch, .pr]')"
-common_fn() { # common_fn FUNCTION ARGS...: run a helper of scripts/lib/common.sh (config loaded)
-  bash -c '. "$1/scripts/lib/common.sh"; dl_load_config; f=$2; shift 2; "$f" "$@"' _ "$plugin" "$@"
-}
 printf 'feat: x (#7)\n\nCloses #7\n\n## Review fixes\n- a\n\n## Review fixes (round 3)\n- b\n' >"$work/rounds.md"
 expect "the review rounds are one plus a Review fixes section per round" 3 \
   "$(common_fn dl_notes_review_rounds "$work/rounds.md")"
@@ -2121,7 +2158,7 @@ print(c["architecture"].get("cadence"), c["architecture"].get("scatter"), c["mod
     "$plugin/templates/dev-loop.json" 2>/dev/null)"
 git checkout -q -f main && git reset -q --hard origin/main && git clean -qfd
 
-# Scenario store (#30): where the holdout scenarios live, their format and validation; doctor reports them.
+# 16b. Scenario store (#30): where the holdout scenarios live, their format and validation; doctor reports them.
 cd "$work/project" || exit 1
 scen="$work/scenarios"
 mkdir -p "$scen/billing" "$scen/.git"
@@ -2306,7 +2343,7 @@ mkdir -p "$work/scen-example" && cp "$example" "$work/scen-example/"
 expect "the example scenario in templates/ is valid" "1 rc=0" \
   "$(scenlib 'echo "$(dl_scenarios_count "$1") $(dl_scenarios_validate "$1"; echo "rc=$?")"' "$work/scen-example")"
 
-# Scenario isolation (#31): the role guard keeps the store from the implementer, test-engineer and reviewer.
+# 16c. Scenario isolation (#31): the role guard keeps the store from the implementer, test-engineer and reviewer.
 iso="$work/iso"
 iso_home="$work/iso-home"
 mkdir -p "$iso_home"
@@ -2408,7 +2445,7 @@ perms = json.load(open(sys.argv[1]))["permissions"]
 print("\n".join(r for k in ("ask", "deny") for r in perms.get(k, []) if "scenario" in r.lower()))' \
     "$plugin/templates/settings.json")"
 
-# Git stop conditions (#71): the guard parses each git command (quotes, backslashes, bundled short flags,
+# 16d. Git stop conditions (#71): the guard parses each git command (quotes, backslashes, bundled short flags,
 # unique long-option prefixes) and refuses what the stop conditions forbid, in every loop project.
 gg="$work/gitguard"
 git init -q --bare "$gg/origin.git"
@@ -2768,7 +2805,7 @@ expect "git guard: the template allows the rebase steps, not a rebase or an inte
   "$(template_allows 'git rebase --continue') $(template_allows 'git rebase --abort') $(template_allows 'git rebase --skip') \
 $(template_allows 'git rebase -i main') $(template_allows 'git rebase --onto main x')"
 
-# Scenario writer and the orchestrator's scenario steps (#33): the writer brief writes only to the
+# 16e. Scenario writer and the orchestrator's scenario steps (#33): the writer brief writes only to the
 # store, from the spec; no implementer, test-engineer or code-reviewer brief or prompt names the store;
 # doctor's models line gains scenario-writer only when scenarios are on (or it is set).
 skill="$plugin/skills/dev-loop/SKILL.md"
@@ -2801,7 +2838,7 @@ DEV_LOOP_CONFIG="$work/writer-bad.json" "$plugin/scripts/doctor.sh" 2>&1 |
   grep -qF 'MISSING models.scenario-writer: "gpt"' && pass "doctor reports an unknown scenario-writer model, also without scenarios" ||
   fail "no MISSING for models.scenario-writer"
 
-# Scenario judge and gate stage (#32): the gate starts scenarios.run, judges each scenario with the judge
+# 16f. Scenario judge and gate stage (#32): the gate starts scenarios.run, judges each scenario with the judge
 # command (a fake here: it reads its scores from the scenario's own front matter), rejudges a failure once
 # and decides green or red; sealed scenarios are only counted, and no scenario text reaches the output.
 cd "$work/project" || exit 1
@@ -3091,7 +3128,7 @@ printf '%s\n' "$section_1b" | grep -qF "dl_scenario_sealed" && printf '%s\n' "$s
   fail "section 1b does not keep sealed scenarios off the issue"
 git checkout -q -f main
 
-# Factory preset (#34): "factory" is collaborative (default) or dark; dark turns scenarios on by default
+# 16g. Factory preset (#34): "factory" is collaborative (default) or dark; dark turns scenarios on by default
 # (an explicit "scenarios", false and null included, wins), needs a store with a valid required scenario
 # (doctor MISSING, gate TRAIN RED), and keeps one list of stop conditions for both modes.
 cd "$work/project" || exit 1
@@ -3234,7 +3271,7 @@ done
 expect "guard: the hook and dl_scenarios_on agree on every factory and scenarios config" 12 "$same"
 git checkout -q -f main
 
-# Planned-list hygiene (#45): with docs.planned, doctor reads each planned row's ticket through one batched
+# 16h. Planned-list hygiene (#45): with docs.planned, doctor reads each planned row's ticket through one batched
 # gh call and notes rows whose ticket closed, rows open past docs.planned_max_days with no loop branch, and
 # rows without a ticket number. Notes only; nothing changes without docs or docs.planned.
 pwork="$work/planned"
@@ -7388,4 +7425,100 @@ expect "doctor outside a git repository exits 1" 1 $?
 expect "doctor outside a git repository says what to do, also for a new project" \
   "MISSING a git repository (run inside the project; for a new project, create the repository and its GitHub remote, then run the setup skill)" \
   "$(echo "$out" | grep -F 'a git repository')"
+
+# 38. Parallel parts (#151): tests/run-parts.sh runs the suites in parts at the same time; it is red when a part
+# fails, dies or does not start and when a section ran in no part; all parts finish first. Here it runs a
+# copy of itself on fake suites.
+pwork="$work/parts"
+mkdir -p "$pwork/tree/tests" "$pwork/tmp"
+ln -s "$plugin/scripts" "$pwork/tree/scripts"
+cp "$plugin/tests/run-parts.sh" "$pwork/tree/tests/run-parts.sh"
+printf 'validate:\n\t@echo "Validation passed"\nlint lint-scripts:\n\t@test ! -e "$(PARTS)/bad-lint"\nlint-suite:\n\t@test ! -e "$(PARTS)/calls"\n' >"$pwork/tree/Makefile"
+# The fake suites: a part logs its name and TMPDIR, then does what the file $PARTS/do-<part> says. "meet" waits
+# until the part identity is running too, so it is green only when the two run at the same time.
+cat >"$pwork/tree/tests/smoke.sh" <<'EOF'
+#!/usr/bin/env bash
+[ "${1:-}" != --list ] || { cat "$PARTS/list"; exit; }
+part=${2:-all}
+echo "$part $TMPDIR" >>"$PARTS/calls"
+echo "started smoke (work dir $TMPDIR/x)"
+echo "sections: $(awk -v p="$part" 'p == "all" || $1 == p { print $1; $1 = $2 = ""; print }' "$PARTS/list" | tr '\n' ' ')"
+case $(cat "$PARTS/do-$part" 2>/dev/null) in
+  fail) echo "FAIL broken $part"; echo "smoke: 1 passed, 1 failed (work dir $TMPDIR/x)"; exit 1 ;;
+  die) kill -9 $$ ;;
+  stop-early) exit 0 ;;
+  bad-status) echo "smoke: 2 passed, 0 failed (work dir removed)"; exit 3 ;;
+  meet) for _ in $(seq 100); do grep -q '^identity ' "$PARTS/calls" && break; sleep 0.1; done
+    grep -q '^identity ' "$PARTS/calls" || { echo "FAIL $part ran alone"; exit 1; } ;;
+esac
+echo "smoke: 2 passed, 0 failed (work dir removed)"
+EOF
+printf '#!/usr/bin/env bash\necho "identity $TMPDIR" >>"$PARTS/calls"\necho "identity: 5 passed, 0 failed (work dir removed)"\n' \
+  >"$pwork/tree/tests/identity.sh"
+chmod +x "$pwork/tree/tests/smoke.sh" "$pwork/tree/tests/identity.sh"
+# parts JOBS [PART...]: run the copy with JOBS parts at the same time; sets out and rc.
+parts() {
+  local jobs=$1
+  shift
+  rm -f "$pwork/calls"
+  out=$(cd "$pwork" && PARTS="$pwork" TMPDIR="$pwork/tmp" DEV_LOOP_KEEP_WORK='' DEV_LOOP_TEST_JOBS="$jobs" \
+    "$pwork/tree/tests/run-parts.sh" "$@" 2>&1)
+  rc=$?
+}
+parts_ran() { cut -d' ' -f1 "$pwork/calls" | LC_ALL=C sort | paste -sd' ' -; }
+parts_gate() { printf '%s\n' "$out" | grep -E 'Validation (passed|failed)|^(smoke|identity): ' | tail -n 3 | sed 's/ (.*//' | paste -sd'|' -; }
+printf '1\tneeds: \tOne\n2\tneeds: 1\tTwo\n3\tneeds: 1 2\tThree\n4\tneeds: \tFour\n' >"$pwork/list"
+
+echo meet >"$pwork/do-3"
+parts 4
+rm "$pwork/do-3"
+expect "parts: a green run exits 0: lint-suite ran before all suites, a smoke part at the same time as identity" 0 "$rc"
+expect "parts: each section no other one needs is a part, and it brings the sections it needs" "3 4 identity" "$(parts_ran)"
+expect "parts: each part has its own TMPDIR" 3 "$(cut -d' ' -f2 "$pwork/calls" | sort -u | wc -l | tr -d ' ')"
+expect "parts: the gate's summary shows Validation and the two totals" \
+  "Validation passed|smoke: 4 passed, 0 failed|identity: 5 passed, 0 failed" "$(parts_gate)"
+expect "parts: a green run leaves no work dir" "" "$(ls -A "$pwork/tmp")"
+parts 1
+expect "parts: one job runs smoke.sh once with all its sections, then identity.sh" "0 all identity" \
+  "$rc $(cut -d' ' -f1 "$pwork/calls" | paste -sd' ' -)"
+
+# parts_red DESCRIPTION PATTERN: the last run is red, printed a line that matches PATTERN and ran every part.
+parts_red() {
+  [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -qE -- "$2" && [ "$(parts_ran)" = "3 4 identity" ] && pass "parts: $1" ||
+    fail "parts: $1 (exit $rc, ran $(parts_ran)): $out"
+  rm -rf "$pwork/tmp"/dev-loop-smoke.*
+}
+echo fail >"$pwork/do-3"
+parts 2
+expect "parts: a failed check is in the smoke total, and identity still reports" \
+  "Validation passed|smoke: 3 passed, 1 failed|identity: 5 passed, 0 failed" "$(parts_gate)"
+[ -d "$(printf '%s\n' "$out" | sed -n 's/^smoke: .*(work dir \([^)]*\)).*/\1/p')" ] && pass "parts: a red run keeps its work dir and names it" ||
+  fail "parts: no work dir after a red run: $out"
+parts_red "a failed part makes the run red, with its FAIL line, after all parts ran" '^FAIL broken 3$'
+for how in die stop-early bad-status; do
+  echo "$how" >"$pwork/do-3"
+  parts 2
+  parts_red "a part that ends badly ($how) makes the run red" '^smoke: [24] passed, 1 failed '
+done
+rm "$pwork/do-3"
+touch "$pwork/bad-lint"
+parts 2
+parts_red "a red lint makes the run red" '^red parts: lint-scripts$'
+rm "$pwork/bad-lint"
+chmod -x "$pwork/tree/tests/identity.sh"
+parts 2 smoke identity
+[ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '^identity: 0 passed, 1 failed ' && pass "parts: a part that cannot start makes the run red" ||
+  fail "parts: a part that cannot start (exit $rc): $out"
+rm -rf "$pwork/tmp"/dev-loop-smoke.*
+chmod +x "$pwork/tree/tests/identity.sh"
+# Sections 5 and 6 need each other, so both are needed and neither becomes a part.
+printf '5\tneeds: 6\tFive\n6\tneeds: 5\tSix\n' >>"$pwork/list"
+parts 2
+parts_red "a section that ran in no part makes the run red" '^FAIL smoke section 5 ran in no part$'
+: >"$pwork/list"
+parts 2
+expect "parts: an empty section list is red" 1 "$rc"
+parts 0
+expect "parts: a job number that is not positive is a usage error" 2 "$rc"
+cd "$work/project" || exit 1
 dl_suite_end smoke "$work" "$passed" "$failed"
