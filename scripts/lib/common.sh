@@ -321,11 +321,17 @@ dl_gate_foreign() {
     [ -d "$git_dir/$state" ] || continue
     name=$(cat "$git_dir/$state/head-name" 2>/dev/null)
     [ -n "$name" ] && dl_gate_owned "$name" && return
-    name=${name#refs/heads/}
-    echo "it has an unfinished rebase of ${name:-an unknown branch}"
+    if [ -n "$name" ]; then
+      echo "it has an unfinished rebase of ${name#refs/heads/}"
+    else
+      echo "it has an unfinished git am, or a rebase of an unknown branch (if a killed gate left it, only" \
+        "\"git rebase --quit\" there ends it)"
+    fi
     return
   done
-  for state in MERGE_HEAD:merge CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect; do
+  # Between two commits of one cherry-pick or revert, only the directory "sequencer" shows it.
+  for state in MERGE_HEAD:merge CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect \
+    "sequencer:cherry-pick or revert"; do
     [ ! -e "$git_dir/${state%:*}" ] || { echo "it has an unfinished ${state#*:}"; return; }
   done
 }

@@ -2032,8 +2032,10 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - It is not the main worktree of the repository, also when the HEAD of the main worktree is detached.
   - HEAD is detached, or on a `train-*` or `replay-*` branch.
   - A rebase in progress is of a `train-*` or `replay-*` branch. HEAD is detached during a rebase, so the check reads
-    the branch from the state of the rebase. When the state has no branch, the check refuses.
-  - There is no unfinished merge, cherry-pick, revert or bisect. The gate never does these in its worktree.
+    the branch from the state of the rebase. When the state has no branch, the check refuses: it can be a `git am` of
+    a person. A killed gate of 0.11.0 or earlier can also leave this state, and the message then gives the solution.
+  - There is no unfinished merge, cherry-pick, revert or bisect. The gate never does these in its worktree. The
+    directory `sequencer` shows a cherry-pick or revert that is between two commits.
 - Both scripts now rebase with `--merge`, also when the user set `rebase.backend=apply`. The apply backend records the
   branch only when the rebase stops at a conflict. After a kill in the middle, the check could not know the gate's own
   rebase.

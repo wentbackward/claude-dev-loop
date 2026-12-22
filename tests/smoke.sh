@@ -8184,11 +8184,13 @@ git add . && git commit -q -m "chore: start" && git push -q -u origin main
 mstart=$(git rev-parse HEAD)
 export FAKE_GH_DIR="$mwork/gh"
 mkdir "$mwork/tmp"
-# In a temporary worktree of the gate, this filter logs the path and, when $mwork/kill exists, stops the gate.
-printf '#!/bin/sh\ncat\ncase $(pwd -P) in */dev-loop-merge.*) pwd -P >>"%s/made" ;; *) exit 0 ;; esac\n[ ! -e "%s/kill" ] || kill -TERM "$(cut -d" " -f1 "%s")"\n' \
-  "$mwork" "$mwork" "$("$plugin/scripts/paths.sh" state)/train-running.txt" >"$mwork/watch"
+# In a temporary worktree of the gate, this filter logs the path and, when $mwork/kill exists, stops the gate. In
+# another worktree, in the middle of a rebase, it logs the branch that git recorded for the rebase.
+printf '#!/bin/sh\ncat\ncase $(pwd -P) in */dev-loop-merge.*) pwd -P >>"%s/made" ;;\n*) cat "$(git rev-parse --git-path rebase-merge/head-name)" >>"%s/replays" 2>/dev/null; exit 0 ;; esac\n[ ! -e "%s/kill" ] || kill -TERM "$(cut -d" " -f1 "%s")"\n' \
+  "$mwork" "$mwork" "$mwork" "$("$plugin/scripts/paths.sh" state)/train-running.txt" >"$mwork/watch"
 git config filter.watch.smudge "sh '$mwork/watch'"
-mkdir -p .git/info && echo 'code.txt filter=watch' >>.git/info/attributes
+mkdir -p .git/info && echo 'code.txt filter=watch' >>.git/info/attributes && echo .trees >>.git/info/exclude
+git config rebase.backend apply # it records the branch only when the rebase stops
 # This hook of the project needs a checkout that is set up: it fails in the temporary worktree, without a message.
 printf '#!/bin/sh\ncase $(pwd -P) in */dev-loop-merge.*) exit 1 ;; esac\n' >.git/hooks/post-checkout
 chmod +x .git/hooks/post-checkout
@@ -8286,7 +8288,9 @@ mrefuses() { # mrefuses DESCRIPTION DIR TEXT: both scripts exit with 2 and one l
 }
 mreset() { # mreset CHECKOUT_ARGS...: end the unfinished work of the person, then check this out
   git -C "$mperson" rebase --abort >/dev/null 2>&1
-  git -C "$mperson" reset -q --hard && git -C "$mperson" checkout -q "$@"
+  git -C "$mperson" am --quit >/dev/null 2>&1
+  git -C "$mperson" cherry-pick --quit >/dev/null 2>&1
+  git -C "$mperson" reset -q --hard &&git -C "$mperson" checkout -q "$@"
 }
 git worktree add -q -b person "$mperson" origin/main
 mrefuses "a worktree on another branch" "$mperson" "branch person"
@@ -8304,6 +8308,18 @@ for args in "-B person" --detach; do
   echo "by a person" >>"$mperson/code.txt"
   mrefuses "an unfinished rebase ($args)" "$mperson" "unfinished rebase"
 done
+mreset --detach origin/main
+git -C "$mperson" cherry-pick feat/solved^1 side/a >/dev/null 2>&1
+mrefuses "a cherry-pick with a conflict" "$mperson" "unfinished cherry-pick."
+git -C "$mperson" commit -q -am "picked by a person"
+mrefuses "a cherry-pick between two commits" "$mperson" "unfinished cherry-pick or revert."
+mreset --detach feat/solved^1
+git -C "$mperson" revert --no-edit origin/main >/dev/null 2>&1
+mrefuses "a revert with a conflict" "$mperson" "unfinished revert."
+mreset --detach origin/main
+git format-patch -1 --stdout feat/solved^1 >"$mwork/patch"
+git -C "$mperson" am "$mwork/patch" >/dev/null 2>&1
+mrefuses "a git am that failed" "$mperson" "unknown branch"
 mreset --detach origin/main
 git -C "$mperson" bisect start -q origin/main "$mstart" >/dev/null 2>&1
 mrefuses "a bisect" "$mperson" "unfinished bisect"
@@ -8331,7 +8347,7 @@ minterrupt() { # minterrupt BRANCH [GIT_OPTION...]: leave a rebase of BRANCH wit
   git -C "$mgatedir" symbolic-ref -q HEAD || git -C "$mgatedir" status | grep -c "rebasing branch '$branch'"
 }
 expect "gate worktree: the gate takes back its own, stopped in the middle of a rebase" "1 TRAIN GREEN" \
-  "$(minterrupt train-feat/solved) $(mgate feat/clean | tail -n 1)"
+  "$(minterrupt train-feat/solved -c rebase.backend=merge) $(mgate feat/clean | tail -n 1)"
 git -C "$mgatedir" checkout -q train-feat/clean
 expect "gate worktree: the gate takes back its own, stopped on a train branch" "TRAIN GREEN" \
   "$(mgate feat/clean | tail -n 1)"
@@ -8353,6 +8369,9 @@ stopped=$(minterrupt replay-feat/upper -c rebase.backend=apply)
 out=$("$plugin/scripts/merge-train.sh" feat/upper 2>&1)
 expect "gate worktree: the merge takes back its own, stopped in the middle of a replay" "1|0|1" \
   "$stopped|$?|$(echo "$out" | grep -c '^merged feat/upper ')"
+expect "gate worktree: git records the branch during each replay, so a kill there leaves a known rebase" \
+  "refs/heads/replay-feat/upper refs/heads/train-feat/clean" \
+  "$(sort -u "$mwork/replays" | grep -xE 'refs/heads/(train-feat/clean|replay-feat/upper)' | paste -sd' ' -)"
 export FAKE_GH_DIR="$work/gh"
 
 

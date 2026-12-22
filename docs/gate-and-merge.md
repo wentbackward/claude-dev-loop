@@ -99,12 +99,19 @@ the message names the path and the cause:
 - It is the main worktree of the repository, or a directory in it.
 - It is on a branch that is not `train-*` or `replay-*`.
 - It has an unfinished rebase of a different branch, or of a detached HEAD.
+- It has an unfinished `git am`, or a rebase for which git recorded no branch.
 - It has an unfinished merge, cherry-pick, revert or bisect.
 
 Set `gate_worktree` to a path that only the gate uses, or remove the key to use the default. If the worktree is the
 gate's, someone worked in it: end that work, then run `git checkout --detach` there.
 
-After a crash or a kill, the scripts take back the gate's own worktree, also in the middle of a rebase.
+After a crash or a kill, the scripts take back the gate's own worktree, also in the middle of a rebase that this
+version started. With `rebase.backend=apply`, a killed gate of version 0.11.0 or earlier can leave a rebase of an
+unknown branch, which the scripts refuse. Do these steps in the gate worktree:
+
+1. Make sure that this is not the work of a person.
+2. Run `git rebase --quit`. For this state, `git rebase --abort` and `git checkout --detach` do not help.
+3. Run `git status`, and restore the files that the rebase left changed.
 
 A detached worktree without unfinished work looks the same as the gate's own. The scripts accept it, so never give the
 gate the path of such a worktree.
