@@ -249,8 +249,19 @@ A small PRD gets a small design, possibly one component. The agent edits no file
 | `collaborative`, `grey` | The loop shows the proposal and its questions to the user before it creates tickets. |
 | `dark` | The loop uses the recommended answers and records the choice as a critical decision. It stops only for the usual stop conditions. |
 
-After the agreement, an implementer writes the cards, the Architecture doc and the decisions as a normal
-`docs/` ticket. Until a component has code, its card has the line `Not built yet.`, and its part of the
-Architecture doc is under `## Planned (not built yet)`. The ticket that builds the component changes both.
+In every mode, a question or a choice with a stop condition goes to the user. The user can refuse the design.
+The loop then creates the tickets without it, and records that in `docs/DECISIONS.md`. For a very small PRD, for
+example one script, the loop can skip the design. It tells the user.
+
+After the agreement, an implementer writes the design as a normal `docs/` ticket:
+
+- The choices and the answers go into `docs/DECISIONS.md`.
+- The design, with the proposed card headers, goes under `## Planned (not built yet)` in the Architecture doc (the
+  `architecture` aspect of [`docs`](current-state-docs.md)). Without this aspect, the design stays in the entry
+  in `docs/DECISIONS.md`.
+
+A card always describes code that exists. Thus the first ticket that adds code to a component creates its card,
+and removes that part from the planned section. A planned change to an existing component is also in the planned
+section, and its card changes with the code.
 
 A design run does not write `architect.txt`. Thus it does not change when the next review is due.

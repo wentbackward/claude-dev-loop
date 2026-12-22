@@ -2033,17 +2033,22 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     the orchestrator writes the architect marker, and only after a review.
   - A project is new when it has no cards, no product code and no tickets. A part of the PRD is large when it
     needs a new component or changes the interface between components.
-  - The agreed design goes into the repository before the code. Thus the cards and the Architecture doc name
-    parts that do not exist yet. A card then has the line `Not built yet.`, and the Architecture doc keeps these
-    parts under `## Planned (not built yet)`. The ticket that builds a component removes the mark.
+  - A component without code has no card. The agreed design, with the proposed card headers, goes to one place:
+    `## Planned (not built yet)` in the Architecture doc. This includes a planned change to an existing
+    component. The ticket that adds the code creates or changes the card and removes the part from this section.
+  - Without an `architecture` aspect in `docs`, the design goes into the entry in `docs/DECISIONS.md`.
+  - The user can refuse the design. The orchestrator can skip the run for a very small PRD, and tells the user.
   - Cards do not turn `architecture.check` on. The user decides that when there is code with dependencies
     (step 3c of the `setup` skill).
-  - A question that is a stop condition goes to the user in every mode, and so does a move of an existing
+  - A question or a choice with a stop condition goes to the user in every mode, and so does a move of an existing
     component to a separate repository or service.
 - **Reason:** the same agent then judges the later merges against the design that it proposed, with the same card
-  format. The mark keeps the rule that current-state docs do not present planned work as built. The template of
-  the Features file already uses the same heading.
+  format. Cards always describe code, so the auditor, the reviewer and `arch-check.sh` need no exception for them.
+  The template of the Features file already uses the heading of the planned section. `docs/DECISIONS.md` exists in
+  every project, and a design is a decision; a project without current-state docs has no other doc to keep true.
 - **Alternatives:**
   - A new `designer` agent. It needs its own model key, role and doctor checks for the same knowledge.
-  - The cards only when the code exists. The first tickets then have no component to name.
+  - Cards before the code, with a mark `Not built yet.`. Each reader of the cards then needs an exception, and
+    partly built or changed components have no clear state.
+  - A new `docs/architecture.md` in a project without `docs`. No audit and no gate check would keep it true.
   - A script that starts the design run. No step of it needs one.

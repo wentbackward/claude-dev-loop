@@ -130,11 +130,14 @@ Use these headings. Write "none" where there is nothing to say.
 
 1. **Questions.** The points in the PRD that are unclear, missing or contradictory, and that change the
    design. Give each one a recommended answer, and say what changes with another answer. Leave out questions
-   that do not change the design. Mark a question `STOP` when it is a stop condition of the project, for
-   example when both readings change stored data or behaviour that the user relies on.
+   that do not change the design.
 2. **Choices.** For each large choice: two or three options, their trade-offs, and one recommendation. A
    choice is large when it is expensive to change later (for example language, data store, interface to the
    user, run-time processes). For a small choice, give no options: use the simplest solution.
+
+   Mark a question or a choice `STOP` when a stop condition of the project applies to it or to one of its
+   options. Examples are a contradiction that changes stored data, a paid service above the cost cap, and
+   security settings.
 3. **Components.** One card header for each component, and one sentence for what it owns:
 
    ```
@@ -154,6 +157,7 @@ Use these headings. Write "none" where there is nothing to say.
    ---
    ```
 
+   - `component` has only letters, digits, `_`, `.` and `-`.
    - `layer` is a number, and 0 is the bottom. No dependency goes up a layer, and there is no cycle. Solve an
      upward need with an interface that the lower component defines.
    - `kind` is `component`, `composition-root`, `service`, `job` or `store`.

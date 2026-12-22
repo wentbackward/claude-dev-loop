@@ -13,7 +13,12 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
   - The `dev-loop` skill uses it for a new project, for a large new part of the PRD, and when the user asks
     (section 7d). In `collaborative` and `grey` mode, the user answers the questions before the loop creates
     tickets. In `dark` mode, the loop uses the recommended answers and records the choice as a critical decision.
-  - After the agreement, a `docs/` ticket writes the cards, the Architecture doc and the decisions.
+  - The user can refuse the design. For a very small PRD, the loop can skip it, and tells the user. A question or
+    a choice with a stop condition goes to the user in every mode.
+  - After the agreement, a `docs/` ticket writes the decisions, and the design under `## Planned (not built yet)`
+    in the Architecture doc. Without an Architecture doc, the design is in `docs/DECISIONS.md`. The ticket that
+    adds the code of a component creates its card and removes that part from the planned section.
+  - The `doc-auditor` and the `code-reviewer` know the planned section. `templates/CLAUDE.md` names it.
   - Review mode and its cadence do not change. A design run does not write the architect marker.
 - The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`
   or `\U` without a digit after it (#153).

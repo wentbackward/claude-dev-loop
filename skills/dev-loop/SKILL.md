@@ -646,7 +646,10 @@ and no `architecture` block. Use it:
   interface between components;
 - when the user asks.
 
-Do not use it again for a part whose design is already in `docs/DECISIONS.md` or in a ticket.
+Unless the user asks, do not run it:
+
+- for a part whose design is already agreed or refused (in `docs/DECISIONS.md` or in a ticket);
+- for a very small PRD, for example one script. Tell the user in one line that you skipped the design.
 
 1. Launch a fresh `architect` agent (`model` from `models.architect`) with:
 
@@ -665,21 +668,30 @@ left out on purpose.
      Wait for the answers. Other work continues.
    - **`dark`:** use the recommended answers and options without a question. Record the choice as a critical
      decision.
-   - In every mode, a question marked `STOP` goes to the user when it is a stop condition (section 8). A move
-     of an existing component to a separate repository or service also needs the user's go (section 7b).
+   - In every mode, a question or a choice with a stop condition (section 8) goes to the user. The architect
+     marks them `STOP`; look for others yourself. A move of an existing component to a separate
+     repository or service also needs the user's go (section 7b).
    - When an answer changes the design, launch a fresh architect with the same prompt and the answers.
+   - When the user refuses the design or wants none, create the tickets without it (section 1). The first ticket
+     records that in `docs/DECISIONS.md`.
 3. Create one `docs/` ticket for the agreed design. A normal implementer does it, through the review and the
    gate. The code tickets of this design depend on it. Put the agreed proposal and all answers in its body.
-   The ticket writes:
-   - one card for each component, from `templates/COMPONENT.md`, in `architecture.cards` (default
-     `docs/architecture/`). A component without code gets the line `Not built yet.` under `## Responsibility`;
-   - the Architecture doc (the `architecture` aspect of `docs`, else `docs/architecture.md`). Parts without
-     code go under `## Planned (not built yet)`;
+   The ticket writes no cards, because a card describes code that exists. It writes:
    - one entry in `docs/DECISIONS.md` for the choices and the answers, with the alternatives. In `dark` mode,
-     it says that the loop used the recommended answers.
+     it says that the loop used the recommended answers;
+   - the design, with the proposed card headers, under `## Planned (not built yet)` in the Architecture doc
+     (the `architecture` aspect of `docs`; for a folder, its index). A planned change to an existing component
+     goes there too. Without this aspect, the design goes into the entry in `docs/DECISIONS.md`.
+
+   In the implementer's prompt (section 3), replace "Describe only what is built" with: "Write the agreed
+   design under `## Planned (not built yet)` in the Architecture doc. This section is allowed to describe what
+   is not built. Write no component cards."
 4. Then create the code tickets (section 1). The first one builds what the proposal says under "Proof that it
-   works". The ticket that builds a component removes its `Not built yet.` line and moves its part out of the
-   planned section.
+   works". Copy the planned part that a ticket builds into its body. Each of these tickets has this acceptance
+   criterion (a file check): "The card of each component that this ticket builds or changes exists in
+   `architecture.cards` (default `docs/architecture/`) and describes only what is built. `depends_on` names only
+   components that have a card. The built part is no longer in the planned section of the Architecture doc."
+   An entry in `docs/DECISIONS.md` is history: nobody removes parts from it.
 
 - **Do not record a design run** in the architect marker (`paths.sh architect`). Only a review writes it. A
   design run thus does not change the cadence of section 7b.
