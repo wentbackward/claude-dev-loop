@@ -4380,7 +4380,7 @@ chmod +x "$mwork/oldpy/python3"
 mfactory ""
 mperm --apply >/dev/null
 expect "perm: with a guard that works, no ask rule repeats it" none "$(mdecide "git push origin HEAD:main")"
-(PATH="$mwork/oldpy:$PATH" && mperm --apply >/dev/null)
+PATH="$mwork/oldpy:$PATH" mperm --apply >/dev/null
 expect "perm: with a python3 that cannot run the guard, a push of the base asks" ask "$(mdecide "git push origin HEAD:main")"
 
 # A rule that the owner wrote stays, also with the text of one old rule.
