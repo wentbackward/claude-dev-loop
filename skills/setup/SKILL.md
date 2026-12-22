@@ -25,7 +25,7 @@ into it and show the user what changed.
   not committed yet.
   - Use each agreed point, also in steps 2, 2a, 3, 3b to 3d and 5, and do not ask again. When two entries differ on a
     point, the newest one is valid. You can change a point under `Defaults that the user accepted` for a good reason.
-    Then tell the user.
+    Then tell the user. Never change the cost cap or the dangers yourself.
   - A point under `Still open` is not an answer. Use its default, and ask when a step needs the answer.
   - Do not propose again what is under `Declined`. An option that is off needs no proposal.
   - For an option that is on, do its step, and ask only for what the entry does not have. The conditions of steps 3 and
@@ -48,13 +48,13 @@ into it and show the user what changed.
 ## 2. Ask once, only for what is still unknown
 
 Ask in one question round (AskUserQuestion if available). Give your inferred answer as the default option.
-Skip any question whose answer you already have. Ask for:
+Skip any question whose answer you already have. When the spec is missing, unclear or large, say in one line that the
+user can run `/dev-loop:brainstorm` first (optional). Ask for:
 
 - the language or toolchain, if it is ambiguous;
 - the fast check and the full check commands, if no Makefile or CI shows them;
 - the linter and the optional quality tools, see step 2a;
-- the spec location, if you found none. When the spec is missing, unclear or large, say in one line that the user can
-  run `/dev-loop:brainstorm` first (optional);
+- the spec location, if you found none;
 - the cost cap and the project-specific dangers, for the stop conditions;
 - the operating mode, once, default `collaborative`. Offer the three modes, each in one line:
   - collaborative: you may read every PR;

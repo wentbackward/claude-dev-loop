@@ -12,8 +12,8 @@ The user's time is the scarce resource. Read much, ask little, and stop when the
 - Write no product code and start no implementer. The only agent that you start is the `architect` (step 4).
 - "Section" means a section of the `dev-loop` skill (`${CLAUDE_PLUGIN_ROOT}/skills/dev-loop/SKILL.md`). "Setup
   step" means a step of the `setup` skill. Read the sections and steps that you use.
-- **When nobody can answer**, do only steps 1 and 2. Give the summary and the questions with your recommended
-  answers as the last message, and stop.
+- **When nobody can answer**, do steps 1 and 2. Give the summary and the questions of the first round (step 3), with
+  your recommended answers, as the last message, and stop.
 
 ## 1. Read first
 
@@ -39,8 +39,8 @@ work items with acceptance criteria, limits, definition of done. The section "Th
 
 ## 3. Ask in small rounds
 
-A round is one message with questions, at most 4. Questions of the architect count too. The idea in step 2 and the
-approval in step 6 do not count.
+A round is one message with questions, at most 4. The idea in step 2 and the approval in step 6 do not count. When you
+start the architect, keep one round for its questions and choices.
 
 - **A small project** (one program that a few tickets can build): at most two rounds, also when the PRD is unclear. A
   clear PRD often needs none.
@@ -82,16 +82,14 @@ can operate, with one check command.
 
 Use the `architect` only when a large choice is open: one that is expensive to change later, for example a new
 component in an existing product, a data store that several programs share, or a public interface. The language, the
-store or the screen of a small tool is not one: use the simplest option as a default. The entry then says that a design
-is not necessary, so section 7d does not start the architect either.
+store or the screen of a small tool is not one: use the simplest option as a default. For a small project, the entry
+then says `not necessary`, so section 7d does not start the architect either. For all others, leave the `Design` line out.
 
 1. Launch a fresh `architect` agent with the prompt of section 7d, step 1. Put the agreed PRD text into it, and say
    that this text is the PRD. Before setup, omit `model`. Without a repository, leave out "on the latest
    `<remote>/<base>`". Leave out each file that does not exist.
-2. Discuss its options, trade-offs and recommendations with the user.
+2. Discuss its options, trade-offs and recommendations with the user. The user can refuse the design: record that.
 3. When an answer changes the design, launch a fresh `architect` with the answers.
-
-The user can refuse a design. Record that too.
 
 ## 5. Options of the loop and the first tickets
 
@@ -131,8 +129,8 @@ Ask for one approval. "Yes, but not X" approves the rest: remove X, show only th
 only when the user wants a new text, and only about that text. Put X under `Declined` when a later step can propose it
 again, for example a coverage limit. Without an approval, write nothing and say so.
 
-**The user stops earlier:** do this step with only the agreed points, and put the open ones under `Still open`. If the
-user leaves without an approval, nothing is stored.
+**The user stops earlier:** do this step with only the agreed points and the defaults that you named. Put the open
+points under `Still open`. If the user leaves without an approval, nothing is stored.
 
 ## 7. Write what is approved
 
@@ -143,11 +141,11 @@ The entry for `docs/DECISIONS.md` has this form: one point per line, short. Leav
 
 - **Decision:** the user approved this entry on YYYY-MM-DD. The PRD is <file>.
 - **The user decided:**
-  - <a point that the user gave or selected>. Reason: <...>. Alternative: <...>.
+  - <a point that the user gave or selected; always the cost cap and the dangers>. Reason: <...>. Alternative: <...>.
 - **Defaults that the user accepted** (the loop can change one for a good reason, and then says so):
-  - <a point: proof, toolchain, check commands, tools, options, cost cap, dangers>. Reason: <...>. Alternative: <...>.
+  - <a point: proof, toolchain, check commands, tools, options>. Reason: <...>. Alternative: <...>.
 - **Declined:** <each tool or option that the user does not want>
-- **Design:** <refused | not necessary | one line for each choice and each proposed card header>
+- **Design:** <refused | not necessary (small project) | one line for each choice and each proposed card header>
 - **First tickets:**
   1. <title>. Check: <input or state -> outcome>. Depends on: <number, or none>.
 - **Still open:** <the question, and the default until the user answers>
@@ -171,9 +169,10 @@ Edit no files: the base changes only through the gate. Create only tickets, with
 section 1. Each code ticket depends on the tickets that it needs:
 
 1. **The PRD change:** section 1c, steps 1 to 5. The approval is the agreement of its step 4: write the OK and its date
-   under `## PRD change`. Hold the tickets that it contradicts. List the held, changed and dropped tickets with their
-   new text in this ticket: the loop does step 7 of section 1c with them. Without `docs.prd`, use the same form in a
-   `docs/` ticket for the spec that `CLAUDE.md` names.
+   under `## PRD change`. Hold the tickets that it contradicts. List the held, changed and dropped tickets there, with
+   their new text. Without `docs.prd`, use the same form in a `docs/` ticket for the spec that `CLAUDE.md` names. The
+   loop then does not read section 1c, so write the rule into this ticket and each hold comment: "Do not review, gate or
+   merge a held ticket until it is released. After this ticket has merged, update the listed tickets and release them."
 2. **The design:** the `docs/` ticket of section 7d, step 3, with the agreed proposal and all answers. Write the OK and
    its date in a comment. Do not add the line that says that the ticket waits.
 3. **Options and tools:** one `chore/` ticket with the changes of `.dev-loop.json` and the tools (setup step 2a), and
