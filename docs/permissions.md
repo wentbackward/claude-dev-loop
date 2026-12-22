@@ -202,8 +202,9 @@ not apply to commands that do not name git.
 **A `$'...'` string that may end early** also counts, because it can hide the name: bash reads `gi$'\0x't` as
 `git`. The guard does not try to read such a string. It refuses a command that has a `$'` and, after it, an escape
 for a zero byte (`\0`, `\x0`, `\c@`, `\u0`, `\U0`, `\400`, ...). It also refuses a `$'` together with a `\x`, `\u`
-or `\U` that has no digit after it, such as `\x{67}`. Quotes do not count: a pattern such as `'foo$'` also contains
-`$'`.
+or `\U` that has no digit after it, such as `\x{67}`. In the text that the first shell reads, quotes and nesting
+do not change this rule: a pattern such as `'foo$'` also contains `$'`. Text that a second shell reads can still
+hide a name in other ways, for example `g""it` in a here-document for `bash`.
 
 Two cases pass:
 
@@ -211,12 +212,13 @@ Two cases pass:
   `read -r -d $'\0' f`;
 - the text of a here-document with a quoted end word, when no shell or unknown program reads it.
 
-Two harmless commands that the guard refuses, with a plain form to use:
+Harmless commands that the guard refuses, with a plain form to use:
 
 | Refused | Use |
 |---------|-----|
 | `echo $'\xzz'` | `printf '%s\n' '\xzz'` |
 | `grep 'foo$' "$f" \| tr '\0' '\n'` | `tr '\0' '\n' < "$f" \| grep 'foo$'` when the order permits it, or two separate commands |
+| `python3 - <<'EOF'` with a script that contains `'foo$'` and `'\x00'` | Write the script to a file with the Write tool, then run `python3 <file>` |
 
 ### Only plain command lines pass
 

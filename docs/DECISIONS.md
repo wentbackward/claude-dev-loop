@@ -1951,7 +1951,8 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 - **Decision:**
   - The guard refuses a command with a `$'` and, after it, an escape for a zero byte. It also refuses a `$'`
     together with a `\x`, `\u` or `\U` without a digit. Bash can end such a string early, so it can hide the name
-    git. Quotes and nesting do not count.
+    git. Quotes and nesting do not count in the text that the first shell reads. The refusal names this reason.
+  - A here-document of a git command also counts as text for the next program in a pipe.
   - Two cases pass: the full word `$'\0'` between separators, and the text of a quoted here-document that no shell
     or unknown program reads.
   - With `"guard": false`, the rule applies to the identity and scenario checks, without the here-document case.

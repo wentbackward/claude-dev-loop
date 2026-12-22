@@ -10,7 +10,9 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
   - In all other places, the guard refuses it with a reason. It also refuses a `$'` with a later escape for a zero
     byte, such as `\0`. Bash can end the string there, so `gi$'\0x't` is git. Before, such commands passed. The
     full word `$'\0'` still passes, as in `read -d $'\0'`.
-  - `docs/permissions.md` shows two harmless commands that are refused, and the plain form to use.
+  - `docs/permissions.md` shows harmless commands that are refused, and the plain form to use.
+  - The guard refuses `git stripspace <<'E' | bash /dev/stdin` when the text names git. Before, it did not check
+    the here-document of a git command in a pipe.
   - The guard also finds the name git in `gi$'t'` and `gi$"t"`.
   - In identity mode, the role checks read `$"..."` as `"..."`. Before, `g$"h" pr merge` passed.
   - The message after an internal error now says how to write the command. A NUL character has its own message.
