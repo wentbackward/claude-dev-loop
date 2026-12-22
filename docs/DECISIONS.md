@@ -2128,4 +2128,3 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     a folder without them must exist in any case.
   - Branches and PRs from the skill after `setup`. This is a second route next to the implementer.
   - A step in `setup` or in the loop that starts the skill. A run without a user would then wait for an answer.
-
