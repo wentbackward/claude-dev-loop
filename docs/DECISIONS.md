@@ -1895,9 +1895,13 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 - **Decision:** before the replay of a branch, the gate makes each merge commit of the branch again from its
   parents (`scripts/lib/stack.sh`). The train stops with exit 3 when git finds a conflict or the tree is different.
   - The gate does not look at merge commits that are on the base: the base already has their changes.
-  - It is a real merge in the gate worktree, without a commit, and with the merge driver of `merge.union_files`.
-  - For a merge of two parents, the gate also tries the other order. The merge driver puts the entries of its
-    first side first. Without the second try, a merge commit of `merge-train.sh` could stop the next gate.
+  - It is a real merge in the gate worktree, without a commit. When git cannot do it for a reason other than a
+    conflict, the gate ends with exit 2 and the error of git.
+  - `merge-train.sh` records the full hash of each merge commit that it makes, before the push. The gate accepts
+    exactly these commits: their tree is a gated tree, but a plain merge does not always give it (a stacked branch,
+    or a log of `merge.union_files`). On a different machine, such a commit can stop the train.
+  - The gate and the merge refuse a gate path that is the main checkout or a directory in it, because they reset
+    and switch the files there.
   - The train also stops when a later commit removed the change again.
   - The merge step has no such check. It replays the gated commits, which contain no merge commit.
 - **Reason:** a false stop costs one rebase, but a lost change can merge with a green gate. For a branch without a
@@ -1905,6 +1909,9 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 - **Alternatives:**
   - `git merge-tree --write-tree`, which does not touch the worktree. It needs git 2.38, and the plugin supports
     git 2.31.
+  - To know the commits of `merge-train.sh` by their subject. A person can write the same subject.
+  - The merge with the driver of `merge.union_files`, in both orders of the parents. It accepts most merge commits
+    of `merge-train.sh`, but not those of a stacked branch, and no person merges with this driver.
   - `git diff-tree --cc`. It does not show a merge with `-s ours`, so it hides a loss.
   - To compare the replayed branch with a merge of the full branch into the stack. The two can be equal when the
     merge commit removed a change of a lower branch, so this also hides a loss.

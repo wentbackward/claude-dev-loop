@@ -9,7 +9,13 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     commit could disappear from a green train.
   - Now the train stops with exit 3 and prints `TRAIN merge commit of <branch> has a change of its own: <commit>`.
     Rebase the branch, put the change in a normal commit, and publish the branch with `repush.sh`.
-  - A merge that git can make again without help, such as a clean merge of the base, replays as before.
+  - A merge that git can make again without help, such as a clean merge of the base, replays as before. So does a
+    merge commit of `merge-train.sh`, which now records the hash of each one in `merge-commits.txt` in the state
+    directory.
+- The gate and the merge refuse a `gate_worktree` that is the main checkout or a directory in it (#159). Before,
+  the gate could remove work there that was not committed.
+- The gate ends with exit 2 when git cannot check out a branch in the gate worktree (#159). Before, a file in the
+  way could give a green train without the branch.
 - A stacked branch does not add a log entry twice (#152).
   - The rule applies with `merge.union_files`. The gate leaves out the commits that a branch shares with an
     earlier branch of the same train. It prints their number and hashes.

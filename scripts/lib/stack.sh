@@ -39,43 +39,42 @@ dl_report_replay() {
   [ "$(git rev-list --count "$4..$5")" -gt 0 ] || echo "NOTE $1 replays no commits: it adds nothing to the train"
 }
 
-# dl_merge_tree COMMIT OTHER...: the tree that git makes when it merges each OTHER into COMMIT, with the union
-# driver of merge.union_files; fails on a conflict. It is a real merge that is not committed, because
-# "git merge-tree --write-tree" needs git 2.38. It leaves the worktree clean and detached at COMMIT.
+# dl_merge_tree COMMIT OTHER...: the tree that git makes when it merges each OTHER into COMMIT; fails with 1 on a
+# conflict, and with 2 and the output of git when git cannot do the merge. It is a real merge that is not
+# committed, because "git merge-tree --write-tree" needs git 2.38. It leaves the gate worktree without changes.
 dl_merge_tree() {
-  local commit=$1 rc=1
+  local commit=$1 out rc=2
   shift
-  if git checkout -q --detach "$commit" && dl_git_union merge -q --no-ff --no-commit "$@" >/dev/null 2>&1; then
-    git write-tree && rc=0
+  if out=$(git checkout -q --detach "$commit" 2>&1); then
+    if out=$(git merge --no-ff --no-commit --no-verify-signatures --allow-unrelated-histories "$@" 2>&1); then
+      out=$(git write-tree 2>&1) && rc=0
+    elif [ -n "$(git ls-files --unmerged)" ] || git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+      out="" rc=1
+    fi
   fi
   git reset -q --hard
+  printf '%s\n' "$out"
   return "$rc"
 }
 
-# dl_merge_has_change COMMIT PARENT...: the merge COMMIT is not what git makes of its parents, so it has a change
-# of its own. A merge of two parents is also tried the other way round: the union driver puts the entries of its
-# first side first, and the merge commits of merge-train.sh have the base as the second parent.
-dl_merge_has_change() {
-  local commit=$1 tree
-  shift
-  tree=$(git rev-parse "$commit^{tree}") || return 0
-  [ "$(dl_merge_tree "$@")" != "$tree" ] || return 1
-  [ $# -ne 2 ] || [ "$(dl_merge_tree "$2" "$1")" != "$tree" ]
-}
-
 # dl_report_merge_changes NAME START HEAD BASE: name each merge commit of branch NAME, from START to HEAD and not
-# on BASE, that has a change of its own: a replay leaves out merge commits, so it loses that change. Fails when
-# there is one, or when the commits cannot be listed.
+# on BASE, that is not what git makes of its parents: it has a change of its own, and a replay leaves out merge
+# commits. The merge commits that merge-train.sh recorded are accepted by their hash: their tree is a gated one.
+# Fails when a commit is named; ends the script when git cannot list or make the merges.
 dl_report_merge_changes() {
-  local merges commit parents rc=0
-  merges=$(git rev-list --merges --parents --reverse "$2..$3" "^$4") ||
-    { echo "TRAIN cannot list the merge commits of $1"; return 1; }
+  local merges commit parents made tree rc=0
+  merges=$(git rev-list --merges --parents --reverse "$2..$3" "^$4") || dl_die "cannot list the merge commits of $1"
   while read -r commit parents; do
     [ -n "$commit" ] || continue
+    grep -qxF -- "$commit" "$(dl_merge_commits_file)" 2>/dev/null && continue
+    tree=$(git rev-parse "$commit^{tree}") || dl_die "cannot read the merge commit $commit of $1"
     # shellcheck disable=SC2086  # one word for each parent
-    dl_merge_has_change "$commit" $parents || continue
+    made=$(dl_merge_tree $parents)
+    [ $? -ne 2 ] || dl_die "git cannot make the merge commit $commit of $1 again in the gate worktree: $made"
+    [ "$made" != "$tree" ] || continue
     echo "TRAIN merge commit of $1 has a change of its own: $(git log -1 --format='%h (%s)' "$commit")." \
-      "The replay leaves out merge commits: rebase the branch, put the change in a normal commit, and publish it with repush.sh"
+      "The replay leaves out merge commits. Rebase the branch, and compare: git diff <old head> <new head>." \
+      "Put each change of the merge commit in a normal commit, also a removal. Then publish the branch with repush.sh"
     rc=1
   done <<<"$merges"
   return "$rc"

@@ -16,7 +16,9 @@
 # that file ("TRAIN double entry in <file>: <entry>"). The gate prints the commits it leaves out of a branch, and
 # a note for a branch that replays no commits. The replay leaves out merge commits: a merge commit that is not
 # what git makes of its parents (a new file, a solved conflict, "-s ours") stops the train and is named
-# ("TRAIN merge commit of <branch> has a change of its own: <commit> ..."). Then it runs every check
+# ("TRAIN merge commit of <branch> has a change of its own: <commit> ..."), unless merge-train.sh made and recorded
+# it. When git cannot check out a branch or make a merge again for another reason, such as an untracked file in the
+# gate worktree, the gate ends with exit 2 and the error of git. Then it runs every check
 # of .dev-loop.json "checks" once on the top of the stack; heavy checks run through heavy.sh, so the
 # machine-wide slot limit and memory cap apply.
 #
@@ -150,7 +152,7 @@ for branch in "$@"; do
   git branch -q -f "train-$branch" "$source_head"
   start=$(upstream_of "$branch")
   dl_report_merge_changes "$branch" "$start" "$source_head" "$DL_REMOTE/$DL_BASE" || stop_at "$branch"
-  git checkout -q "train-$branch"
+  git checkout -q "train-$branch" || dl_die "cannot check out $branch in the gate worktree $gate (see the git error above)"
   if ! dl_git_union rebase -q --onto "$base_ref" "$start" >/dev/null 2>&1; then
     dl_conflict_files "TRAIN"
     git rebase --abort >/dev/null 2>&1

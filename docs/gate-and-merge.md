@@ -106,16 +106,21 @@ TRAIN rebase conflict at <branch>
 
 What to do:
 
-1. Rebase the branch. This rebase also leaves out the merge commit.
-2. Put the change of the merge commit in a normal commit. `git show <commit>` helps to find the change, but it does
-   not show what a merge with `-s ours` dropped.
-3. Publish the branch with `repush.sh`.
+1. Write down the old head of the branch, then rebase the branch. This rebase also leaves out the merge commit.
+2. Compare the two heads: `git diff <old head> <new head>`. Only new changes of the base may stay in this diff.
+3. Put each other difference in a normal commit. If the merge commit removed something, for example with `-s ours`,
+   the rebase brings it back: add a normal commit that removes it again. `git show <commit>` does not show such a
+   removal.
+4. Publish the branch with `repush.sh`.
 
 More facts:
 
-- A merge that git can make again without help does not stop the train. Examples are a clean merge of the base,
-  and the merge commit that `merge-train.sh` pushes.
-- The gate uses the merge driver of `merge.union_files` for this merge too.
+- A merge that git can make again without help, such as a clean merge of the base, does not stop the train.
+- `merge-train.sh` records the full hash of each merge commit that it makes, in `merge-commits.txt` in the state
+  directory (`paths.sh state`). The gate accepts exactly these commits, because their tree is a gated tree. On a
+  different machine, or without this file, such a commit can stop the train.
+- The gate can fail to make the merge for a different reason, for example a file in the gate worktree that git does
+  not track. It then ends with exit 2 and prints the error of git. The branch does not need a rebase.
 - The train also stops when a later commit of the branch removed the change again.
 - The merge step does not need this check: it replays the gated commits, which contain no merge commit.
 
@@ -287,7 +292,7 @@ For each branch, the script does these steps:
 3. It prepares the head of the branch:
    - If the branch already contains the base and has that tree, it stays as it is.
    - If the branch is behind the base, the script adds a merge commit with the gated tree. The parents are the
-     gated head and the base. It pushes the commit as a plain fast-forward (a push that only adds commits),
+     gated head and the base. The script records the hash, so a later gate accepts the commit. It pushes the commit as a plain fast-forward (a push that only adds commits),
      never forced.
 4. It opens the PR from the notes file, if there is none. It removes a `#` at the start of the title.
 5. It squash-merges exactly that head. The squash commit has the gated tree.
