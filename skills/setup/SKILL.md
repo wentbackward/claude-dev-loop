@@ -152,7 +152,7 @@ If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a n
    answers. Delete lines that do not apply. With an existing CLAUDE.md, add only the missing sections and keep
    the project's own rules. The sections are: operating mode and stop conditions, workflow loop, parallel
    work, the engineering standard, secrets and safety. The engineering standard goes in verbatim.
-3. **`docs/DECISIONS.md`** from `templates/DECISIONS.md` if it is missing. Add an entry that records the
+3. **`docs/DECISIONS.md`** from `templates/DECISIONS.md` if it is missing. Add a first entry that records the
    setup choices you made without asking.
 4. **Permissions** (`.claude/settings.json` and `.claude/settings.local.json`), after `.dev-loop.json`:
    1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh`. It is a dry run that lists the missing rules.
