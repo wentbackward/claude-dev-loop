@@ -1803,7 +1803,7 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - **Scenario judge:** it never changes the project or real data. It can change data only in the system under
     test and its fakes, through their interfaces and controls, for the preconditions and the steps.
   - The user confirmed two of these on 2026-12-21: the scenario titles on the issue, and that `dark` continues
-    without a question when a change loosens a gate rule. #154 adds a `grey` mode that asks, and a report of
+    without a question when a change loosens a gate rule. #154 will add a `grey` mode that asks, and a report of
     the critical decisions in `dark` mode.
 - **Reason:** most of these rules are what the scripts or the reference docs already say.
   - An agent may not change its own permissions.

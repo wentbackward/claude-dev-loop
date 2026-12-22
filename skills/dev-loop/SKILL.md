@@ -406,8 +406,10 @@ classified `superseded` and go with a plain `cleanup.sh --apply`.
 Stacked branches, after the lower branch merges:
 
 - **With `merge.union_files`**, a rebase is usually not necessary. Gate the upper branch as it is: the gate
-  replays only its own commits. Do the steps below only when the train stops with exit 3 at that branch, or when
-  an entry of the lower branch changed its text after the upper branch started from it.
+  replays only its own commits. Do the steps below only in one of these cases:
+  - The train stops with exit 3 at that branch.
+  - An entry of the lower branch changed its text after the upper branch started from it.
+  - The base reverted the lower branch. Without the rebase, the reverted changes come back with the upper branch.
 - **Without `merge.union_files`**, always do the steps below.
 
 1. Have the upper one's implementer rebase it with

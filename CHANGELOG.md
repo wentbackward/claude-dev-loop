@@ -18,8 +18,8 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
   - The `scenario-judge` can change data in the system under test and its fakes, and nowhere else.
   - The `merge` skill lists every "kept local" reason and exit 2.
   - The `gate` and `dev-loop` skills follow the new rules for stacked branches (#152).
-- The docs say how to read a cleanup bundle without its report (#142). The README says that nobody has tested
-  macOS on a real Mac yet (#143).
+- The docs say how to read a cleanup bundle without its report, and give a second cause of merge exit 8 (#142).
+  The README says that nobody has tested macOS on a real Mac yet (#143).
 - Short README, reference pages under `docs/` (#122, #123, #124, #125, #126, #127, #128, #130). The README and
   its new reference pages use Simplified Technical English.
   - The README keeps the overview. It has a new quick start, the project prerequisites, the spec and its
