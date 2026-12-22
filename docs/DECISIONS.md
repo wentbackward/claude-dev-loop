@@ -2024,3 +2024,21 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - A new key in `.dev-loop.json` for the tools. The existing `fast_check`, `checks` and `schedule` are sufficient.
   - `MISSING` for no `fast_check`. Projects that are ready now would become not ready.
   - One scanner for many languages. The user did not find it useful.
+
+## 2026-12-21 — The guard reads in linear time and has its own time limit (#158)
+
+- **Decision:**
+  - The guard has no limit on the length of a command. These parts took quadratic time and now read the text
+    one time: the end words of here-documents, the split into words, the globs, grouped flags and `git -C`.
+  - The guard splits words with its own function. The result is the same as the result of `shlex`.
+  - The guard refuses a call when the check takes more than 10 seconds, also when the text does not name git.
+    This does not apply in a project without `.dev-loop.json`.
+- **Reason:** we do not know what Claude Code does with a call when the timeout of the hook (20 seconds) ends.
+  The test needs a live session. A stop inside the guard makes the result certain. It also covers text that no
+  normal command contains, such as hundreds of `$( )` inside each other, and a glob that reads a large part of
+  the disk.
+- **Alternatives:**
+  - A limit on the length of a word or a command. It would refuse normal commands with long text.
+  - A separate limit for each slow input. It needs more code, and it does not cover an input that we did not
+    find.
+  - `shlex` with its quadratic time. A word of 400,000 characters took 1.8 seconds for each pass.

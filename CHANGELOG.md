@@ -4,6 +4,13 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- The guard hook reads long commands faster, and it stops itself before the timeout of the hook (#158).
+  - Before, some long commands took longer than the 20 seconds of the hook. Examples are 5000 here-documents
+    without an end line, and a long word of `[` characters. The time of these checks now grows with the length
+    of the command, not with its square.
+  - A check that takes more than 10 seconds now refuses the call. The message says how to write the command.
+  - In identity mode, the guard refuses a command with more `eval` levels than it can read. Before, a
+    `gh pr merge` after 1100 `eval` words passed.
 - The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`
   or `\U` without a digit after it (#153).
   - Such text passes in a here-document with a quoted end word, when no shell or unknown program reads it.
