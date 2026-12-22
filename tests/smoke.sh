@@ -345,16 +345,27 @@ first_end=$(awk '/^end 1/ {print $3}' "$work/heavy-1.out")
 [ -n "$third_start" ] && [ "$third_start" -ge "$first_end" ] && pass "third heavy command starts only after a slot frees" ||
   fail "third heavy command started at $third_start before the first ended at $first_end"
 echo "heavy: 3 commands of 3 s on 2 slots took $(($(date +%s) - start)) s"
-# A killed heavy command whose server escaped into its own session must not keep the slot.
-setsid "$plugin/scripts/heavy.sh" bash -c \
-  'setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $! >"$SMOKE_WORK/stray.pid"; exec sleep 30' >/dev/null 2>&1 &
-heavy_group=$!
-for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$work/stray.pid" ] && break; sleep 0.3; done
-kill -TERM -- "-$heavy_group" 2>/dev/null
-wait "$heavy_group" 2>/dev/null
-expect "a killed heavy command's escaped server does not hold its slot" "9110" \
-  "$("$plugin/scripts/heavy.sh" bash -c 'echo $SMOKE_PORT' 2>/dev/null)"
-kill "$(cat "$work/stray.pid")" 2>/dev/null
+# A killed heavy command whose server escaped into its own session must not keep the slot. On SIGTERM heavy.sh
+# unlocks the slot itself; on SIGKILL only the kernel can, once no process has the lock descriptor open.
+for signal in TERM KILL; do
+  rm -f "$work/stray.pid"
+  setsid "$plugin/scripts/heavy.sh" bash -c \
+    'setsid sleep 30 </dev/null >/dev/null 2>&1 & echo $! >"$SMOKE_WORK/stray.pid"; exec sleep 30' >/dev/null 2>&1 &
+  heavy_group=$!
+  for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$work/stray.pid" ] && break; sleep 0.3; done
+  kill "-$signal" -- "-$heavy_group" 2>/dev/null
+  wait "$heavy_group" 2>/dev/null
+  [ -s "$work/stray.pid" ] || fail "the heavy command for SIG$signal started no escaped server"
+  expect "after SIG$signal a heavy command's escaped server does not hold its slot" "9110" \
+    "$("$plugin/scripts/heavy.sh" bash -c 'echo $SMOKE_PORT' 2>/dev/null)"
+  kill "$(cat "$work/stray.pid")" 2>/dev/null
+done
+# A slot lock that cannot be made is an error: no endless wait, no run without a slot (descriptor 9 of the
+# caller must not be locked in its place).
+mkdir "$work/bad-locks"
+if command -v flock >/dev/null 2>&1; then mkdir "$work/bad-locks/slot1.lock"; else chmod 500 "$work/bad-locks"; fi
+out=$(DEV_LOOP_LOCK_DIR="$work/bad-locks" "$plugin/scripts/heavy.sh" echo RAN 9>"$work/caller-fd" 2>/dev/null)
+expect "heavy.sh fails without running its command when it cannot make the slot lock" "2|" "$?|$out"
 
 # 4. gate-train.sh stacks two branches (the second built on the first) and runs the checks once.
 git checkout -q -b feat/1-first

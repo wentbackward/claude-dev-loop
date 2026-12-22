@@ -69,12 +69,12 @@ have_memory_cap() {
   command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1
 }
 
-# run_in_slot SLOT LOCK_FD COMMAND...: run the command with the slot's port, under the memory cap when one
-# is configured. The command does not inherit the lock descriptor, so a server it leaves behind (or one
-# that escaped into its own session) never keeps the slot once this script is gone.
+# run_in_slot SLOT COMMAND...: run the command with the slot's port, under the memory cap when one is
+# configured. The command does not inherit the lock descriptor, so a server it leaves behind (or one that
+# escaped into its own session) never keeps the slot once this script is gone.
 run_in_slot() {
-  local slot=$1 lock_fd=$2
-  shift 2
+  local slot=$1
+  shift
   export DEV_LOOP_SLOT=$slot
   if [ -n "$port_env" ]; then
     export "$port_env=$((port_base + slot * port_step))"
@@ -82,12 +82,12 @@ run_in_slot() {
   dl_heavy_acquired_line "$slot" "$slots" "$*" >&2
   dl_event heavy slot-acquired slot="$slot" pid="$$" ${DL_GATE_PID:+"gate_pid=$DL_GATE_PID"} detail="$(heavy_label "$@")"
   if [ -z "$memory_max" ]; then
-    without_fd "$lock_fd" "$@"
+    without_lock_fd "$@"
   elif have_memory_cap; then
-    without_fd "$lock_fd" systemd-run --user --scope --quiet -p MemoryMax="$memory_max" -- "$@"
+    without_lock_fd systemd-run --user --scope --quiet -p MemoryMax="$memory_max" -- "$@"
   else
     dl_warn "heavy.sh: no systemd user manager; running without the $memory_max memory cap"
-    without_fd "$lock_fd" "$@"
+    without_lock_fd "$@"
   fi
   local rc=$?
   dl_event heavy slot-released slot="$slot" pid="$$" rc="$rc"
@@ -100,11 +100,9 @@ heavy_label() {
   printf '%s' "${label:0:200}"
 }
 
-# without_fd FD COMMAND...: run the command with descriptor FD closed (FD empty: nothing to close).
-without_fd() {
-  local fd=$1
-  shift
-  if [ -n "$fd" ]; then "$@" {fd}>&-; else "$@"; fi
+# without_lock_fd COMMAND...: run the command with the lock descriptor (9, see try_slot_flock) closed.
+without_lock_fd() {
+  "$@" 9>&-
 }
 
 # release_on_signal RELEASE: on SIGTERM, SIGINT or SIGHUP run RELEASE and exit 128+signal. Bash runs the
@@ -121,19 +119,20 @@ release_on_signal() {
 
 # try_slot_flock SLOT COMMAND...: if the slot is free, take it, run the command and set ran=yes.
 # The lock is held by an open file descriptor, so the kernel frees it even if this script is killed.
+# The descriptor is always 9: bash 3.2 (macOS) cannot pick a free one, and nothing else here uses 9.
 try_slot_flock() {
-  local slot=$1 fd rc=0
+  local slot=$1 rc=0
   shift
-  exec {fd}>"$lock_dir/slot$slot.lock"
-  if flock -n "$fd"; then
+  exec 9>"$lock_dir/slot$slot.lock" || dl_die "cannot open $lock_dir/slot$slot.lock"
+  if flock -n 9; then
     ran=yes
-    release_on_signal "flock -u $fd"
-    run_in_slot "$slot" "$fd" "$@"
+    release_on_signal "flock -u 9"
+    run_in_slot "$slot" "$@"
     rc=$?
-    flock -u "$fd"
+    flock -u 9
     trap - TERM INT HUP
   fi
-  exec {fd}>&-
+  exec 9>&-
   return "$rc"
 }
 
@@ -148,10 +147,12 @@ try_slot_mkdir() {
     # shellcheck disable=SC2064  # the path is expanded now on purpose
     trap "$release" EXIT
     release_on_signal "$release"
-    run_in_slot "$slot" "" "$@"
+    run_in_slot "$slot" "$@"
     rc=$?
     rm -rf -- "$slot_dir"
     trap - EXIT TERM INT HUP
+  elif [ ! -w "$lock_dir" ]; then
+    dl_die "cannot write to $lock_dir"
   fi
   return "$rc"
 }
