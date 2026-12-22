@@ -1328,3 +1328,18 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   and the reason it was rejected in #95); always one blank line between the entries (a loose list in every
   changelog); leave it to the release step to merge the headings (main stays broken in between and later
   branches pick one of the two).
+
+## 2026-12-21 — One branch for the README tickets, reference pages under docs/ (#122 to #128, #130)
+
+- **Decision:** the tickets #122 to #128 and #130 are done in one branch. The README keeps the overview. The
+  reference moves to `docs/configuration.md`, `docs/gate-and-merge.md`, `docs/permissions.md`,
+  `docs/identities.md`, `docs/scenarios.md`, `docs/architecture.md`, `docs/current-state-docs.md`,
+  `docs/schedule.md`, `docs/branch-lifecycle.md` and `docs/status.md`. The README keeps a short section for
+  each heading that a skill, script or hook names. `<plugin>` is the one placeholder for the installed
+  plugin's folder in commands for a terminal. No check compares the Components table with the folders.
+- **Reason:** all eight tickets rewrite the same text, so separate branches would conflict. The short sections
+  keep the references valid without a change to the skills and scripts. A test that reads the README is
+  against the engineering standard (#113).
+- **Alternatives:** one branch for each ticket (each merge would cause a rebase of the others); change the
+  references in the skills to the new pages (other tickets own those files); an optional `make check` test for
+  the table (#126).

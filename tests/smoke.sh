@@ -5024,11 +5024,12 @@ done
 [ ! -e "$hstate" ] && pass "help: no script's --help writes state" || fail "help: a script's --help wrote $(ls "$hstate")"
 expect "help: no script's --help changes the repository" "$hrefs|" "$(git for-each-ref | git hash-object --stdin)|$(git status --porcelain)"
 # heavy.sh and as-role.sh pass -h / --help on to their command when it is not the first argument (#76).
+# The command is bash's printf builtin: the uutils /usr/bin/printf reads --help as its own option (#141).
 for hflag in -h --help; do
   expect "help: heavy.sh passes a later $hflag to its command" "$hflag" \
-    "$("$plugin/scripts/heavy.sh" printf '%s\n' "$hflag" 2>/dev/null)"
+    "$("$plugin/scripts/heavy.sh" bash -c 'printf "%s\n" "$1"' _ "$hflag" 2>/dev/null)"
   expect "help: as-role.sh passes a later $hflag to its command" "$hflag" \
-    "$("$plugin/scripts/as-role.sh" implementer printf '%s\n' "$hflag" 2>/dev/null)"
+    "$("$plugin/scripts/as-role.sh" implementer bash -c 'printf "%s\n" "$1"' _ "$hflag" 2>/dev/null)"
 done
 # tests/smoke.sh runs chosen sections (#76): the shared setup, the sections they need, in a new work dir.
 hsmoke="$plugin/tests/smoke.sh"
@@ -7368,4 +7369,12 @@ FAKE_GH_FAIL_ISSUE=1 wissue "2026-12-30 12:00"
 expect "overdue issue: a failed create exits 2, not 1" 2 $?
 export FAKE_GH_DIR="$work/gh"
 cd "$work/project" || exit 1
+
+# 36. doctor outside a git repository (#129): it says what to do, also for a new project, and exits 1.
+mkdir -p "$work/no-repo"
+out=$(cd "$work/no-repo" && GIT_CEILING_DIRECTORIES="$work" "$plugin/scripts/doctor.sh" 2>&1)
+expect "doctor outside a git repository exits 1" 1 $?
+expect "doctor outside a git repository says what to do, also for a new project" \
+  "MISSING a git repository (run inside the project; for a new project, create the repository and its GitHub remote, then run the setup skill)" \
+  "$(echo "$out" | grep -F 'a git repository')"
 dl_suite_end smoke "$work" "$passed" "$failed"
