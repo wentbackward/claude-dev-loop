@@ -195,8 +195,8 @@ with `.dev-loop.json`. Scenarios and identities are not necessary. `"guard": fal
 base branch is `base_branch` (default `main`). The hook needs `python3`: without it, the guard does nothing.
 
 **A command names git** when it contains the text `git`, in upper or lower case, so `GIT_*` variables count
-too. The guard first removes quotes, backslashes, braces, commas and line continuations, and decodes `$'...'`
-escapes. A glob that can match `git` (`gi?`, `g[i]t`) also counts. The plain-line rule does not apply to
+too. The guard first removes quotes, a `$` before a quote, backslashes, braces, commas and line continuations,
+and decodes `$'...'` escapes. A glob that can match `git` (`gi?`, `g[i]t`) also counts. The plain-line rule does not apply to
 commands that do not name git.
 
 ### Only plain command lines pass

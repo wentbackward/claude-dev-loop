@@ -9,6 +9,7 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     a here-document.
   - It also finds the name git in `$'\x{67}it'`, in a `$'...'` string with a NUL escape, and in `gi$"t"`.
     Before, the last two passed.
+  - In identity mode, the role checks read `$"..."` as `"..."`. Before, `g$"h" pr merge` passed.
   - The message after an internal error now says how to write the command. A NUL character has its own message.
 - Two gaps in the permission rules are closed (#135).
   - A new ask rule, `Bash(git fetch *:**)`, asks before a fetch that writes a local ref, such as

@@ -73,7 +73,9 @@ def text_names_git(text: str) -> bool:
     glob that may match git (such as gi? or g[i]t)."""
     joined = re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1", text)
     if "$'" in joined:
-        joined = "\n".join([joined] + [ANSI_C_ESCAPE.sub(ansi_c_char, part) for part in (joined, cut_at_nul(joined))])
+        # strip_heredocs decodes with quote state; the two others find strings inside nested command text.
+        decoded = [ANSI_C_ESCAPE.sub(ansi_c_char, part) for part in (joined, cut_at_nul(joined))]
+        joined = "\n".join([joined, strip_heredocs(joined)] + decoded)
     joined = re.sub(r"\$(?=['\"])", "", joined)  # the $ of $'...' and $"..." is part of the quote
     if "git" in re.sub(r"[\\'\"{},]", "", joined).lower():
         return True
@@ -360,25 +362,29 @@ ANSI_C_ESCAPE = re.compile(r"\\(x\{[0-9A-Fa-f]*\}?|x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f
 
 def ansi_c_char(match: re.Match) -> str:
     """The text one $'...' escape stands for, as bash decodes it (an unknown escape, or \\x, \\u or \\U without
-    a digit, stays as written; \\x{...} takes any number of digits and keeps the low byte)."""
+    a digit, stays as written; \\x{...} takes any number of digits and keeps the low byte; \\U from 80000000
+    gives nothing)."""
     escape = match.group(1)
     if escape.startswith("x{"):
         return chr(int(escape[2:].rstrip("}") or "0", 16) & 0xFF)
     if escape[0] in "xuU" and len(escape) > 1:
         code = int(escape[1:], 16)
+        if code > 0x7FFFFFFF:
+            return ""
         return chr(code) if code <= 0x10FFFF else match.group(0)
     if escape[0] in "01234567":
         return chr(int(escape, 8) & 0xFF)
     if escape[0] == "c" and len(escape) == 2:
-        return chr(ord(escape[1]) & 0x1F)
+        return "\x7f" if escape[1] == "?" else chr(ord(escape[1]) & 0x1F)
     return ANSI_C_SIMPLE.get(escape, match.group(0))
 
 
 def cut_at_nul(text: str) -> str:
-    """text without what follows an escape for NUL up to the closing quote (bash ends a $'...' string at a
-    NUL, so gi$'\\0x't is git); the other escapes stay as written."""
+    """text with each $'...' string cut at its first NUL escape, where bash ends it (gi$'\\0x't is git); the
+    other escapes stay as written. It has no quote state, so a string never reaches over the next $': text
+    such as "$'\\0" cannot swallow a later string."""
     marked = ANSI_C_ESCAPE.sub(lambda match: "\0" if ansi_c_char(match) == "\0" else match.group(0), text)
-    return re.sub(r"\0(?:[^'\\]|\\.)*", "", marked, flags=re.S)
+    return re.sub(r"\$'((?:(?!\$')[^'\\\0]|\\.)*)\0(?:(?!\$')[^'\\]|\\.)*'", r"'\1'", marked, flags=re.S)
 
 
 def ansi_c_quoted(body: str) -> str:
@@ -406,9 +412,9 @@ def strip_heredocs(command: str) -> str:
     """The command without its comments and the bodies of its here-documents (text, not run).
 
     A here-document starts only at an unquoted `<<` outside comments and arithmetic, so a quoted or
-    commented `<<WORD` hides nothing; an ANSI-C string ($'...') becomes a plain single-quoted word; the
-    command substitutions of an unquoted body (which the shell runs) are kept as lines of their own; a
-    body whose end word never comes is kept as commands.
+    commented `<<WORD` hides nothing; an ANSI-C string ($'...') becomes a plain single-quoted word and
+    $"..." a plain double-quoted one; the command substitutions of an unquoted body (which the
+    shell runs) are kept as lines of their own; a body whose end word never comes is kept as commands.
     """
     out: list[str] = []
     extra: list[str] = []
@@ -450,6 +456,9 @@ def strip_heredocs(command: str) -> str:
             end = ansi_c_end(command, index)
             out.append(ansi_c_quoted(command[index + 2 : end - 1]))
             index = end
+            continue
+        elif command.startswith('$"', index):
+            index += 1  # a translated string: bash reads $"..." as "..."
             continue
         elif char in "'\"":
             quote = char
