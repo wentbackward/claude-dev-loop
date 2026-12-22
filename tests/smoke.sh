@@ -3031,6 +3031,31 @@ expect "git guard: a check over its time limit is refused in a loop project" 2 "
 expect "git guard: a check over its time limit is not refused without .dev-loop.json" "still running" "$(govertime "$gg/plain")"
 expect "identity guard: a merge inside more evals than the guard reads is refused" 2 \
   "$(gguard "$gg/proj-1" "$(awk 'BEGIN { for (i = 0; i < 1100; i++) printf "eval " }')gh pr merge 1" "$gg/ids.json")"
+out=$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Bash", "cwd": sys.argv[1],
+  "tool_input": {"command": "eval " * 1100 + "gh pr merge 1"}}))' "$gg/proj-1" |
+  CLAUDE_PROJECT_DIR="$gg/proj-1" DEV_LOOP_CONFIG="$gg/ids.json" "$plugin/hooks/guard-role.sh" 2>&1)
+case $out in *quote*) fail "identity guard: the refusal of nested evals names a quote: $out" ;;
+  *"more nested commands"*) [ "${#out}" -lt 400 ] && pass "identity guard: the refusal of nested evals is short and names the nesting" ||
+    fail "identity guard: the refusal of nested evals prints ${#out} characters" ;;
+  *) fail "identity guard: the refusal of nested evals does not explain itself: $out" ;; esac
+expect "git guard: its own time limit ends before the timeout of the hook" yes "$(python3 -I - "$plugin" <<'PY'
+import importlib.util, json, os, sys
+sys.dont_write_bytecode = True
+spec = importlib.util.spec_from_file_location("g", os.path.join(sys.argv[1], "hooks", "guard-role.py"))
+guard = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(guard)
+with open(os.path.join(sys.argv[1], "hooks", "hooks.json"), encoding="utf-8") as handle:
+    events = json.load(handle)["hooks"]["PreToolUse"]
+timeouts = [hook["timeout"] for event in events for hook in event["hooks"] if "guard-role.sh" in hook["command"]]
+print("yes" if timeouts and guard.GUARD_SECONDS < min(timeouts) else f"no: {guard.GUARD_SECONDS} and {timeouts}")
+PY
+)"
+# A negated set of a regular expression matches nearly every name, as * does, so it does not name git alone. With
+# a letter of git next to it, it counts, and the refusal names the pattern.
+gpassed "$gg/proj-1" "x=\$(grep -o '[^\\t]*' notes.txt)" "x=\$(grep -o '[^[:space:]]*' notes.txt)"
+out=$(gmessage '"x=$(ls /opt/g[^a]t)"' "\"$gg/proj-1\"")
+case $out in *"its pattern /opt/g[^a]t can match git"*"status=2") pass "git guard: a refusal for a glob names the pattern" ;;
+  *) fail "git guard: a refusal for a glob does not name the pattern: $out" ;; esac
 diff_out=$(python3 -I "$plugin/tests/guard-diff.py" "$plugin/hooks/guard-role.py" "$(mkdir -p "$gg/diff" && echo "$gg/diff")" 300 2>&1)
 case $diff_out in *" 0 let through"*) pass "git guard: bash and the guard agree on every push bash runs (${diff_out##*: })" ;;
   *) fail "git guard: the guard lets through pushes bash runs: $diff_out" ;; esac

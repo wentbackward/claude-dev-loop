@@ -82,7 +82,10 @@ HIDDEN += [
 HIDDEN += [
     f"{glob} push origin main"
     for glob in ("stub/gi?", "stub/g[^a]t", "stub/g[!a]t", "stub/g[^]]t", "stub/[!G]it", "stub/g[[:alpha:]]t",
-                 "stub/g[^[:digit:]]t", "stub/g[[=i=]]t", "stub/*[^a]t")
+                 "stub/g[^[:digit:]]t", "stub/g[[=i=]]t", "stub/*[^a]t",
+                 "stub/g[![:upper:]]t", "stub/g[^[:upper:]]t", "stub/[![:upper:]]it", "stub/g[![:upper:][:digit:]]t",
+                 "stub/g[![:punct:]]t", "stub/g[![:xdigit:]]t", "stub/g[^A-Z]t", "stub/g[^]a]t", "stub/g[[:word:]]t",
+                 "stub/\\g?t")
 ]
 
 
@@ -117,6 +120,22 @@ def hidden_cases(count: int, seed: int) -> list[str]:
         tail = "".join(rng.choice(rest) for _ in range(rng.randint(0, 3)))
         cases.append(f"{rng.choice(before)}{start}gi$'{rng.choice(escapes)}{tail}'t push origin main{end}")
     return cases
+
+
+def glob_cases(count: int, seed: int) -> list[str]:
+    """count pushes with a glob of random sets (ranges, classes, negated, a ] first, not closed) for the name git."""
+    rng = random.Random(seed)
+    members = ["[:alpha:]", "[:lower:]", "[:upper:]", "[:digit:]", "[:punct:]", "[:nope:]", "[=i=]", "[.t.]", "a-z",
+               "A-Z", "a-h", "Z-a", "!-~", *"gitGIaz9-^!]:.[", "\\]", "\\["]
+    words = []
+    for _ in range(count):
+        word = "stub/"
+        for letter in "git":
+            inside = "".join(rng.choice(members) for _ in range(rng.randint(1, 3)))
+            closed = f"[{rng.choice(['', '!', '^', ']', '!]', '^]'])}{inside}]"
+            word += rng.choice([letter, "?", "*", f"\\{letter}", closed, closed, closed, f"[{inside}"])
+        words.append(f"{word} push origin main")
+    return words
 
 
 def limit_case() -> None:
@@ -196,7 +215,8 @@ def main() -> None:
     write_stub(work)
     repo = make_repo(work)
     misses, pushes, cases = [], 0, CORPUS + random_cases(count, seed)
-    texts = [case + tail for case in cases for tail in TAILS] + HIDDEN + hidden_cases(count, seed)
+    texts = [case + tail for case in cases for tail in TAILS] + HIDDEN
+    texts += hidden_cases(count, seed) + glob_cases(count, seed)
     for text in texts:
         if not bash_pushes(text, work):
             continue
