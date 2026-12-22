@@ -235,6 +235,11 @@ When `docs` has at least one aspect, the loop compares the spec with the list of
 tickets for the next part of the difference. Without an aspect, it makes all the tickets of the spec at the
 start.
 
+For a new project or a large new part of the spec, the `architect` agent first
+[proposes a design](docs/architecture.md#design-before-the-first-ticket). In `dark` mode, the loop uses the
+recommended answers. In the other modes, it shows you the proposal and its questions before it makes code tickets.
+You can also refuse the design. For a very small spec, the loop can skip this step, and tells you.
+
 ## Set up a project
 
 In the project, run `/dev-loop:setup`, or ask Claude to run the **setup** skill. Setup examines the repository
@@ -332,7 +337,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | agent | `test-engineer` | Writes the minimum set of failing behaviour tests for a ticket, before the code. |
 | agent | `verifier` | Checks the outputs of a real run. Read-only. |
 | agent | `doc-auditor` | Compares the current-state docs and component cards with the code. Opens one ticket for each difference. Lists housekeeping in its report. Read-only. |
-| agent | `architect` | Reviews the architecture from the merge evidence. Proposes refactoring tickets and steps on the extraction ladder (from a clean layer, to a package, to a separate service). Read-only. |
+| agent | `architect` | Reviews the architecture from the merge evidence. Proposes refactoring tickets and steps on the extraction ladder (from a clean layer, to a package, to a separate service). In design mode, proposes a design from the PRD [before the first ticket](docs/architecture.md#design-before-the-first-ticket). Read-only. |
 | agent | `scenario-writer` | Writes the holdout scenarios for a ticket, from the spec. These are user scenarios that the coding agents never see. See [Scenarios](docs/scenarios.md). |
 | agent | `scenario-judge` | Judges one holdout scenario against the running system. The gate runs it. Never changes the project. Changes data only in the system that it judges and its fakes. |
 | hook | SessionStart (`session-start.sh`) | When a session starts, shows the [critical decisions](docs/scenarios.md#critical-decisions) that are not reported, the questions that wait, and the overdue, due and upcoming items of the [schedule](docs/schedule.md). |

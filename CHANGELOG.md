@@ -4,6 +4,25 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- The `architect` agent has a design mode (#136). It reads the PRD and proposes a design before the first ticket
+  exists.
+  - The proposal has the open questions with recommended answers, options for the large choices, the components
+    as card headers, the proof that the product works, the growth, and what is left out on purpose. A small PRD
+    gets a small design.
+  - It needs no merges, no cards and no `architecture` block. The agent edits no files and opens no tickets.
+  - The `dev-loop` skill uses it for a new project, for a large new part of the PRD, and when the user asks
+    (section 7d). In `collaborative` and `grey` mode, the user agrees to the proposal before the loop creates
+    code tickets. A `docs/` ticket keeps the proposal and waits for the answers. In `dark` mode, the loop uses the
+    recommended answers, records them as critical decisions, and reports them when it stops.
+  - The architect never adds a requirement. With `docs.prd`, an answer of the user that gives or changes a requirement
+    changes the PRD first (#140).
+  - The user can refuse the design. For a very small PRD, the loop can skip it, and tells the user. A question or
+    a choice with a stop condition goes to the user in every mode.
+  - After the agreement, a `docs/` ticket writes the decisions, and the design under `## Planned (not built yet)`
+    in the Architecture doc. Without an Architecture doc, the design is in `docs/DECISIONS.md`. The ticket that
+    adds the code of a component creates its card and removes that part from the planned section.
+  - The `doc-auditor` and the `code-reviewer` know the planned section. `templates/CLAUDE.md` names it.
+  - Review mode and its cadence do not change. A design run does not write the architect marker.
 - The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`
   or `\U` without a digit after it (#153).
   - Such text passes in a here-document with a quoted end word, when no shell or unknown program reads it.

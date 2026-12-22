@@ -29,6 +29,9 @@ The orchestrator gives you:
    - jobs and schedules;
    - files and paths;
    - a card's `paths`, `layer`, `depends_on`, responsibility and public interface.
+
+   The section `## Planned (not built yet)` of the Architecture doc is an agreed design, not a claim about the
+   present system. An item there that has been built is drift.
 3. Check each claim against the code. Check it also against the running system where that is safe and
    read-only: `--help` output, a status or health endpoint, the list of jobs, the config the code reads.
    Never run anything that writes, spends money, sends messages or contacts a production system to write.

@@ -2025,6 +2025,44 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - `MISSING` for no `fast_check`. Projects that are ready now would become not ready.
   - One scanner for many languages. The user did not find it useful.
 
+## 2026-12-21 — A design mode for the architect, before the first ticket (#136)
+
+- **Decision:** the `architect` agent has two modes, and the prompt names the mode. Without a mode, it does a
+  review, as before.
+  - Design mode is only text: the agent brief and section 7d of the `dev-loop` skill. No script changes. Only
+    the orchestrator writes the architect marker, and only after a review.
+  - A project is new when it has no cards, no product code and no tickets. A part of the PRD is large when it
+    needs a new component or changes the interface between components.
+  - A component without code has no card. The agreed design, with the proposed card headers, goes to one place:
+    `## Planned (not built yet)` in the Architecture doc. This includes a planned change to an existing
+    component. The ticket that adds the code creates or changes the card and removes the part from this section.
+  - Without an `architecture` aspect in `docs`, the design goes into the entry in `docs/DECISIONS.md`.
+  - The user can refuse the design. The orchestrator can skip the run for a very small PRD, and tells the user.
+  - The `docs/` ticket of the design exists before the agreement, but it waits. It holds the proposal on disk, and
+    the questions in `grey` name it. A line on the ticket shows that it waits for the user (in `dark`, only
+    for a stop condition).
+  - The design ticket has no scenarios. In `grey` or `dark`, with a store that has no valid required scenario, the gate
+    is red for it alone. It then goes in one train with the first code ticket, as the PRD tickets of #140 do.
+  - The architect never adds a requirement. An answer of the user that gives or changes one is a PRD change with its
+    own ticket (section 1c). In `dark`, a recommended answer is a choice of the loop, so it does not change the PRD.
+  - The `PRD:` line names a section of the PRD, never a planned part. The ticket of the design has `PRD: none`.
+  - Cards do not turn `architecture.check` on. The user decides that when there is code with dependencies
+    (step 3c of the `setup` skill).
+  - A question or a choice with a stop condition goes to the user in every mode, and so does a move of an existing
+    component to a separate repository or service.
+- **Reason:** the same agent then judges the later merges against the design that it proposed, with the same card
+  format. Cards always describe code, so the auditor, the reviewer and `arch-check.sh` need no exception for them.
+  The template of the Features file already uses the heading of the planned section. `docs/DECISIONS.md` exists in
+  every project, and a design is a decision; a project without current-state docs has no other doc to keep true.
+- **Alternatives:**
+  - A new `designer` agent. It needs its own model key, role and doctor checks for the same knowledge.
+  - Cards before the code, with a mark `Not built yet.`. Each reader of the cards then needs an exception, and
+    partly built or changed components have no clear state.
+  - A new `docs/architecture.md` in a project without `docs`. No audit and no gate check would keep it true.
+  - The PRD change and the design in one ticket. The user agrees to them separately, and other tickets can need the
+    new PRD text first.
+  - A script that starts the design run. No step of it needs one.
+
 ## 2026-12-22 — How the gate knows its own worktree (#166)
 
 - **Decision:** `gate-train.sh` and `merge-train.sh` call one check, `dl_check_gate_worktree` in

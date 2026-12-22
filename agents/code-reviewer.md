@@ -50,6 +50,8 @@ The orchestrator gives you:
      - Read every doc the diff affects: the ticket's sections, the docs its `map` rules name, and the README
        and user docs it touches.
      - Check that each doc still describes what the code does: built, not planned; one fact in one place.
+       Only the Architecture doc can name parts of an agreed design without code, under
+       `## Planned (not built yet)`. A branch that builds such a part and leaves it there is a MUST-FIX.
      - Each of these is a MUST-FIX: a false doc, a missing doc change, or a `none: <reason>` in the notes'
        `## Docs` section that the diff contradicts. (Failure: a user or the next agent acts on a doc that
        says the code does what it does not.)
