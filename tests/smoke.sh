@@ -39,8 +39,10 @@ smoke_needs() {
     14) echo 13 ;;
     14b) echo 14 ;;
     14c) echo 11b 14b ;;
-    16) echo 10 12 14 15 ;;
-    26) echo 16 ;;
+    16) echo 5 14 ;;
+    16b | 16e | 16g) echo 2 ;;
+    16d) echo 16c ;;
+    16f) echo 16b ;;
     27b) echo 27 ;;
   esac
 }
@@ -187,6 +189,16 @@ pass() { echo "PASS $*"; passed=$((passed + 1)); }
 fail() { echo "FAIL $*"; failed=$((failed + 1)); }
 expect() { # expect DESCRIPTION EXPECTED ACTUAL
   if [ "$2" = "$3" ]; then pass "$1"; else fail "$1 (expected '$2', got '$3')"; fi
+}
+# result_lines: the "<stage> <result>" pairs of the gate output in $out, on one line.
+result_lines() { echo "$out" | grep -E '^[A-Za-z0-9_.-]+ (rc=[0-9]+|stopped|skipped)' | cut -d' ' -f1-2 | paste -sd'|'; }
+alive() { # alive PID...: the PIDs still running, space separated
+  local pid living=""
+  for pid in "$@"; do kill -0 "$pid" 2>/dev/null && living+="$pid "; done
+  printf '%s' "${living% }"
+}
+common_fn() { # common_fn FUNCTION ARGS...: run a helper of scripts/lib/common.sh (config loaded)
+  bash -c '. "$1/scripts/lib/common.sh"; dl_load_config; f=$2; shift 2; "$f" "$@"' _ "$plugin" "$@"
 }
 
 # The project: one source file, a check that fails when the source contains BROKEN.
@@ -494,12 +506,6 @@ gate_with() {
   elapsed=$(($(date +%s) - start))
   echo "$out"
   echo "(gate took $elapsed s)"
-}
-result_lines() { echo "$out" | grep -E '^[A-Za-z0-9_.-]+ (rc=[0-9]+|stopped|skipped)' | cut -d' ' -f1-2 | paste -sd'|'; }
-alive() { # alive PID...: the PIDs still running, space separated
-  local pid living=""
-  for pid in "$@"; do kill -0 "$pid" 2>/dev/null && living+="$pid "; done
-  printf '%s' "${living% }"
 }
 
 # Defaults: the checks run one after the other, all of them, even after a failure.
@@ -1906,9 +1912,6 @@ expect "merge-train records the files, lines, ticket and review rounds of a merg
   '[["src.txt"],{"added":1,"deleted":0},1,1]' "$(ledger_of feat/1-first '[.files, .lines, .ticket, .review_rounds]')"
 expect "without architecture a merge records no components" '[]' "$(ledger_of feat/1-first .components)"
 expect "the ledger keeps its old fields" '["feat/2-second","2"]' "$(ledger_of feat/2-second '[.branch, .pr]')"
-common_fn() { # common_fn FUNCTION ARGS...: run a helper of scripts/lib/common.sh (config loaded)
-  bash -c '. "$1/scripts/lib/common.sh"; dl_load_config; f=$2; shift 2; "$f" "$@"' _ "$plugin" "$@"
-}
 printf 'feat: x (#7)\n\nCloses #7\n\n## Review fixes\n- a\n\n## Review fixes (round 3)\n- b\n' >"$work/rounds.md"
 expect "the review rounds are one plus a Review fixes section per round" 3 \
   "$(common_fn dl_notes_review_rounds "$work/rounds.md")"
@@ -2155,7 +2158,7 @@ print(c["architecture"].get("cadence"), c["architecture"].get("scatter"), c["mod
     "$plugin/templates/dev-loop.json" 2>/dev/null)"
 git checkout -q -f main && git reset -q --hard origin/main && git clean -qfd
 
-# Scenario store (#30): where the holdout scenarios live, their format and validation; doctor reports them.
+# 16b. Scenario store (#30): where the holdout scenarios live, their format and validation; doctor reports them.
 cd "$work/project" || exit 1
 scen="$work/scenarios"
 mkdir -p "$scen/billing" "$scen/.git"
@@ -2340,7 +2343,7 @@ mkdir -p "$work/scen-example" && cp "$example" "$work/scen-example/"
 expect "the example scenario in templates/ is valid" "1 rc=0" \
   "$(scenlib 'echo "$(dl_scenarios_count "$1") $(dl_scenarios_validate "$1"; echo "rc=$?")"' "$work/scen-example")"
 
-# Scenario isolation (#31): the role guard keeps the store from the implementer, test-engineer and reviewer.
+# 16c. Scenario isolation (#31): the role guard keeps the store from the implementer, test-engineer and reviewer.
 iso="$work/iso"
 iso_home="$work/iso-home"
 mkdir -p "$iso_home"
@@ -2442,7 +2445,7 @@ perms = json.load(open(sys.argv[1]))["permissions"]
 print("\n".join(r for k in ("ask", "deny") for r in perms.get(k, []) if "scenario" in r.lower()))' \
     "$plugin/templates/settings.json")"
 
-# Git stop conditions (#71): the guard parses each git command (quotes, backslashes, bundled short flags,
+# 16d. Git stop conditions (#71): the guard parses each git command (quotes, backslashes, bundled short flags,
 # unique long-option prefixes) and refuses what the stop conditions forbid, in every loop project.
 gg="$work/gitguard"
 git init -q --bare "$gg/origin.git"
@@ -2802,7 +2805,7 @@ expect "git guard: the template allows the rebase steps, not a rebase or an inte
   "$(template_allows 'git rebase --continue') $(template_allows 'git rebase --abort') $(template_allows 'git rebase --skip') \
 $(template_allows 'git rebase -i main') $(template_allows 'git rebase --onto main x')"
 
-# Scenario writer and the orchestrator's scenario steps (#33): the writer brief writes only to the
+# 16e. Scenario writer and the orchestrator's scenario steps (#33): the writer brief writes only to the
 # store, from the spec; no implementer, test-engineer or code-reviewer brief or prompt names the store;
 # doctor's models line gains scenario-writer only when scenarios are on (or it is set).
 skill="$plugin/skills/dev-loop/SKILL.md"
@@ -2835,7 +2838,7 @@ DEV_LOOP_CONFIG="$work/writer-bad.json" "$plugin/scripts/doctor.sh" 2>&1 |
   grep -qF 'MISSING models.scenario-writer: "gpt"' && pass "doctor reports an unknown scenario-writer model, also without scenarios" ||
   fail "no MISSING for models.scenario-writer"
 
-# Scenario judge and gate stage (#32): the gate starts scenarios.run, judges each scenario with the judge
+# 16f. Scenario judge and gate stage (#32): the gate starts scenarios.run, judges each scenario with the judge
 # command (a fake here: it reads its scores from the scenario's own front matter), rejudges a failure once
 # and decides green or red; sealed scenarios are only counted, and no scenario text reaches the output.
 cd "$work/project" || exit 1
@@ -3125,7 +3128,7 @@ printf '%s\n' "$section_1b" | grep -qF "dl_scenario_sealed" && printf '%s\n' "$s
   fail "section 1b does not keep sealed scenarios off the issue"
 git checkout -q -f main
 
-# Factory preset (#34): "factory" is collaborative (default) or dark; dark turns scenarios on by default
+# 16g. Factory preset (#34): "factory" is collaborative (default) or dark; dark turns scenarios on by default
 # (an explicit "scenarios", false and null included, wins), needs a store with a valid required scenario
 # (doctor MISSING, gate TRAIN RED), and keeps one list of stop conditions for both modes.
 cd "$work/project" || exit 1
@@ -3268,7 +3271,7 @@ done
 expect "guard: the hook and dl_scenarios_on agree on every factory and scenarios config" 12 "$same"
 git checkout -q -f main
 
-# Planned-list hygiene (#45): with docs.planned, doctor reads each planned row's ticket through one batched
+# 16h. Planned-list hygiene (#45): with docs.planned, doctor reads each planned row's ticket through one batched
 # gh call and notes rows whose ticket closed, rows open past docs.planned_max_days with no loop branch, and
 # rows without a ticket number. Notes only; nothing changes without docs or docs.planned.
 pwork="$work/planned"
