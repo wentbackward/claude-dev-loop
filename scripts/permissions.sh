@@ -69,6 +69,7 @@ wdir=$(dl_worktrees_dir) && dl_perm_holds_root "$wdir" &&
 while IFS=$'\t' read -r entry reason; do
   dl_warn "targeted \"$entry\" not written: $reason"
 done < <(dl_perm_targeted_refused "$root")
+dl_perm_guard_on "$root" # asked once here, for the subshells below
 dl_perm_asks_declined "$root" &&
   echo "permissions: ask rules not added: the owner removed all of them from .claude/settings.json (to get them back, add one of them there, such as \"Bash(git fetch *:**)\" in \"ask\", and run this again)"
 total=0

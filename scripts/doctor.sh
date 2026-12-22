@@ -316,6 +316,7 @@ doctor_permissions() {
   local root rel file rule cmd allow commands="" lacking=0 samples add=0 remove=0 kind
   root=$(cd "$scripts_dir/.." && pwd)
   samples=$(dl_perm_loop_samples "$root")
+  dl_perm_guard_on "$root" # asked once here, for the subshells below
   for rel in .claude/settings.json .claude/settings.local.json; do
     file="$DL_ROOT/$rel"
     while IFS= read -r rule; do
@@ -355,7 +356,9 @@ doctor_permissions() {
   done
   [ $((add + remove)) -gt 0 ] &&
     optional "permissions: the ask rules do not fit this version and the $(dl_factory) mode: $add to add, $remove to remove (permissions.sh lists them; the owner runs: $(dl_perm_apply_line "$scripts_dir"))"
-  [ "$(cfg release.unattended)" = true ] && ! dl_factory_decides &&
+  dl_perm_asks_declined "$root" && ! dl_perm_guard_on "$root" &&
+    optional "permissions: the git guard does not work here (\"guard\": false, or python3 is missing or older than 3.9) and the owner removed the ask rules: in bypass mode nothing stops a push of $DL_BASE or of a tag (turn the guard on, or add one ask rule of the plugin again, such as Bash(git fetch *:**), then the owner runs: $(dl_perm_apply_line "$scripts_dir"))"
+  dl_perm_release_key && ! dl_factory_decides &&
     optional "permissions: release.unattended has an effect only with \"factory\": \"dark\": tags and releases still ask"
   return 0
 }

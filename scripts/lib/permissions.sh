@@ -171,15 +171,32 @@ dl_perm_push_rule() {
   printf 'Bash(git push -u %s HEAD)\n' "$DL_REMOTE"
 }
 
-# dl_perm_guard_on: true when the git guard reads the commands of this project (the default; it needs python3).
+# dl_perm_guard_answer ROOT COMMAND: the exit status of the plugin's guard hook for COMMAND (plain text without
+# quotes) in this project: 0 lets it pass, 2 refuses it.
+dl_perm_guard_answer() {
+  printf '{"tool_name": "Bash", "tool_input": {"command": "%s"}}' "$2" |
+    CLAUDE_PROJECT_DIR=$DL_ROOT DEV_LOOP_CONFIG=$DL_CONFIG "$1/hooks/guard-role.sh" >/dev/null 2>&1
+  echo $?
+}
+
+# dl_perm_guard_on ROOT: true when the git guard of the plugin at ROOT works in this project: it lets a harmless
+# command pass and refuses a forbidden one (not with "guard": false or a python3 that cannot run it). The first
+# answer stays in DL_PERM_GUARD, so call it once before a subshell needs it.
 dl_perm_guard_on() {
-  [ "$(cfg guard)" != false ] && command -v python3 >/dev/null 2>&1
+  [ -n "${DL_PERM_GUARD:-}" ] ||
+    DL_PERM_GUARD="$(dl_perm_guard_answer "$1" "git status") $(dl_perm_guard_answer "$1" "git push --mirror")"
+  [ "$DL_PERM_GUARD" = "0 2" ]
+}
+
+# dl_perm_release_key: true when "release.unattended" is the JSON value true (not the string).
+dl_perm_release_key() {
+  cfg release | grep -qE '"unattended": *true *[,}]'
 }
 
 # dl_perm_release_unattended: true when the loop may publish without a question ("release.unattended", only in
 # dark mode).
 dl_perm_release_unattended() {
-  dl_factory_decides && [ "$(cfg release.unattended)" = true ]
+  dl_factory_decides && dl_perm_release_key
 }
 
 # dl_perm_guard_asks: ask rules, one per line, for what the git guard refuses (pushes of tags, of the base branch
@@ -202,10 +219,18 @@ dl_perm_cleanup_ask() {
   printf 'Bash(%s/cleanup.sh *--apply*)\n' "$(dl_perm_script_dir "$1")"
 }
 
+# dl_perm_wrapped_asks ROOT: the ask rules for a release through the scripts of the plugin at ROOT that run the
+# command they are given.
+dl_perm_wrapped_asks() {
+  local dir
+  dir=$(dl_perm_script_dir "$1")
+  printf 'Bash(%s/heavy.sh gh release *)\nBash(%s/as-role.sh * gh release *)\n' "$dir" "$dir"
+}
+
 # dl_perm_known_asks ROOT KIND: every ask rule that this or an earlier version of permissions.sh writes into the
 # KIND settings (shared or local) in some mode, one per line.
 dl_perm_known_asks() {
-  if [ "$2" = local ]; then dl_perm_cleanup_ask "$1"; return; fi
+  if [ "$2" = local ]; then dl_perm_cleanup_ask "$1"; dl_perm_wrapped_asks "$1"; return; fi
   printf '%s\n' "Bash(git tag *)" "Bash(*gh release *)"
   dl_perm_rules "$1/templates/settings.json" ask
   dl_perm_guard_asks
@@ -311,8 +336,9 @@ dl_perm_template_rules() {
 }
 
 # dl_perm_plugin_rules ROOT: "<list><TAB><rule>" lines for the plugin's scripts (with and without arguments),
-# heavy.sh with each project command, as-role.sh with the implementer's push, and a prompt for
-# cleanup.sh --apply, except in dark mode (the loop then deletes branches without a question).
+# heavy.sh with each project command, as-role.sh with the implementer's push, a prompt for cleanup.sh --apply,
+# except in dark mode (the loop then deletes branches without a question), and prompts for a release through a
+# wrapper, unless the loop may publish.
 dl_perm_plugin_rules() {
   local dir name command
   dir=$(dl_perm_script_dir "$1")
@@ -324,6 +350,7 @@ dl_perm_plugin_rules() {
   done < <(dl_perm_project_commands)
   printf 'allow\tBash(%s/as-role.sh implementer git push -u %s HEAD)\n' "$dir" "$DL_REMOTE"
   dl_factory_decides || printf 'ask\t%s\n' "$(dl_perm_cleanup_ask "$1")"
+  dl_perm_release_unattended || dl_perm_wrapped_asks "$1" | awk '{ print "ask\t" $0 }'
 }
 
 # dl_perm_wanted ROOT KIND: the rules the loop needs in the shared (.claude/settings.json) or local
@@ -334,7 +361,7 @@ dl_perm_wanted() {
       dl_perm_template_rules "$1/templates/settings.json"
       dl_perm_project_rules
       dl_perm_targeted_rules "$1"
-      dl_perm_guard_on || dl_perm_guard_asks | awk '{ print "ask\t" $0 }'
+      dl_perm_guard_on "$1" || dl_perm_guard_asks | awk '{ print "ask\t" $0 }'
       ;;
     local)
       dl_perm_plugin_rules "$1"
