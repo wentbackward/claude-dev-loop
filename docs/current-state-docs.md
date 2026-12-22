@@ -193,9 +193,9 @@ change.
   the same character closes a fence, with at least the same length. A line with an indent of 4 spaces is not a
   fence.
 - It never changes an archive file. If a name is in use, it adds `-2`, `-3`, and so on.
-- Before it writes, it puts the archive and the live file together again in a temporary folder. The result must be the
-  same as the original, byte for byte (also CRLF and a missing last newline). If not, it writes nothing and
-  exits with 1.
+- Before it writes, it puts the archive and the live file together again in a temporary folder. The result
+  must be the same as the original, byte for byte (also CRLF and a missing last newline). If not, it writes
+  nothing and exits with 1.
 
 ### `spec <file>`
 

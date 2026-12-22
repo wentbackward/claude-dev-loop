@@ -224,10 +224,10 @@ gate, the tree is different. You must then run the gate again, but a rebase is n
 | 2 | A usage or configuration error. |
 | 3 | A conflict in the replay. |
 | 4 | The tree is different from the gated tree. Run the gate again. |
-| 5 | The notes file is missing. |
+| 5 | The notes file is missing, and the branch has no PR. |
 | 6 | The branch changed after the gate. |
 | 7 | The PR did not merge. |
-| 8 | The train has no green gate. |
+| 8 | The train has no green gate, or the list of branches is not the same as the branches of the green train that are not merged yet. |
 | 9 | The approval is missing on the pushed head (identity mode). |
 
 The `merge` skill tells what to do for each exit status.

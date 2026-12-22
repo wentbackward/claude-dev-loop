@@ -328,7 +328,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | agent | `scenario-writer` | Writes the holdout scenarios for a ticket, from the spec. These are user scenarios that the coding agents never see. See [Scenarios](docs/scenarios.md). |
 | agent | `scenario-judge` | Judges one holdout scenario against the running system. The gate runs it. Read-only. |
 | hook | SessionStart (`session-start.sh`) | Shows the overdue, due and upcoming items of the [schedule](docs/schedule.md) when a session starts. |
-| hook | PreToolUse (`guard-role.sh`), the role guard | Refuses git commands that a stop condition forbids. Checks the arguments of targeted commands. Hides the scenario store from the coding agents. In identity mode, lets GitHub writes through only with the role of the agent. See [Permissions](docs/permissions.md). |
+| hook | PreToolUse (`guard-role.sh`), the role guard | Refuses git commands that a stop condition forbids. With `targeted`, checks the arguments of targeted commands. With scenarios on, hides the scenario store from the coding agents. In identity mode, lets GitHub writes through only with the role of the agent. See [Permissions](docs/permissions.md). |
 | hook | PostToolUse (`format-on-edit.sh`) | Runs `format` on each edited file. |
 | hook | Stop (`stop-gate.sh`), the stop gate | Blocks the stop while `fast_check` is red or work is not committed. Gives up after 5 consecutive blocks. See [The stop gate](docs/gate-and-merge.md#the-stop-gate). |
 | script | `gate-train.sh` | Runs the batch gate on a train of branches. |
@@ -426,7 +426,8 @@ By default, the loop uses your own GitHub login. Optionally, each role gets its 
   - `~/.dev-loop/<repo>/`;
   - the lock directory of the heavy-job slots;
   - the old temporary files that `heavy.sh` deletes (`heavy.clean_temp` and pytest folders);
-  - in identity mode, `~/.config/dev-loop/`.
+  - in identity mode, `~/.config/dev-loop/` and the cache of the installation tokens. The cache is
+    `$XDG_RUNTIME_DIR/dev-loop-tokens/<repo>`. Without `XDG_RUNTIME_DIR`, it is inside `~/.dev-loop/<repo>/`.
 - `status.sh` only reads these locations.
 - The scripts never push directly to the base branch, and the loop never force-pushes. The merge pushes a
   feature branch only as a fast-forward of the gated head. Thus the remote refuses the push when someone

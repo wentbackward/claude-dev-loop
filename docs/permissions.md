@@ -291,8 +291,9 @@ reason.
 **`gh` commands** are outside the git guard. The permission rules, and the role checks in identity mode, apply
 to gh writes such as `gh pr merge`, `gh api` and `gh release`.
 
-**Test:** `tests/guard-diff.py` runs a fixed set of commands and seeded random shell texts (the same
-texts in each run) through bash with a fake `git`. It fails when bash would push to the base branch and the guard permits the command.
+**Test:** `tests/guard-diff.py` runs a fixed set of commands and seeded random shell texts (the same texts in
+each run) through bash with a fake `git`. It fails when bash would push to the base branch and the guard
+permits the command.
 
 ### What it does not find
 
@@ -367,8 +368,9 @@ Thus the plugin uses a narrow allow rule together with the role guard, which rea
 guard supports the permission check of Claude Code for each subcommand (each part of `a && b` must match a
 rule). It does not replace it.
 
-> **The limit: a targeted test still runs the test code of the project.** The guard keeps the runner from other programs, and from paths outside
-> the project. It does not judge what the code of the project does. See [What the check does not cover](#what-the-check-does-not-cover).
+> **The limit: a targeted test still runs the test code of the project.** The guard keeps the runner from
+> other programs, and from paths outside the project. It does not judge what the code of the project does. See
+> [What the check does not cover](#what-the-check-does-not-cover).
 
 ### List the commands
 
