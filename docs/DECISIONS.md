@@ -981,322 +981,445 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 
 ## 2026-11-08 — The stop gate's session start (#74)
 
-- **Decision:** the session's start is the first `"timestamp"` (UTC, ISO 8601) in the transcript named by
-  the Stop hook input's `transcript_path`; when there is none, it is the hook's first run in the session.
-  The hook keeps it as the mtime of a marker file per `session_id` in `<git dir>/dev-loop-sessions/`
-  (set with `TZ=UTC touch -t`), and an untracked file (`git ls-files -z --others --exclude-standard`)
-  blocks unless `find <marker> -newer ./<file>` lists the marker (the marker strictly newer than the
-  file), so a file whose mtime equals the start second blocks; a session start known only from the
-  first run protects files made after the first stop, and a file made with an old mtime (`cp -p`, `mv`,
-  an archive) counts as older. Markers older than 30 days are removed when a new one
-  is made. The note on older files is a `systemMessage` (exit 0), once per session (a `<marker>.noted`
-  file). A hook input without a session id keeps the old rule: every untracked file blocks.
-- **Reason:** the Stop hook first runs at the end of the session's first turn, so a marker made then
-  would let files of that turn pass; the transcript's first event is the real start. `touch -t` and
-  `find -newer` behave the same on Linux and macOS, unlike `stat` or `date -d`. The git directory is
-  per worktree and already holds the hook's block counter, so the hook needs no change in the shared
-  library's state paths.
-- **Alternatives:** the transcript file's creation time (not portable; its mtime changes on every
-  message); a marker under the loop's state dir `~/.dev-loop/<repo>/` (the hook does not load the loop
-  config, and the git directory scopes the marker to the worktree); blocking once to show the note to
-  Claude (the issue says older files must not block).
+- **Decision:** the session's start is the first `"timestamp"` (UTC, ISO 8601) in the transcript that the Stop
+  hook input's `transcript_path` names. When there is none, it is the hook's first run in the session.
+  - The hook keeps the start as the mtime of a marker file per `session_id` in `<git dir>/dev-loop-sessions/`
+    (set with `TZ=UTC touch -t`).
+  - An untracked file (`git ls-files -z --others --exclude-standard`) blocks unless
+    `find <marker> -newer ./<file>` lists the marker (the marker is strictly newer than the file). Thus a file
+    whose mtime equals the start second blocks.
+  - A session start known only from the first run protects files made after the first stop. A file made with
+    an old mtime (`cp -p`, `mv`, an archive) counts as older.
+  - Markers older than 30 days are removed when a new one is made.
+  - The note on older files is a `systemMessage` (exit 0), once per session (a `<marker>.noted` file).
+  - A hook input without a session id keeps the old rule: every untracked file blocks.
+- **Reason:** the Stop hook first runs at the end of the session's first turn. A marker made then would let
+  files of that turn pass. The transcript's first event is the real start.
+  - `touch -t` and `find -newer` behave the same on Linux and macOS, unlike `stat` or `date -d`.
+  - The git directory is per worktree and already holds the hook's block counter. Thus the hook needs no
+    change in the shared library's state paths.
+- **Alternatives:**
+  - The transcript file's creation time (not portable; its mtime changes on every message).
+  - A marker under the loop's state dir `~/.dev-loop/<repo>/`. The hook does not load the loop config, and the
+    git directory scopes the marker to the worktree.
+  - To block once to show the note to Claude (the issue says that older files must not block).
 
 ## 2026-11-08 — Script help: the first argument, and branch scripts refuse every leading dash (#75)
 
 - **Decision:** `dl_help` in `scripts/lib/common.sh` handles `-h` / `--help` only as a script's first
-  argument, for every script; `dl_branch_args` checks every argument of the scripts whose arguments are
-  all branches (`gate-train.sh`, `merge-train.sh`, `repush.sh`, `open-pr.sh`): help anywhere prints the
-  usage and exits 0, any other leading `-` is exit 2 with the usage. The usage is the script's own
-  `# Usage:` header block (up to the next blank comment line), so it has one source; `doctor.sh` got one.
-  Scripts with their own option parsers keep rejecting unknown options as before, so `cleanup.sh --apply
-  --help` is a usage error (exit 2), not help.
-- **Reason:** `heavy.sh` and `as-role.sh` pass the rest of their arguments to a command, and `event.sh`
-  takes `key=value` pairs, so only the first argument can mean help everywhere; a git branch name can
-  never start with `-`, so a leading dash in a branch script is always a mistake. One line per script
-  keeps the change small next to other branches editing the same scripts.
-- **Alternatives:** a `-h|--help)` case in each parser (many edits, and nothing for scripts without a
-  parser); a separate usage text per script (a second copy that drifts from the header).
+  argument, for every script.
+  - `dl_branch_args` checks every argument of the scripts whose arguments are all branches (`gate-train.sh`,
+    `merge-train.sh`, `repush.sh`, `open-pr.sh`). There, help anywhere prints the usage and exits 0. Any other
+    leading `-` is exit 2 with the usage.
+  - The usage is the script's own `# Usage:` header block (up to the next blank comment line), so it has one
+    source. `doctor.sh` got one.
+  - Scripts with their own option parsers keep rejecting unknown options as before. Thus
+    `cleanup.sh --apply --help` is a usage error (exit 2), not help.
+- **Reason:** `heavy.sh` and `as-role.sh` pass the rest of their arguments to a command, and `event.sh` takes
+  `key=value` pairs. Thus only the first argument can mean help everywhere.
+  - A git branch name can never start with `-`, so a leading dash in a branch script is always a mistake.
+  - One line per script keeps the change small next to other branches that edit the same scripts.
+- **Alternatives:**
+  - A `-h|--help)` case in each parser (many edits, and nothing for scripts without a parser).
+  - A separate usage text per script (a second copy that drifts from the header).
 
 ## 2026-11-08 — One worktrees dir and the notes dir in additionalDirectories (#70)
 
-- **Decision:** `worktrees_dir` resolves like `gate_worktree` (relative to the repository root, `~`
-  expanded) and is normalized lexically (no `..`, no trailing slash), so the path written to
-  `permissions.additionalDirectories` is the plain absolute directory. `paths.sh worktrees` prints the
-  project's parent without the key (where the sibling worktrees go); `permissions.sh` never adds that, nor
-  any directory that holds the project, nor one inside it. An `additionalDirectories` entry covers a
-  directory when it is that directory or a parent of it, in either project settings file; relative entries
-  are taken from the project root. The notes directory is added with or without `worktrees_dir`, since
-  implementers write their notes file there with the Write tool; doctor reports an uncovered one as MISSING,
-  so an existing project needs one `permissions.sh --apply` (a notes dir inside the project needs nothing).
-  Without `worktrees_dir`, loop worktrees outside the project and not covered are MISSING (with the
-  `worktrees_dir` fix); with it, the old sibling ones are a note and are never moved.
-- **Reason:** Claude Code auto-approves edits only in the working directory and `additionalDirectories`,
-  which takes directory paths (globs are not documented), so one dedicated directory listed once is the
-  only reliable fix; the parent would open every sibling project. Absolute paths are per machine, so they
-  go to `.claude/settings.local.json`.
-- **Alternatives:** a glob `../<repo>-*` (undocumented); adding each worktree as it is created (a settings
-  write per ticket, and stale entries); worktrees inside the project (they would sit in the repository's
-  tree and its searches).
+- **Decision:** `worktrees_dir` resolves like `gate_worktree` (relative to the repository root, `~` expanded)
+  and is normalized lexically (no `..`, no trailing slash). Thus the path written to
+  `permissions.additionalDirectories` is the plain absolute directory.
+  - Without the key, `paths.sh worktrees` prints the project's parent (where the sibling worktrees go).
+    `permissions.sh` never adds that parent, nor any directory that holds the project, nor one inside it.
+  - An `additionalDirectories` entry covers a directory when it is that directory or a parent of it, in either
+    project settings file. Relative entries are taken from the project root.
+  - The notes directory is added with or without `worktrees_dir`, since implementers write their notes file
+    there with the Write tool. Doctor reports an uncovered one as MISSING. Thus an existing project needs one
+    `permissions.sh --apply` (a notes dir inside the project needs nothing).
+  - Without `worktrees_dir`, loop worktrees that are outside the project and not covered are MISSING (with the
+    `worktrees_dir` fix). With it, the old sibling ones are a note and are never moved.
+- **Reason:** Claude Code auto-approves edits only in the working directory and `additionalDirectories`, which
+  takes directory paths (globs are not documented). Thus one dedicated directory listed once is the only
+  reliable fix. The parent would open every sibling project. Absolute paths are per machine, so they go to
+  `.claude/settings.local.json`.
+- **Alternatives:**
+  - A glob `../<repo>-*` (undocumented).
+  - To add each worktree as it is created (a settings write per ticket, and stale entries).
+  - Worktrees inside the project (they would sit in the repository's tree and its searches).
 
 ## 2026-11-08 — A section selector for tests/smoke.sh, and the #74/#75 review follow-ups (#76)
 
-- **Decision:** `tests/smoke.sh --section <id or name>` keeps the suite one sequential file and finds the
-  sections in it instead of wrapping them in functions: a section starts at a line `# <n>. ` or
-  `# <n><letter>. ` whose number is not below the previous section's (the numbered list `# 1.`..`# 3.`
-  inside section 22 is not a section) and ends where the next starts; the lines before section 1 are the
-  shared setup, and the lines from `echo "smoke: ` on are the shared summary. The selected sections run
-  through `eval` in the same shell after the shared setup, in file order, with a `cd` into the shared
-  project before a section whose predecessor was skipped, then the summary. Many sections build on the
-  state of earlier ones (the shared project's config from section 2, the branches and merges of 4-12) or
-  call their helpers (`common_fn` from 16), so a table in the header, `smoke_needs`, lists each section's
-  direct needs and the runner adds them, transitively; a section not in the table runs alone. Unnumbered
-  blocks ("Scenario store (#30)") belong to the numbered section before them; "Script help (#75)" got
-  its own number, 25b, so it runs alone. A name selects the section holding the first comment line that
-  contains it. Each run makes a new `mktemp -d` work dir under `TMPDIR`, as the full run does. Every
-  section was run alone once to check the table.
-- **Reason:** the issue asks for a selector without changing what the suite tests; wrapping each of the
-  4800 lines' sections in a function would touch every section and conflict with every open branch that
-  appends one. Running a section with what it needs (instead of failing or documenting that it cannot run
-  alone) keeps the selector usable for every section.
-- **Alternatives:** split the suite into one file per section (a large move, the same state problem);
-  always run every earlier section (correct but as slow as the full run for late sections); record the
-  needs in each section's header line (edits every section).
-- **Follow-ups:** the stop gate compares the transcript's start with `date -u +%Y%m%d%H%M.%S` as fixed-width
-  strings and takes the earlier; `dl_branch_args` names a bare `--` (exit 2, as any other option);
-  `repush.sh` treats the last non-blank line as the footer when it starts with the robot emoji and
-  "Generated with ", drops the blank lines before it and writes body, blank, `Supersedes`, blank, footer.
+- **Decision:** `tests/smoke.sh --section <id or name>` keeps the suite one sequential file. It finds the
+  sections in the file and does not wrap them in functions.
+  - A section starts at a line `# <n>. ` or `# <n><letter>. ` whose number is not below the previous
+    section's. It ends where the next starts. The numbered list `# 1.`..`# 3.` inside section 22 is not a
+    section.
+  - The lines before section 1 are the shared setup. The lines from `echo "smoke: ` on are the shared summary.
+  - The selected sections run through `eval` in the same shell after the shared setup, in file order. Before a
+    section whose predecessor was skipped, there is a `cd` into the shared project. The summary comes last.
+  - Many sections build on the state of earlier ones (the shared project's config from section 2, the branches
+    and merges of 4-12) or call their helpers (`common_fn` from 16). Thus a table in the header,
+    `smoke_needs`, lists each section's direct needs. The runner adds them, transitively. A section that is
+    not in the table runs alone.
+  - Unnumbered blocks ("Scenario store (#30)") belong to the numbered section before them. "Script help (#75)"
+    got its own number, 25b, so it runs alone.
+  - A name selects the section that holds the first comment line that contains it.
+  - Each run makes a new `mktemp -d` work dir under `TMPDIR`, as the full run does.
+  - Every section was run alone once to check the table.
+- **Reason:** the issue asks for a selector without a change to what the suite tests. To wrap each of the 4800
+  lines' sections in a function would touch every section and conflict with every open branch that appends
+  one.
+  - The selector runs a section with what it needs. It does not fail, and it does not document that the
+    section cannot run alone. Thus it stays usable for every section.
+- **Alternatives:**
+  - To split the suite into one file per section (a large move, the same state problem).
+  - To always run every earlier section (correct, but as slow as the full run for late sections).
+  - To record the needs in each section's header line (it edits every section).
+- **Follow-ups:**
+  - The stop gate compares the transcript's start with `date -u +%Y%m%d%H%M.%S` as fixed-width strings and
+    takes the earlier.
+  - `dl_branch_args` names a bare `--` (exit 2, as any other option).
+  - `repush.sh` treats the last non-blank line as the footer when it starts with the robot emoji and
+    "Generated with ". It drops the blank lines before it and writes body, blank, `Supersedes`, blank, footer.
 
 ## 2026-11-08 — Test work dirs (#80): what is removed, and by whom
 
-- **Decision:** the suites end through `dl_suite_end` (`scripts/lib/workdirs.sh`), which removes the work dir only on a green run and only when it is a real directory owned by the user, directly in `TMPDIR` (compared with symlinks resolved), named `dev-loop-smoke.` or `dev-loop-identity.` plus six letters or digits. The gate learns red work dirs only from its own check logs (`(work dir PATH)`), records them in `gate-work-dirs.txt` in the project's state directory (the logs are overwritten per run), and keeps the newest recorded one of each suite. Each suite names its work dir on its first line too, so a run that crashes, is killed or is stopped as stalled is recorded; a green run's removed dir drops out of the record. Only the logs of stages that ran in this gate run (result `rc=*`, `stopped` or `stalled`) are read: a skipped stage's log is left over from an earlier run and could name an older dir after this run's. A recorded dir in which something changed in the last 10 minutes (`find -mmin`, on GNU and BSD find; `DEV_LOOP_WORK_DIR_SETTLE_MINUTES`, 0 turns it off) is kept for a later run, so a straggler of a stopped stage still writing there loses nothing. A green run that cannot remove its dir says `not removed`. A relative path (#86) or a path with a `.` or `..` component is refused (the suites make a relative `TMPDIR` absolute before `mktemp`, with `CDPATH` cleared and `--`, and stop when `dl_make_work_dir` gives no absolute dir other than `/`; its tests call the function directly, so no test runs a suite past that guard), with `TMPDIR=/` nothing is removed (the resolved parent of a dir in `/` is empty), and the dir is checked and removed by its resolved path (`cd -P`, `pwd -P`), so a symlink in or under `TMPDIR` cannot lead the removal out of it. Two gates of the same project at once share `train-<name>.log`, so one could record the other's live work dir; the settle window covers that in practice, since a live run keeps writing in its dir. `doctor.sh` counts leftovers and names the thresholds (10% note, 2% MISSING) for space and inodes, whichever is lower; `df -i` columns are found by name (GNU `IFree`/`IUsed`, macOS `ifree`/`iused`) and the inode part is left out where they are missing or zero.
-- **Reason:** a glob over `TMPDIR` would delete the live work dir of a suite another worktree is running at that moment; dirs the gate's own logs name belong to runs that have ended. The leftovers of earlier versions are counted by the doctor rather than deleted.
-- **Alternatives:** an EXIT trap in the suites (would also remove a red run's evidence on an early `exit`); pruning every `dev-loop-smoke.*` older than a day (still guesses about other runs); a `find -mtime` sweep in `cleanup.sh` (a second deletion path to test).
+- **Decision:** the suites end through `dl_suite_end` (`scripts/lib/workdirs.sh`). It removes the work dir
+  only on a green run.
+  - It also removes it only when both of these are true:
+    - It is a real directory that the user owns, directly in `TMPDIR` (compared with symlinks resolved).
+    - Its name is `dev-loop-smoke.` or `dev-loop-identity.` plus six letters or digits.
+  - The gate learns red work dirs only from its own check logs (`(work dir PATH)`). It records them in
+    `gate-work-dirs.txt` in the project's state directory (the logs are overwritten per run). It keeps the
+    newest recorded one of each suite.
+  - Each suite names its work dir on its first line too. Thus a run that crashes, is killed or is stopped as
+    stalled is recorded. A green run's removed dir drops out of the record.
+  - Only the logs of stages that ran in this gate run (result `rc=*`, `stopped` or `stalled`) are read. A
+    skipped stage's log is left over from an earlier run and could name an older dir after this run's.
+  - A recorded dir in which something changed in the last 10 minutes is kept for a later run. Thus a straggler
+    of a stopped stage that still writes there loses nothing. The check is `find -mmin`, on GNU and BSD find.
+    `DEV_LOOP_WORK_DIR_SETTLE_MINUTES` sets the minutes, and 0 turns the check off.
+  - Two gates of the same project at once share `train-<name>.log`, so one could record the other's live work
+    dir. The settle window covers that in practice, since a live run keeps writing in its dir.
+  - A green run that cannot remove its dir says `not removed`.
+  - A relative path (#86) or a path with a `.` or `..` component is refused. The suites make a relative
+    `TMPDIR` absolute before `mktemp`, with `CDPATH` cleared and `--`. They stop when `dl_make_work_dir` gives
+    no absolute dir other than `/`. Its tests call the function directly, so no test runs a suite past that
+    guard.
+  - With `TMPDIR=/`, nothing is removed (the resolved parent of a dir in `/` is empty).
+  - The dir is checked and removed by its resolved path (`cd -P`, `pwd -P`). Thus a symlink in or under
+    `TMPDIR` cannot lead the removal out of it.
+  - `doctor.sh` counts leftovers and names the thresholds (10% note, 2% MISSING) for space and inodes,
+    whichever is lower. `df -i` columns are found by name (GNU `IFree`/`IUsed`, macOS `ifree`/`iused`). The
+    inode part is left out where they are missing or zero.
+- **Reason:** a glob over `TMPDIR` would delete the live work dir of a suite that another worktree runs at
+  that moment. Dirs that the gate's own logs name belong to runs that have ended. The doctor counts the
+  leftovers of earlier versions and does not delete them.
+- **Alternatives:**
+  - An EXIT trap in the suites (it would also remove a red run's evidence on an early `exit`).
+  - To prune every `dev-loop-smoke.*` older than a day (it still guesses about other runs).
+  - A `find -mtime` sweep in `cleanup.sh` (a second deletion path to test).
 
 ## 2026-11-08 — Permission changes and tag denies are owner steps (#73)
 
-- **Decision:** a deny rule in the project's settings that blocks a tag, a release or a tag push is
-  `MISSING` in `doctor.sh`, not a note. It is found by matching each project deny rule (`dl_perm_match`)
-  against sample commands: `git tag` (plain, `-a`, `-s`, `-m`), `gh release create v1.2.3`, and the tag
-  pushes `git push <remote> v1.2.3|refs/tags/v1.2.3|tag v1.2.3|--tags|--follow-tags`, `git push --tags
-  [<remote>]` and `git push --follow-tags` (the README lists them), with `<remote>` the configured remote
-  and also `origin` when that differs. A rule that also matches a loop command
-  is left to the loop-command check, which reads both files even without `.claude/settings.json`, so a
-  broad deny such as `Bash(git push:*)` is reported exactly once. `permissions.sh`'s dry run puts the owner's
-  apply command at the end of its last line (`... (dry run). The owner applies them in the session with:
-  ! <plugin>/scripts/permissions.sh --apply`), with the plugin's absolute scripts path.
-- **Reason:** the stop condition is "release on the owner's go", an ask; a deny beats every ask, and the
-  agent may not change its permissions, so the loop cannot make a release while the deny stands, which is
-  a problem to fix, not a remark. Sample commands reuse the existing matcher, so no new matching code. The
-  apply command stays on the summary line so the dry run's last line still says "dry run".
-- **Alternatives:** a note (the release would still stall); comparing the deny rules with the template's
-  ask rules textually (misses `git tag:*` against `git tag *` and `git push origin v*`, which no ask rule
-  names); the apply command on a line of its own after the summary (two last lines to keep in step).
+- **Decision:** a deny rule in the project's settings that blocks a tag, a release or a tag push is `MISSING`
+  in `doctor.sh`, not a note.
+  - Doctor finds it by matching each project deny rule (`dl_perm_match`) against these sample commands:
+    - `git tag` (plain, `-a`, `-s`, `-m`) and `gh release create v1.2.3`;
+    - the tag pushes `git push <remote> v1.2.3|refs/tags/v1.2.3|tag v1.2.3|--tags|--follow-tags`,
+      `git push --tags [<remote>]` and `git push --follow-tags` (the README lists them).
+  - `<remote>` is the configured remote and also `origin` when that differs.
+  - A rule that also matches a loop command is left to the loop-command check. That check reads both files
+    even without `.claude/settings.json`. Thus a broad deny such as `Bash(git push:*)` is reported exactly
+    once.
+  - `permissions.sh`'s dry run puts the owner's apply command at the end of its last line, with the plugin's
+    absolute scripts path:
+    `... (dry run). The owner applies them in the session with: ! <plugin>/scripts/permissions.sh --apply`.
+- **Reason:** the stop condition is "release on the owner's go", an ask. A deny beats every ask, and the agent
+  may not change its permissions. Thus the loop cannot make a release while the deny stands, which is a
+  problem to fix, not a remark.
+  - Sample commands reuse the existing matcher, so there is no new matching code.
+  - The apply command stays on the summary line, so the dry run's last line still says "dry run".
+- **Alternatives:**
+  - A note (the release would still stall).
+  - To compare the text of the deny rules with the template's ask rules. This misses `git tag:*` against
+    `git tag *` and `git push origin v*`, which no ask rule names.
+  - The apply command on a line of its own after the summary (two last lines to keep in step).
 
 ## 2026-11-09 — Ask rules that match the loop's own commands (#84)
 
-- **Decision:** `doctor.sh` tests every ask rule of the project's `.claude/settings.json` and
-  `.claude/settings.local.json` and of the user settings (`<DEV_LOOP_CLAUDE_DIR>/settings.json`, as the
-  marketplace check finds it; only `permissions.ask` is read there) with the deny check's matcher against the
-  loop's sample commands and every command the project configures: `fast_check`, `checks`, `affected`,
-  `gate_setup` and `format`, with `{file}` as `src/example` (or appended, as the format hook does). Each
-  matching rule is one note, naming the file, the rule, the first command it stops and the fix. A rule that
-  starts with `*` and a word of at most four characters (letters, digits, `_`, `-`), such as
-  `Bash(*go * -o*)`, is also said to match inside other words. A rule that matches only `gate_setup`,
-  `affected` or `format` is worded for them (#91): the gate and the format hook run these outside the Bash
-  tool, so the rule stops only an agent that runs the command itself through the Bash tool.
-- **Reason:** an ask stalls auto mode but blocks nothing, so it is a note, not a problem; ask beats allow,
-  so the fix is to narrow the rule, and only the owner edits the settings. The user's ask rules apply to
-  every project and stall the loop the same way, so they are read too; their allow and deny lists stay
-  unread, as before. Short words are the ones that occur inside other words (`go` in `cargo`, `algo`).
-- **Alternatives:** MISSING (the loop still works with someone at the keyboard); only the project files
-  (misses a user rule that stalls every project); testing ask rules against arbitrary words to prove they
-  match inside other words (needs a word list, no clearer).
+- **Decision:** `doctor.sh` tests every ask rule with the deny check's matcher against the loop's sample
+  commands and every command that the project configures.
+  - It reads the ask rules of the project's `.claude/settings.json` and `.claude/settings.local.json` and of
+    the user settings. The user settings are `<DEV_LOOP_CLAUDE_DIR>/settings.json`, as the marketplace check
+    finds them. Only `permissions.ask` is read there.
+  - The configured commands are `fast_check`, `checks`, `affected`, `gate_setup` and `format`, with `{file}`
+    as `src/example` (or appended, as the format hook does).
+  - Each matching rule is one note. It names the file, the rule, the first command that it stops and the fix.
+  - A rule that starts with `*` and a word of at most four characters (letters, digits, `_`, `-`), such as
+    `Bash(*go * -o*)`, is also said to match inside other words.
+  - A rule that matches only `gate_setup`, `affected` or `format` has its own wording (#91). The gate and the
+    format hook run these outside the Bash tool. Thus the rule stops only an agent that runs the command
+    itself through the Bash tool.
+- **Reason:** an ask stalls auto mode but blocks nothing, so it is a note, not a problem. Ask beats allow, so
+  the fix is to make the rule narrower, and only the owner edits the settings.
+  - The user's ask rules apply to every project and stall the loop the same way, so they are read too. The
+    user's allow and deny lists stay unread, as before.
+  - Short words are the ones that occur inside other words (`go` in `cargo`, `algo`).
+- **Alternatives:**
+  - MISSING (the loop still works with someone at the keyboard).
+  - Only the project files (it misses a user rule that stalls every project).
+  - To test ask rules against arbitrary words to prove that they match inside other words (it needs a word
+    list, and is no clearer).
 
 ## 2026-11-09 — Repush keeps the notes' line endings (#82)
 
-- **Decision:** `repush.sh` writes the Supersedes line (and the blank lines around it) with CRLF when any
-  line of the notes ends in CR, else LF, and keeps a missing final newline missing (a last line ending in
-  a bare CR or a NUL byte included); every original line keeps its own ending, the footer too, and a
-  CR-only line counts as blank when the blank lines before the footer are trimmed to one.
-- **Reason:** the issue asks that the body is otherwise unchanged; keeping the bytes is a few characters
-  of awk, and a byte-compare test then states exactly what changes.
-- **Alternatives:** normalising the notes to LF (rewrites every line of a CRLF file); adding a final
-  newline (changes a byte the author wrote, harmless but not "unchanged").
+- **Decision:** `repush.sh` writes the Supersedes line (and the blank lines around it) with CRLF when any line
+  of the notes ends in CR, else LF.
+  - It keeps a missing final newline missing (a last line that ends in a bare CR or a NUL byte included).
+  - Every original line keeps its own ending, the footer too.
+  - A CR-only line counts as blank when the blank lines before the footer are trimmed to one.
+- **Reason:** the issue asks that the body is otherwise unchanged. To keep the bytes is a few characters of
+  awk, and a byte-compare test then states exactly what changes.
+- **Alternatives:**
+  - To normalise the notes to LF (it rewrites every line of a CRLF file).
+  - To add a final newline (it changes a byte that the author wrote, harmless but not "unchanged").
 
 ## 2026-11-09 — Removing merged worktrees kept for their changes (#83)
 
-- **Decision:** `cleanup.sh --apply --include worktrees` removes a worktree only when its branch is
-  "merged" by the merge ledger or a merged PR at its tip; a loop branch merely contained in the base (a
-  fresh branch with no commits yet, where an agent may be starting) is not listed. Settle rule: a
-  worktree with any file whose mtime or ctime is within `DEV_LOOP_WORKTREE_SETTLE_MINUTES` (default 10;
-  0 turns the check off, for tests, which cannot backdate a ctime) is kept. Also always kept, listed with
-  the reason for a person: the main checkout and the gate worktree (real paths), a locked worktree, one
-  with submodules (a gitlink in the index or a modules dir: their git dirs live in the worktree's git dir
-  and go with it), per-worktree refs (`refs/worktree/*`, `refs/bisect/*`), another registered worktree
-  inside, a merge, rebase, cherry-pick, revert or sequence in progress (its state files, or unmerged index
-  entries: the removal would drop the operation), assume-unchanged or skip-worktree entries (their changes are invisible to the diff),
-  unrebuildable ignored files, or a path `find` cannot read. An independent repository (not a submodule)
-  inside an ignored folder that counts as build output is deleted with the worktree, its commits included,
-  as `merge-train.sh` already does for a clean worktree. The issue's "unless named explicitly" is not
-  built, and `--include worktrees` is never implied by `"factory": "dark"`.
-- **Archive:** `~/.dev-loop/<repo>/archive/worktrees-<time>/<branch>/`, next to the branch bundles (the
-  setup skill's archive dir), a new folder per worktree (`-2`, `-3` when two branch names map to one).
-  The patches come from `git diff-index` with explicit prefixes and no external diff, textconv or color,
-  after an index refresh. Not archived: ignored build output (rebuildable by definition), the worktree's
-  HEAD reflog and its `config.worktree`. The restore line starts from the recorded tip: the base holds it
-  after a merge-commit merge, the run's bundle otherwise. The branch is then reclassified as merged and
-  goes through the existing bundle and conditional `update-ref` deletion.
-- **Removal:** the worktree is compared with the archive (both patches and the untracked list), moved
-  aside to `<path>.removing-<pid>` with `git worktree move`, compared again, and only then removed; on a
-  difference it is moved back and kept. The settle check after the move leaves the worktree's own folder
-  out (`find -mindepth 1`): the rename sets its ctime to now. A new tool call by an agent fails on the
-  missing path, but a process whose cwd is inside the worktree keeps writing into the moved folder by
-  relative path, silently, and writes after the second comparison are removed with it; that window is
-  not closed. A move that fails with the moved folder in place is reported with both paths and nothing
-  is removed; the next dry run notes a registered worktree whose path is missing while its
-  `.removing-*` folder exists (`git worktree repair`). When a worktree is kept whole at its path after
-  its archive was written (it changed while archived or after the move and was moved back, or it could
-  not be moved), the run removes that incomplete archive, so no archive folder piles up per run; when it
-  is left off its path (a half-done move, a failed move back or a failed removal) the archive stays.
-- **Reason:** the deleting direction must be conditional on a classification that cannot match new work;
-  the explicit override would reintroduce the forced removal the ask rules guard against.
-- **Alternatives:** accept containment as merged (deletes a fresh worktree's uncommitted work after the
-  settle window); a `--worktree <path>` override (a forced removal by another name); archiving the
-  ignored files or the submodules too (large, and a submodule's git dir is a repository of its own).
+- **Decision:** `cleanup.sh --apply --include worktrees` removes a worktree only when its branch is "merged"
+  by the merge ledger or a merged PR at its tip. A loop branch that the base merely contains is not listed (a
+  fresh branch with no commits yet, where an agent may be starting).
+  - Settle rule: a worktree with any file whose mtime or ctime is within `DEV_LOOP_WORKTREE_SETTLE_MINUTES` is
+    kept. The default is 10. 0 turns the check off, for tests, which cannot backdate a ctime.
+  - These are also always kept, and listed with the reason for a person:
+    - the main checkout and the gate worktree (real paths);
+    - a locked worktree;
+    - one with submodules (a gitlink in the index or a modules dir: their git dirs live in the worktree's git
+      dir and go with it);
+    - one with per-worktree refs (`refs/worktree/*`, `refs/bisect/*`);
+    - one with another registered worktree inside;
+    - one with a merge, rebase, cherry-pick, revert or sequence in progress (its state files, or unmerged
+      index entries: the removal would drop the operation);
+    - one with assume-unchanged or skip-worktree entries (their changes are invisible to the diff);
+    - one with unrebuildable ignored files, or a path that `find` cannot read.
+  - An independent repository (not a submodule) inside an ignored folder that counts as build output is
+    deleted with the worktree, its commits included. `merge-train.sh` already does this for a clean worktree.
+  - The issue's "unless named explicitly" is not built. `"factory": "dark"` never implies
+    `--include worktrees`.
+- **Archive:** the archive is `~/.dev-loop/<repo>/archive/worktrees-<time>/<branch>/`, next to the branch
+  bundles (the setup skill's archive dir). Each worktree gets a new folder (`-2`, `-3` when two branch names
+  map to one).
+  - The patches come from `git diff-index` with explicit prefixes and no external diff, textconv or color,
+    after an index refresh.
+  - Not archived: ignored build output (rebuildable by definition), the worktree's HEAD reflog and its
+    `config.worktree`.
+  - The restore line starts from the recorded tip. The base holds it after a merge-commit merge, the run's
+    bundle otherwise.
+  - The branch is then reclassified as merged and goes through the existing bundle and conditional
+    `update-ref` deletion.
+- **Removal:** the worktree is compared with the archive (both patches and the untracked list), and moved
+  aside to `<path>.removing-<pid>` with `git worktree move`. It is compared again, and only then removed. On a
+  difference it is moved back and kept.
+  - The settle check after the move leaves the worktree's own folder out (`find -mindepth 1`): the rename sets
+    its ctime to now.
+  - A new tool call by an agent fails on the missing path. But a process whose cwd is inside the worktree
+    keeps writing into the moved folder by relative path, silently. Writes after the second comparison are
+    removed with it. That window is not closed.
+  - A move that fails with the moved folder in place is reported with both paths, and nothing is removed. The
+    next dry run notes a registered worktree whose path is missing while its `.removing-*` folder exists
+    (`git worktree repair`).
+  - Sometimes a worktree is kept whole at its path after its archive was written. It changed while archived,
+    or it changed after the move and was moved back, or it could not be moved. The run then removes that
+    incomplete archive, so no archive folder piles up per run.
+  - When the worktree is left off its path (a half-done move, a failed move back or a failed removal), the
+    archive stays.
+- **Reason:** the deleting direction must be conditional on a classification that cannot match new work. The
+  explicit override would reintroduce the forced removal that the ask rules guard against.
+- **Alternatives:**
+  - To accept containment as merged (it deletes a fresh worktree's uncommitted work after the settle window).
+  - A `--worktree <path>` override (a forced removal by another name).
+  - To archive the ignored files or the submodules too (large, and a submodule's git dir is a repository of
+    its own).
 
 ## 2026-11-08 — The git guard checks the parsed command (#71)
 
-- **Decision:** the role guard's git check runs on every Bash call in a project with `.dev-loop.json`
-  (resolved like the scenario check: the cwd's main worktree, else `CLAUDE_PROJECT_DIR`), off only with
-  `"guard": false`; an object under `guard` keeps it on. Long options resolve against an explicit list per
-  subcommand: an exact listed name is itself, a `--no-` name is a negation (never dangerous), and any other
-  name means every listed option it is a prefix of, so an ambiguous prefix that may mean a dangerous option
-  is refused (git would reject it anyway). `-c` or `--config-env` before any git subcommand is refused,
-  not only before `fetch` and `pull` (config such as `alias.<x>=!<cmd>`, `core.pager` or
-  `core.sshCommand` runs a command). The shell grammar is best effort: wrappers are skipped with their own
-  options and values, reserved words at the head of a simple command are dropped, `bash -lc` and `eval`
-  and `env -S` strings and command substitutions (backticks, `$( )`) are checked, and comments and
-  here-document bodies are not (they are text), except the substitutions of an unquoted body. A
-  here-document starts only at an unquoted `<<` outside quotes, comments and arithmetic (one scan that
-  follows quotes across lines and `$( )` nesting); when in doubt the lines stay commands, and a body whose
-  end word never comes is checked as commands (a false refusal is acceptable, a hidden command is not).
-  An ANSI-C string (`$'...'`, a backslash escapes the next character) becomes a plain single-quoted word
-  before splitting. A command that cannot be split (an unbalanced quote: bash would reject it, but a
-  splitter that reads one quote differently from bash would otherwise see the rest as one long word) is
-  refused when it names git once quotes, backslashes and line continuations are removed, in the git check
-  and in the identity and scenario checks (also for an `env -S` string); a command without git falls back
-  to whitespace words as before, since there is no git command for the check to miss. Round 4: a
-  backslash-newline is removed by the quote-aware scan, outside single quotes and only when the backslash
-  is not itself escaped; `$'...'` is decoded as bash decodes it (`\xHH`, octal, `\u`, `\U`, `\cX`, the
-  simple escapes; a NUL ends it), and the fast path parses any command with `$'`; redirections before the
-  command word are skipped (`>&`, `<&` and `>|` stay one word, a here-document delimiter is text); a `#`
-  right after `$(( ))` or `$( )` is part of a word, not a comment; a backtick substitution is scanned as its
-  own command. Every unquoted word `git` (or a path to it) starts a git command wherever it stands in its
-  simple command, because the guard cannot always tell which word bash runs (a substitution or arithmetic
-  before it, an unknown wrapper such as `watch`); after `echo`, `printf`, `grep`, `rg`, `cat`, `ls`, `head`,
-  `tail`, `wc`, `test`, `which`, `type`, `man`, `true`, `false` or `:` the words are text. The price is a
-  false refusal of an unquoted mention such as `foo git push origin main`; quoted text (commit messages, PR
-  bodies) is one word and never counts. A crash of the guard on a Bash call naming git refuses it (a hook
-  that exits 1 lets the call run). The differential test `tests/guard-diff.py` uses bash as the oracle: a
-  fixed corpus and 300 seeded random texts, each followed by `git push origin main` after a newline and
-  after a space, run with a stub `git` on an otherwise empty PATH; every case runs in its own session with a
-  1 MB file-size limit, `TMPDIR` in the test's work dir, and its whole process group killed when it ends, and
-  the fragments contain no bare `(`, so no case can define a function that calls itself. A Bash call whose text has no `git` once quotes and backslashes are removed is not
-  parsed, and in a project without scenarios or identities it does not start git at all. A push of `HEAD` from a directory whose branch cannot be read is refused (it may be the
-  base). A push of a name that is a tag and not a branch is a tag push. The template allows only
-  `git rebase --continue`, `--abort` and `--skip`; the exact `git rebase <remote>/<base>` is a project rule
-  in `permissions.sh`, since the template does not know the remote and base. A stacked branch's
-  `git rebase --onto <remote>/<base> <old> <branch>` asks (it is rare and names three refs).
-- **Reason:** the stop conditions are about meaning, and git's grammar (prefixes, bundles, quoting) is
-  only visible after parsing; failing closed on what may be dangerous costs nothing for the loop's own
-  commands, which use exact options.
-- **Alternatives:** more text rules (cannot cover prefixes and bundles); calling git's own parser
-  (`git rev-parse --parseopt` needs each command's option spec and runs nothing safer); an allow rule for
-  `git rebase --onto <remote>/<base> *` (a wildcard tail would allow any extra option past the allow list); refusing every
-  command that cannot be split (a non-git syntax error has nothing the git check could miss, and bash
-  rejects it anyway); checking `git` only in command position (misses `` `` git push``, `$((1))x git push`
-  and unknown wrappers, which the differential test found); refusing every unquoted mention of git, also
-  after `echo` or `grep` (refuses `grep -n git README.md`).
+- **Decision:** the role guard's git check runs on every Bash call in a project with `.dev-loop.json`. The
+  project is resolved like the scenario check: the cwd's main worktree, else `CLAUDE_PROJECT_DIR`. The check
+  is off only with `"guard": false`. An object under `guard` keeps it on.
+  - Options:
+    - Long options resolve against an explicit list per subcommand. An exact listed name is itself. A `--no-`
+      name is a negation (never dangerous). Any other name means every listed option that it is a prefix of.
+      Thus an ambiguous prefix that may mean a dangerous option is refused (git would reject it anyway).
+    - `-c` or `--config-env` before any git subcommand is refused, not only before `fetch` and `pull`. Config
+      such as `alias.<x>=!<cmd>`, `core.pager` or `core.sshCommand` runs a command.
+  - The shell grammar is best effort:
+    - Wrappers are skipped with their own options and values. Reserved words at the head of a simple command
+      are dropped.
+    - `bash -lc` and `eval` and `env -S` strings and command substitutions (backticks, `$( )`) are checked.
+      Comments and here-document bodies are not (they are text), except the substitutions of an unquoted body.
+    - A here-document starts only at an unquoted `<<` outside quotes, comments and arithmetic (one scan that
+      follows quotes across lines and `$( )` nesting). When in doubt, the lines stay commands. A body whose
+      end word never comes is checked as commands (a false refusal is acceptable, a hidden command is not).
+    - An ANSI-C string (`$'...'`, a backslash escapes the next character) becomes a plain single-quoted word
+      before splitting.
+  - Some commands cannot be split, because of an unbalanced quote. Bash would reject such a command. But a
+    splitter that reads one quote differently from bash would otherwise see the rest as one long word.
+    - It is refused when it names git once quotes, backslashes and line continuations are removed. This
+      applies in the git check and in the identity and scenario checks (also for an `env -S` string).
+    - A command without git falls back to whitespace words as before, since there is no git command for the
+      check to miss.
+  - Round 4:
+    - The quote-aware scan removes a backslash-newline, outside single quotes and only when the backslash is
+      not itself escaped.
+    - `$'...'` is decoded as bash decodes it (`\xHH`, octal, `\u`, `\U`, `\cX`, the simple escapes; a NUL ends
+      it). The fast path parses any command with `$'`.
+    - Redirections before the command word are skipped (`>&`, `<&` and `>|` stay one word, a here-document
+      delimiter is text).
+    - A `#` right after `$(( ))` or `$( )` is part of a word, not a comment.
+    - A backtick substitution is scanned as its own command.
+  - Every unquoted word `git` (or a path to it) starts a git command wherever it stands in its simple command.
+    The guard cannot always tell which word bash runs (a substitution or arithmetic before it, an unknown
+    wrapper such as `watch`).
+    - After `echo`, `printf`, `grep`, `rg`, `cat`, `ls`, `head`, `tail`, `wc`, `test`, `which`, `type`, `man`,
+      `true`, `false` or `:`, the words are text.
+    - The price is a false refusal of an unquoted mention such as `foo git push origin main`. Quoted text
+      (commit messages, PR bodies) is one word and never counts.
+  - A crash of the guard on a Bash call that names git refuses it (a hook that exits 1 lets the call run).
+  - The differential test `tests/guard-diff.py` uses bash as the oracle:
+    - It has a fixed corpus and 300 seeded random texts. Each is followed by `git push origin main` after a
+      newline and after a space, and runs with a stub `git` on an otherwise empty PATH.
+    - Every case runs in its own session with a 1 MB file-size limit and `TMPDIR` in the test's work dir. Its
+      whole process group is killed when it ends.
+    - The fragments contain no bare `(`, so no case can define a function that calls itself.
+  - A Bash call whose text has no `git` once quotes and backslashes are removed is not parsed. In a project
+    without scenarios or identities, it does not start git at all.
+  - A push of `HEAD` from a directory whose branch cannot be read is refused (it may be the base). A push of a
+    name that is a tag and not a branch is a tag push.
+  - The template allows only `git rebase --continue`, `--abort` and `--skip`. The exact
+    `git rebase <remote>/<base>` is a project rule in `permissions.sh`, since the template does not know the
+    remote and base. A stacked branch's `git rebase --onto <remote>/<base> <old> <branch>` asks (it is rare
+    and names three refs).
+- **Reason:** the stop conditions are about meaning, and git's grammar (prefixes, bundles, quoting) is only
+  visible after parsing. To fail closed on what may be dangerous costs nothing for the loop's own commands,
+  which use exact options.
+- **Alternatives:**
+  - More text rules (they cannot cover prefixes and bundles).
+  - To call git's own parser (`git rev-parse --parseopt` needs each command's option spec and runs nothing
+    safer).
+  - An allow rule for `git rebase --onto <remote>/<base> *` (a wildcard tail would allow any extra option past
+    the allow list).
+  - To refuse every command that cannot be split. A non-git syntax error has nothing that the git check could
+    miss, and bash rejects it anyway.
+  - To check `git` only in command position. This misses `` `` git push``, `$((1))x git push` and unknown
+    wrappers, which the differential test found.
+  - To refuse every unquoted mention of git, also after `echo` or `grep` (it refuses `grep -n git README.md`).
 
 
 ## 2026-11-09 — The git guard fails closed on anything that is not a plain command line (#71)
 
-- **Decision:** after five review rounds each found new ways to hide a git command in full shell syntax,
-  the git check stops trying to read all of bash. A Bash call names git when its text has `git` in any case
-  (so `GIT_*` names too) once quotes, backslashes, braces, commas and line continuations are removed and
-  `$'...'` escapes decoded, or a glob that may match `git`. Such a call passes only as a plain command
-  line: literal words (quotes, backslashes, a leading `~`) joined by `&&`, `||`, `;`, `|` or newlines,
-  plain redirections, and here-documents whose body expands nothing (a quoted end word, or an unquoted one
-  whose body has no `$`, backtick or backslash; the end line must come). Not plain, and refused with
-  "write it plainly": `$` outside single quotes, backticks, `{ } ( )` outside quotes, a lone `&`, compound
-  commands, an unbalanced quote; programs that run a command string (`alias`, `eval`, `builtin`,
-  `command`, `exec`, `source`, `.`, `trap`, `watch`, `script`, `flock`, `su`, `sudo`, `busybox`, `xargs`,
-  `parallel`, a shell with an option or no script file, `env -S`, `find -exec`, `rg --pre`, `man -H/-P`,
-  `gh alias`); and text that reads as a git command (`git` then a space) handed to a program the guard
-  does not know, as an argument, a here-document or down a pipe (only git, gh and programs that never run
-  their arguments may take it). On plain lines the earlier option checks stay, plus: `push <remote> tag
-  <name>`, assignments and `export` of `GIT_*`, `PATH`, `HOME`, `CDPATH`, `XDG_CONFIG_HOME`, `BASH_ENV`,
-  `ENV` and `LD_PRELOAD`, `git config` other than a read (`--get*`, `--list`/`-l`, `get`, `list`),
-  `--exec-path=`, `submodule foreach`, `bisect run`, `filter-branch`, `--git-dir`/`--work-tree` on a push
-  or rebase, and more than 50 refspecs. `cd`, `pushd`, `popd`, `env -C/--chdir` and `git -C` are followed;
-  a `cd` that may fail or be skipped (after `||`, before `;`, a newline or `||`) keeps the directory
-  before it possible, so the push is checked in both; a `cd` in a pipeline, `cd -` and a glob are refused.
-  Text checks run on every refspec before any subprocess; the checked-out branch and the local refs (one
-  `git show-ref`) are read once per directory. The guard is a tripwire, not the boundary: the remote's
-  branch and tag protection is the real control, and the README says so with the remaining limits (names
-  built from pieces, scripts the agent writes and runs, the user's shell aliases, the repository's own
-  config). `git branch -f <base>`, `git update-ref refs/heads/<base>` and `git reset --hard` on the base
-  pass on purpose: they stay local, and a push of the base is refused. The identity and scenario checks
-  keep their own splitter (unchanged by this entry). Round 6: a Bash hook event that is not a JSON object
-  (truncated, not UTF-8) is refused when its text, decoded with replacement characters, names git and the
-  project has `.dev-loop.json`; `sort` is not a text program (`--compress-program` runs one), and the
-  text programs' comment says the file writers among them can still build a script run later. Round 7: a
-  `tool_input` that is not an object is read as the command, and any exception while handling an event
-  ends in a refusal when the raw text may name git and the project has `.dev-loop.json` (a test that
-  cannot fail: a decoded substring check). Without identities, scenarios or `factory`, `guard-role.sh`
-  passes non-Bash events before Python, so these refusals apply to Bash events there. This replaces the shell-grammar parts of the entry
-  above: here-document scanning, `$'...'` decoding, substitution expansion and `bash -c` unpacking no longer
-  decide the git check.
-- **Reason:** a blocklist over shell syntax leaks wherever the guard and bash read a construct
-  differently, and every round found another one. Refusing what the guard cannot read closes the whole
-  class; the loop's own git commands are already plain, and an agent told "write it plainly" can always
-  do so. The price is a false refusal of some harmless commands that name git, such as
-  `git commit -m "$(cat <<'EOF' ...)"` (use `git commit -F - <<'EOF'`) and `command -v git` (use
-  `which git`).
-- **Alternatives:** another round of blocklist fixes (the pattern of five rounds says it will leak again);
-  allowing the common `"$(cat <<'EOF' ... EOF)"` commit form as a special case (bash 3.2 reads parentheses
-  in such a body differently, so it would need its own rules); refusing every unknown program that gets
-  any word with `git` in it (refuses paths such as `~/git/project` and branch names like `fix/1-git-x`);
-  checking HEAD only in the directory after the last `cd` (misses `cd x || git push` and `cd x; git push`
-  when the `cd` fails).
+- **Decision:** five review rounds each found new ways to hide a git command in full shell syntax. After them,
+  the git check stops trying to read all of bash.
+  - A Bash call names git in two cases:
+    - Its text has `git` in any case (so `GIT_*` names too) once quotes, backslashes, braces, commas and line
+      continuations are removed and `$'...'` escapes decoded.
+    - It has a glob that may match `git`.
+  - Such a call passes only as a plain command line. A plain command line has only these parts:
+    - literal words (quotes, backslashes, a leading `~`) joined by `&&`, `||`, `;`, `|` or newlines;
+    - plain redirections;
+    - here-documents whose body expands nothing (a quoted end word, or an unquoted one whose body has no `$`,
+      backtick or backslash; the end line must come).
+  - These are not plain, and are refused with "write it plainly":
+    - `$` outside single quotes, backticks, `{ } ( )` outside quotes, a lone `&`, compound commands, an
+      unbalanced quote;
+    - programs that run a command string: `alias`, `eval`, `builtin`, `command`, `exec`, `source`, `.`,
+      `trap`, `watch`, `script`, `flock`, `su`, `sudo`, `busybox`, `xargs`, `parallel`, a shell with an option
+      or no script file, `env -S`, `find -exec`, `rg --pre`, `man -H/-P`, `gh alias`;
+    - text that reads as a git command (`git` then a space) handed to a program that the guard does not know,
+      as an argument, a here-document or down a pipe. Only git, gh and programs that never run their arguments
+      may take it.
+  - On plain lines the earlier option checks stay. These checks are added:
+    - `push <remote> tag <name>`;
+    - assignments and `export` of `GIT_*`, `PATH`, `HOME`, `CDPATH`, `XDG_CONFIG_HOME`, `BASH_ENV`, `ENV` and
+      `LD_PRELOAD`;
+    - `git config` other than a read (`--get*`, `--list`/`-l`, `get`, `list`);
+    - `--exec-path=`, `submodule foreach`, `bisect run`, `filter-branch`;
+    - `--git-dir`/`--work-tree` on a push or rebase, and more than 50 refspecs.
+  - `cd`, `pushd`, `popd`, `env -C/--chdir` and `git -C` are followed.
+    - A `cd` that may fail or be skipped (after `||`, before `;`, a newline or `||`) keeps the directory
+      before it possible. Thus the push is checked in both.
+    - A `cd` in a pipeline, `cd -` and a glob are refused.
+  - Text checks run on every refspec before any subprocess. The checked-out branch and the local refs (one
+    `git show-ref`) are read once per directory.
+  - The guard is a tripwire, not the boundary. The remote's branch and tag protection is the real control. The
+    README says so with the remaining limits (names built from pieces, scripts that the agent writes and runs,
+    the user's shell aliases, the repository's own config).
+  - `git branch -f <base>`, `git update-ref refs/heads/<base>` and `git reset --hard` on the base pass on
+    purpose. They stay local, and a push of the base is refused.
+  - The identity and scenario checks keep their own splitter (unchanged by this entry).
+  - Round 6:
+    - A Bash hook event that is not a JSON object (truncated, not UTF-8) is refused when its text, decoded
+      with replacement characters, names git and the project has `.dev-loop.json`.
+    - `sort` is not a text program (`--compress-program` runs one). The text programs' comment says that the
+      file writers among them can still build a script that runs later.
+  - Round 7:
+    - A `tool_input` that is not an object is read as the command.
+    - Any exception while the guard handles an event ends in a refusal when the raw text may name git and the
+      project has `.dev-loop.json`. The test of the raw text cannot fail: it is a decoded substring check.
+  - Without identities, scenarios or `factory`, `guard-role.sh` passes non-Bash events before Python. Thus
+    these refusals apply to Bash events there.
+  - This replaces the shell-grammar parts of the entry above. Here-document scanning, `$'...'` decoding,
+    substitution expansion and `bash -c` unpacking no longer decide the git check.
+- **Reason:** a blocklist over shell syntax leaks wherever the guard and bash read a construct differently,
+  and every round found another one. To refuse what the guard cannot read closes the whole class.
+  - The loop's own git commands are already plain. An agent told "write it plainly" can always do so.
+  - The price is a false refusal of some harmless commands that name git, such as
+    `git commit -m "$(cat <<'EOF' ...)"` (use `git commit -F - <<'EOF'`) and `command -v git` (use
+    `which git`).
+- **Alternatives:**
+  - Another round of blocklist fixes (the pattern of five rounds says that it will leak again).
+  - To allow the common `"$(cat <<'EOF' ... EOF)"` commit form as a special case. Bash 3.2 reads parentheses
+    in such a body differently, so it would need its own rules.
+  - To refuse every unknown program that gets any word with `git` in it. This refuses paths such as
+    `~/git/project` and branch names like `fix/1-git-x`.
+  - To check HEAD only in the directory after the last `cd`. This misses `cd x || git push` and
+    `cd x; git push` when the `cd` fails.
 
 ## 2026-11-09 — Reading the remote's branch and tag protection (#88)
 
-- **Decision:** `doctor.sh` reads, with plain `gh api` GETs, `branches/<base>/protection` (classic
-  protection; the 404 "Branch not protected" counts as none), `rules/branches/<base>?per_page=100` (the
-  rulesets that apply, each rule's ruleset read once for `current_user_can_bypass`) and
-  `rulesets?per_page=100` plus each active tag ruleset. The base is protected when the two sources together
-  give a pull request (`pull_request`, `update`, or classic `lock_branch`), no force push and no deletion;
-  classic protection counts only with `enforce_admins` on, and a ruleset the current login can bypass
-  (`always` or `exempt`; `never` and `pull_requests_only`, which still needs a PR, count) does not count.
-  A ruleset whose `current_user_can_bypass` is missing or has another value, and a base rule that names no
-  `ruleset_id`, are not credited and make a remaining gap "could not be checked". Release tags are protected
-  when active tag rulesets the login cannot bypass, whose `refs/tags/` patterns (or `~ALL`) include and do
-  not exclude `v1.0.0`, together restrict `creation`, `update` and `deletion`. An answer that is not the
-  expected JSON array or object, or a gap with a source that could not be read, is "could not be checked",
-  never "unprotected". Each call runs under a portable watchdog (gh in the background, `sleep; kill`) after
-  `DEV_LOOP_GH_TIMEOUT` seconds (default 10), whose own sleep is stopped with it; after one timeout no
-  further call is made. Only `github.repo`
-  or a `github.com` remote is checked, and nothing when `github.api_url` (one trailing `/` ignored) names
-  another host.
-- **Reason:** both protection mechanisms are in use; the rules endpoint is readable with read access while
-  classic protection needs admin. In solo mode the agent runs as the owner's login, usually an admin, so an
-  exemption for admins or for that login is no boundary. Creating a tag is what pushing a release tag
-  does, so a tag ruleset without the creation rule does not stop it. A fixed tag is the simplest test of a
-  glob. `timeout` is missing on stock macOS.
-- **Alternatives:** only rulesets (misses classic protection); MISSING for an unprotected remote (the loop
-  works without it; it is the owner's choice); `--paginate` (concatenated pages need merging; 100 rulesets
-  are plenty); querying a GitHub Enterprise host (links and API differ; left to a later ticket).
+- **Decision:** `doctor.sh` reads the protection with plain `gh api` GETs.
+  - It makes these reads:
+    - `branches/<base>/protection` is the classic protection. The 404 "Branch not protected" counts as none.
+    - `rules/branches/<base>?per_page=100` gives the rulesets that apply. Each rule's ruleset is read once for
+      `current_user_can_bypass`.
+    - `rulesets?per_page=100` is read, plus each active tag ruleset.
+  - The base is protected when the two sources together give a pull request (`pull_request`, `update`, or
+    classic `lock_branch`), no force push and no deletion.
+    - Classic protection counts only with `enforce_admins` on.
+    - A ruleset that the current login can bypass (`always` or `exempt`) does not count. `never` and
+      `pull_requests_only` count (the latter still needs a PR).
+    - A ruleset whose `current_user_can_bypass` is missing or has another value is not credited. A base rule
+      that names no `ruleset_id` is not credited. Both make a remaining gap "could not be checked".
+  - Release tags are protected when active tag rulesets together restrict `creation`, `update` and `deletion`.
+    Only rulesets that the login cannot bypass count, and only those whose `refs/tags/` patterns (or `~ALL`)
+    include and do not exclude `v1.0.0`.
+  - An answer that is not the expected JSON array or object, or a gap with a source that could not be read, is
+    "could not be checked", never "unprotected".
+  - Each call runs under a portable watchdog (gh in the background, `sleep; kill`) after `DEV_LOOP_GH_TIMEOUT`
+    seconds (default 10). The watchdog's own sleep is stopped with it. After one timeout no further call is
+    made.
+  - Only `github.repo` or a `github.com` remote is checked. Nothing is checked when `github.api_url` (one
+    trailing `/` ignored) names another host.
+- **Reason:** both protection mechanisms are in use. The rules endpoint is readable with read access, while
+  classic protection needs admin.
+  - In solo mode the agent runs as the owner's login, usually an admin. Thus an exemption for admins or for
+    that login is no boundary.
+  - To push a release tag is to create a tag. Thus a tag ruleset without the creation rule does not stop it.
+  - A fixed tag is the simplest test of a glob. `timeout` is missing on stock macOS.
+- **Alternatives:**
+  - Only rulesets (it misses classic protection).
+  - MISSING for an unprotected remote (the loop works without it; it is the owner's choice).
+  - `--paginate` (concatenated pages need merging; 100 rulesets are plenty).
+  - To query a GitHub Enterprise host (links and API differ; left to a later ticket).
 
 ## 2026-11-09 — Union merge for the append-only logs, off by default (#95)
 
