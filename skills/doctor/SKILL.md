@@ -32,7 +32,7 @@ these, then wait:
 - For the rules that `permissions.sh` adds: the last line of its dry run. That line is
   `! ${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh --apply` with the plugin's absolute path. The owner runs it
   in the session. The table calls it "the `!` apply line".
-- For other fixes: the rule to move.
+- For other fixes: the rule or the entry to move, change or delete.
 
 Common fixes:
 
@@ -45,10 +45,10 @@ Common fixes:
 | `MISSING git remote <name>` | Set `remote` in `.dev-loop.json`, or add the remote. |
 | `MISSING models.<agent>` | Use `inherit`, `haiku`, `sonnet`, `opus` or `fable`. |
 | `MISSING .claude/agents/<agent>.md shadows ...` | Do the `setup` skill's "Migrate a hand-built loop" step. |
-| `note project <event> hooks` | Compare them with the plugin's hooks. Remove copies (same step). |
+| `note project <event> hooks` | Compare them with the plugin's hooks. The owner deletes the entries that are copies (same step). |
 | `note <n> agent worktrees` | Remove the merged ones (same step). Ask first, and save uncommitted work. |
 | `note ... train/replay refs ..., ... merged branches still local` | Run `cleanup.sh` (dry run), then `--apply`. |
-| `note <n> local branches` | Run `cleanup.sh` (dry run): it classifies them. Delete closed or stale branches only on the user's OK. |
+| `note <n> local branches` | Run `cleanup.sh` (dry run): it classifies them. Delete closed or stale branches only on the user's OK, unless `factory` is `dark`. |
 | `note permissions: no .claude/settings.json` or `note permissions: no allow list` | Do the `setup` skill's Permissions step. Run `permissions.sh` (dry run). Then the owner runs `! ${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh --apply` (the dry run's last line, with the absolute path). |
 | `note permissions: the allow list lacks the project commands: ...` or `lacks <n> of the loop's rules` | `fast_check` or `checks` changed, or the plugin moved. The owner runs the `!` apply line that the note names. |
 | `MISSING worktrees: <dir> is outside the working directory and not in permissions.additionalDirectories` or `MISSING notes: <dir> ...` | The owner runs the `!` apply line that the line names. It adds the directory to `.claude/settings.local.json`. |

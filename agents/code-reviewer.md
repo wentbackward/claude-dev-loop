@@ -134,7 +134,8 @@ Severity is likelihood x impact:
 
 - **MUST-FIX**: a plausible failure with real impact (wrong behaviour, security, data loss, a broken
   contract). The blocking rules above are also MUST-FIX, each with the failure it names: secrets and safety,
-  data, the deeper checklist, false docs and cards, and the gate's own rules loosened without the user's OK.
+  data, the deeper checklist, false docs and cards, and, in collaborative mode, the gate's own
+  rules loosened without the user's OK.
 - **SHOULD-FIX**: a failure that is unlikely or of low impact.
 - **NIT**: no failure scenario (naming, wording, layout, style). Batch them; never block on them.
 

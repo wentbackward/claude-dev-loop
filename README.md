@@ -60,7 +60,7 @@ Do these steps in this sequence. Each step links to its details.
 | Platform | Support |
 |----------|---------|
 | Linux | Supported. |
-| macOS | Supported, with the differences below. |
+| macOS | Supported, with the differences below. Nobody has tested it on a real Mac yet. [#143](https://github.com/wentbackward/claude-dev-loop/issues/143) asks for help with that test. |
 | Windows | Native Windows is not supported. The plugin needs `bash` and Unix tools. |
 | WSL (Linux on Windows) | Not tested. No test in this repository covers it. The Linux requirements apply there. |
 
@@ -227,9 +227,11 @@ Both items are merged, and the commands operate on a new machine.
 
 **The spec and `docs.prd`:** `docs.prd` is an optional key in `.dev-loop.json`. It names the spec files again,
 for the optional [current-state docs](docs/current-state-docs.md). A PRD (product requirements document) is a
-spec for this purpose. With `docs.prd`, the loop compares the spec with the list of built features. It then
-makes tickets for the next part of the difference. Without `docs.prd`, the loop uses the spec that `CLAUDE.md`
-names.
+spec for this purpose. Without `docs.prd`, the loop uses the spec that `CLAUDE.md` names.
+
+When `docs` has at least one aspect, the loop compares the spec with the list of built features. It then makes
+tickets for the next part of the difference. Without an aspect, it makes all the tickets of the spec at the
+start.
 
 ## Set up a project
 
@@ -279,7 +281,9 @@ To start the loop, run `/dev-loop:dev-loop`, or say "work through the open ticke
 
 1. **Tickets.** The orchestrator makes one GitHub issue for each work item, with acceptance criteria and
    dependencies. The criteria describe behaviour. A criterion that is a file check or a `grep` is verified one
-   time, at review. It never becomes a permanent test.
+   time, at review. It never becomes a permanent test. When
+   [current-state docs](docs/current-state-docs.md) are on (at least one aspect), it makes the tickets in small
+   parts. Otherwise, it makes all the tickets of the spec at the start.
 2. **Implementers.** A maximum of 3 implementers work at the same time. Each one has one ticket and one
    worktree (branch `feat/<n>-<slug>`). It writes the failing tests, then the code. It runs only the
    targeted tests and the fast check (format and lint, which take seconds). It pushes the branch and writes a
@@ -326,7 +330,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | agent | `doc-auditor` | Compares the current-state docs and component cards with the code. Opens one ticket for each difference. Lists housekeeping in its report. Read-only. |
 | agent | `architect` | Reviews the architecture from the merge evidence. Proposes refactoring tickets and steps on the extraction ladder (from a clean layer, to a package, to a separate service). Read-only. |
 | agent | `scenario-writer` | Writes the holdout scenarios for a ticket, from the spec. These are user scenarios that the coding agents never see. See [Scenarios](docs/scenarios.md). |
-| agent | `scenario-judge` | Judges one holdout scenario against the running system. The gate runs it. Read-only. |
+| agent | `scenario-judge` | Judges one holdout scenario against the running system. The gate runs it. Never changes the project. Changes data only in the system that it judges and its fakes. |
 | hook | SessionStart (`session-start.sh`) | Shows the overdue, due and upcoming items of the [schedule](docs/schedule.md) when a session starts. |
 | hook | PreToolUse (`guard-role.sh`), the role guard | Refuses git commands that a stop condition forbids. With `targeted`, checks the arguments of targeted commands. With scenarios on, hides the scenario store from the coding agents. In identity mode, lets GitHub writes through only with the role of the agent. See [Permissions](docs/permissions.md). |
 | hook | PostToolUse (`format-on-edit.sh`) | Runs `format` on each edited file. |

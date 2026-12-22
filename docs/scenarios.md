@@ -166,14 +166,15 @@ The logs are in the logs directory (`paths.sh logs`):
 
 | Log | Contents |
 |-----|----------|
-| `train-scenarios.log` | The lines of the stage. You can forward them. |
+| `train-scenarios.log` | The lines of the stage. You can show them to the user. For the coding agents, see the warning below. |
 | `train-scenario-results.jsonl` | One line for each judge run: `scenario`, `run`, `sealed`, `valid`, and the `result` JSON of the judge or the `error`. |
 | `train-scenario-judge/` | The output of each judge run. |
 | `train-scenarios-run.log` | The output of `scenarios.run`. |
 
 **Warning: never show the last three logs, or the logs directory, to an implementer, a test-engineer or a
 code-reviewer.** They contain the evidence of the judge, the sealed ids and their results, and the output of
-the system. They are for the human. Forward only the `missing` text of a `scenario <id> unsatisfied` line.
+the system. They are for the human. From `train-scenarios.log`, forward only the `missing` text of a
+`scenario <id> unsatisfied` line.
 
 ### How the stage stops
 
@@ -231,9 +232,12 @@ makes a ticket and before the implementer starts. See the `dev-loop` skill, sect
   repository. Its brief limits it to the store, but its tools include Bash and Write, which could write in
   other locations.
 - **The issue** gets only the `id`, the title, `required`, and "new" or "changed" for each scenario. It never
-  gets the text. The user reviews and changes the scenarios in the store.
-- **A red scenario** goes back to the implementer as one line in user terms: the behaviour that was missing. A
-  sealed scenario is only counted.
+  gets the text or the result. Sealed scenarios are only a count. The user reviews and changes the scenarios
+  in the store.
+- **A red scenario** goes back to the implementer as one line in user terms: the behaviour that was missing.
+  The line never contains the id or the title, and does not say which scenario of the issue is red. Thus the
+  implementer corrects the behaviour, and does not fit the code to a scenario. A sealed scenario is only
+  counted.
 - **Isolation:** the orchestrator never puts the path of the store or the text of a scenario in the prompts of
   the coding agents. Their briefs never name the store, so they do not look for it. The smoke tests check the
   briefs.
@@ -276,8 +280,9 @@ stage. It also changes what the human reviews.
   unless `scenarios` is explicitly off.
 
 **To change to dark mode**, make a normal configuration change on a branch. The go-dark step of the `setup`
-skill checks the store and runs the `scenario-writer` for the open tickets. It records the change in
-`docs/DECISIONS.md`.
+skill first shows the closed and stale branches, because dark mode deletes them. If the user wants to keep one,
+the step stops there, and the project stays `collaborative`. Otherwise, the step checks the store and runs the
+`scenario-writer` for the open tickets. It records the change in `docs/DECISIONS.md`.
 
 The functions are `dl_factory` and `cfg_has` (`scripts/lib/common.sh`), and `dl_scenarios_setting` and
 `dl_scenarios_ready` (`scripts/lib/scenarios.sh`).

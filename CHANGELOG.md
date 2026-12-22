@@ -14,6 +14,19 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 - The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
   gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
   skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
+- The skills, the agent briefs and the docs no longer contradict each other (#139).
+  - In a migration, the owner deletes the duplicate hook entries in `.claude/settings.json`.
+  - When `docs` has at least one aspect, the loop creates tickets in small parts. Otherwise, it creates all of
+    them at the start.
+  - The feedback for a red scenario never names the scenario.
+  - In dark mode, the loop deletes the branch of a dropped ticket without a question.
+  - The go-dark step of `setup` shows the closed and stale branches first, because dark mode deletes them.
+  - The user's OK for a looser gate rule applies in collaborative mode.
+  - The `scenario-judge` can change data in the system under test and its fakes, and nowhere else.
+  - The `merge` skill lists every "kept local" reason and exit 2.
+  - The `gate` and `dev-loop` skills follow the new rules for stacked branches (#152).
+- The docs say how to read a cleanup bundle without its report, and give a second cause of merge exit 8 (#142).
+  The README says that nobody has tested macOS on a real Mac yet (#143).
 - Short README, reference pages under `docs/` (#122, #123, #124, #125, #126, #127, #128, #130). The README and
   its new reference pages use Simplified Technical English.
   - The README keeps the overview. It has a new quick start, the project prerequisites, the spec and its

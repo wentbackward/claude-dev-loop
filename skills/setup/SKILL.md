@@ -71,7 +71,8 @@ Skip any question whose answer you already have. Ask for:
      with the due and upcoming items of the durable schedule. Set `timezone` when the project's times follow
      another zone (a market's or a service's). Remove the block for a project with no time-bound work.
    - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `dark`, do step 3d
-     before the first gate.
+     before the first gate. Leave it out for now when the user wants to keep closed or stale branches (steps 3a
+     and 3d), or when the main checkout has no `.dev-loop.json` yet (step 3d).
    - `"worktrees_dir": "../<repo>-worktrees"` for a new project, with the repository's name for `<repo>`. The
      implementer worktrees go to `<dir>/<n>` and the gate to `<dir>/gate`. Step 4 lists this one directory in
      `permissions.additionalDirectories`, so auto mode edits there without a prompt. For an existing project,
@@ -149,7 +150,11 @@ The plugin replaces the copies. The project-specific knowledge in them stays.
    gate (checks, slots, memory cap, port variable, temp cleanup, setup commands) into `.dev-loop.json`.
 2. Inside the repository, on the setup branch:
    - Delete the shadowing agents.
-   - Delete the duplicate hooks and their `hooks` entries in `.claude/settings.json`.
+   - Retire the duplicate hooks. Their `hooks` entries in `.claude/settings.json` are the owner's step, as in
+     step 3: never edit that file yourself.
+     1. Show the owner the exact entries to delete.
+     2. Wait until the owner has deleted them.
+     3. Then delete the hook scripts that no entry uses any more.
    - Delete stale `.gitignore` lines for their state files.
    - Replace the `CLAUDE.md` workflow sections with the template's.
    - Tell the session in `CLAUDE.md` to work through the `dev-loop` skill, and not to write gate, merge, queue
@@ -165,9 +170,18 @@ The plugin replaces the copies. The project-specific knowledge in them stays.
         included). The `!` prefix runs it in the session as the owner. The git guard refuses a forced worktree
         removal from the agent.
      4. Run `git worktree prune`.
-   - Branches: run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run). Show the user the counts and the
-     closed and stale lists. Then run it with `--apply` (with `--include closed` / `--include stale` as they
-     agree). It saves every deleted tip to a bundle first.
+   - Branches: `--apply` saves every deleted tip to a bundle first.
+     1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh --verbose` (a dry run). Without `--verbose`, it prints at
+        most 40 lines of the lists.
+     2. Show the user the counts and the closed and stale lists. Ask which of the two lists to delete. A list
+        with a branch that they want to keep is declined.
+     3. If the user declines a list, do not set `"factory": "dark"` yet, and remove it if it is set. In dark
+        mode, every `--apply` deletes both lists without a question. Keep `collaborative` until the user has sorted
+        the branches. Then go dark with step 3d. Until then, scenarios are off without a `scenarios` block.
+     4. Run the dry run again. Its last line names the mode that `--apply` uses. After a declined list, continue
+        only when it says `collaborative factory`.
+     5. Run it with `--apply`. Add `--include closed` or `--include stale` only for a list that the user agreed
+        to delete.
 4. Record the migration in `docs/DECISIONS.md`: what was retired, and where the project specifics went.
 
 ## 3b. Current-state docs (propose; the user decides)
@@ -251,14 +265,21 @@ dependency inside those rules. The known violations only shrink: this is the rat
 The change from `collaborative` to `dark` is a normal config change on a branch (`chore: go dark`), with a
 `## Config` reason in its notes:
 
-1. Check the scenario store: `${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh scenarios` prints its path (outside every
+1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh --verbose` (a dry run) and show the user the full closed and
+   stale lists. In dark mode, the loop deletes these branches, and each branch that becomes closed or stale
+   later, without a question.
+   - If the user wants to keep one of them, stop here. Stay `collaborative` until they have sorted the branches.
+     Then start this step again.
+   - If the dry run stops with exit 2 because the main checkout has no `.dev-loop.json` yet, merge the setup in
+     `collaborative` first. Then start this step again.
+2. Check the scenario store: `${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh scenarios` prints its path (outside every
    worktree). Create it if it is missing. Keep an explicit `"scenarios": false` only if the user wants dark
    without scenarios.
-2. Run the `scenario-writer` agent (the `dev-loop` skill's section 1b) for each open ticket, so every ticket
+3. Run the `scenario-writer` agent (the `dev-loop` skill's section 1b) for each open ticket, so every ticket
    has its scenarios before it starts. At least one scenario must be `required: true`.
-3. Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must print `factory dark, scenarios on (...)` and no
+4. Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must print `factory dark, scenarios on (...)` and no
    `MISSING factory dark` line.
-4. Add an entry to `docs/DECISIONS.md`: the date, the switch to `dark`, why, and what the user now reviews
+5. Add an entry to `docs/DECISIONS.md`: the date, the switch to `dark`, why, and what the user now reviews
    (scenarios and outcomes instead of diffs).
 
 ## 4. Check and commit

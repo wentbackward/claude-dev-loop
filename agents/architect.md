@@ -51,8 +51,8 @@ The orchestrator gives you:
   - Tickets that touch many components (`scatter`) and files that change in every merge (`hotspot`) show
     where a boundary is missing.
   - Many review rounds and reopened tickets (`friction`) show code that is hard to change safely.
-- **Cycles and size.** Break the largest cycle first, at its weakest edge. Split a component that is over
-  its budget or grows fast along its responsibilities.
+- **Cycles and size.** Break the largest cycle first, at its weakest edge. Split along its
+  responsibilities a component that is over its budget or grows fast.
 
 ## What you propose
 
