@@ -42,6 +42,14 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     dropped it.
   - With scenarios, the `scenario-writer` switches off the scenarios of a dropped requirement that no ticket builds,
     or of a ticket that closes as not planned. It renames the file to `<name>.md.off` and deletes nothing.
+- `setup` checks for a linter and offers quality tools (#160).
+  - The new page [`docs/quality-tools.md`](docs/quality-tools.md) has the tools for Python, JavaScript, TypeScript,
+    Rust and Go: the commands, the place of each tool (`fast_check`, `checks` or periodic), when a tool is not worth
+    its cost, and how to start with old findings.
+  - When there is no linter, `setup` says so and proposes one. For a linter that exists, it shows the active rules
+    and offers more. It never removes a rule, and it installs nothing before the user agrees.
+  - All other tools are off by default. `setup` asks one question about them.
+  - `doctor.sh` prints a note when `fast_check` is not set. The exit status does not change.
 
 ## 0.11.0 — 2026-12-22
 

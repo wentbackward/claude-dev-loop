@@ -846,6 +846,7 @@ else
   ok "config $DL_CONFIG"
   if [ -n "$(json_get "" <"$DL_CONFIG")" ]; then ok "valid JSON"; else missing "valid JSON in $DL_CONFIG"; fi
   if [ "$(cfg_len checks)" -gt 0 ]; then ok "$(cfg_len checks) gate checks"; else missing "\"checks\" in $DL_CONFIG"; fi
+  [ -n "$(cfg fast_check "")" ] || optional "no fast_check: nothing runs a linter or a format check while agents work (the setup skill proposes one)"
   for option in parallel fail_fast; do
     case $(cfg "$option" false) in
       true | false) ;;

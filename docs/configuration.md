@@ -11,7 +11,7 @@ says that it is required. A key with a dot, such as `heavy.slots`, is a key insi
 |-----|---------|---------|
 | `base_branch` | `main` | The branch that all work merges into. |
 | `remote` | `origin` | The remote that receives the branches. |
-| `fast_check` | none | A check that takes seconds (format and lint). The Stop hook runs it. |
+| `fast_check` | none | A check that takes seconds (format and lint). The Stop hook runs it. Without it, `doctor.sh` prints a note. See [Quality tools](quality-tools.md#linter-rules). |
 | `targeted` | none | The command prefixes that implementers run while they work, for example `["go test ./", "pytest tests/", "make test"]`. Without the key, nothing changes. See [Targeted commands](permissions.md#targeted-commands). |
 | `format` | none | A command that formats one file. `{file}` is the quoted path. Without `{file}`, the path goes at the end. |
 | `format_extensions` | all | Format only files that end in one of these, for example `[".py"]`. |
@@ -23,7 +23,8 @@ says that it is required. A key with a dot, such as `heavy.slots`, is a key insi
 | `gate_setup` | none | A command that runs one time in the gate worktree, before the checks (for example `npm ci`). |
 | `deploy` | none | The deploy command that the orchestrator uses. |
 
-See [Gate options](gate-and-merge.md#gate-options).
+See [Gate options](gate-and-merge.md#gate-options), and [Quality tools](quality-tools.md) for the tools that you can
+put into `fast_check` and `checks`.
 
 ## Directories
 
