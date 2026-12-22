@@ -299,25 +299,13 @@ dl_merge_commits_file() {
   printf '%s/merge-commits.txt\n' "$DL_STATE"
 }
 
-# dl_check_gate_worktree DIR: end the script unless DIR is the top of a worktree of this repository and not the
-# main checkout. The gate resets and switches what is in it, so uncommitted work there would be lost.
-dl_check_gate_worktree() {
-  local top gate
-  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || dl_die "$1 exists but is not a git worktree"
-  [ "$(cd "$1" && dl_main_root)" = "$DL_ROOT" ] || dl_die "$1 is a worktree of another repository"
-  top=$(cd "$top" && pwd -P) || dl_die "cannot read the checkout of $1"
-  gate=$(cd "$1" && pwd -P) || dl_die "cannot read $1"
-  [ "$top" = "$gate" ] && [ "$gate" != "$(cd "$DL_ROOT" && pwd -P)" ] ||
-    dl_die "gate_worktree: $1 is part of the checkout $top, not a worktree of its own, and the gate would change" \
-      "the work there. Set gate_worktree to a path that does not exist: the gate creates it"
-}
-
 # dl_ensure_gate_worktree: create the gate worktree (detached at the base) if it does not exist yet.
 dl_ensure_gate_worktree() {
   local gate
   gate=$(dl_gate_dir)
   if [ -d "$gate" ]; then
-    dl_check_gate_worktree "$gate"
+    git -C "$gate" rev-parse --git-dir >/dev/null 2>&1 || dl_die "$gate exists but is not a git worktree"
+    [ "$(cd "$gate" && dl_main_root)" = "$DL_ROOT" ] || dl_die "$gate is a worktree of another repository"
   else
     git -C "$DL_ROOT" fetch -q "$DL_REMOTE" || dl_die "git fetch $DL_REMOTE failed"
     git -C "$DL_ROOT" worktree add -q --detach "$gate" "$DL_REMOTE/$DL_BASE" >/dev/null ||

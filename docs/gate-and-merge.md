@@ -119,8 +119,11 @@ More facts:
 - `merge-train.sh` records the full hash of each merge commit that it makes, in `merge-commits.txt` in the state
   directory (`paths.sh state`). The gate accepts exactly these commits, because their tree is a gated tree. On a
   different machine, or without this file, such a commit can stop the train.
-- The gate can fail to make the merge for a different reason, for example a file in the gate worktree that git does
-  not track. It then ends with exit 2 and prints the error of git. The branch does not need a rebase.
+- The gate makes the merges in a temporary worktree, `dev-loop-merge.*` in `TMPDIR`. It makes one only when a branch
+  has a merge commit to check, and removes it before the checks or when the gate stops. After `kill -9` it can stay:
+  delete the directory. git then removes the entry itself (`git worktree prune`, which `git gc` also runs).
+- git can fail to make the merge for a different reason, for example a full disk. The gate then ends with exit 2 and
+  prints the error of git. The branch does not need a rebase.
 - The train also stops when a later commit of the branch removed the change again.
 - The merge step does not need this check: it replays the gated commits, which contain no merge commit.
 

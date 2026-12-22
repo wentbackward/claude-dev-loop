@@ -47,7 +47,6 @@ dl_load_train_config --recorded "$1"
 command -v gh >/dev/null 2>&1 || dl_die "gh (GitHub CLI) is not installed"
 gate=$(dl_gate_dir)
 [ -d "$gate" ] || dl_die "no gate worktree at $gate (run gate-train.sh first)"
-dl_check_gate_worktree "$gate"
 train_file=$(dl_train_file)
 delete_branch=$(cfg merge.delete_branch true)
 delete_local=$(cfg merge.delete_local true)

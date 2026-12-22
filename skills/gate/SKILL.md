@@ -270,8 +270,7 @@ What to do:
 **Exit 2**: a configuration problem, or a git step that failed. The message names it. Common causes:
 
 - There is no `checks` in `.dev-loop.json`.
-- A file in the gate worktree is in the way of a checkout or a merge. Remove that file and run the gate again.
-- `gate_worktree` is the main checkout or a directory in it. Set a path that does not exist.
+- A file in the gate worktree is in the way of a checkout. Move that file and run the gate again.
 
 The gate runs in its own worktree (`gate_worktree`, default `<worktrees_dir>/gate` or `../<repo>-gate`),
 detached. It never touches the main checkout or the implementers' worktrees. It rebases branches only locally,

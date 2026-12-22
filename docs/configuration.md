@@ -29,7 +29,7 @@ See [Gate options](gate-and-merge.md#gate-options).
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `gate_worktree` | `../<repo>-gate`, or `<worktrees_dir>/gate` | The worktree of the gate. The first use creates it. The gate and the merge refuse the main checkout and a directory in it that is not a worktree of its own. |
+| `gate_worktree` | `../<repo>-gate`, or `<worktrees_dir>/gate` | The worktree of the gate. The first use creates it. |
 | `worktrees_dir` | none (siblings `../<repo>-<n>`) | One directory for the worktrees of the loop. See the notes below. |
 | `notes_dir` | `~/.dev-loop/<repo>/notes` | The notes files for the PRs, `pr-<branch with / as _>.md`. They are outside git, and all worktrees share them. |
 | `logs_dir` | `~/.dev-loop/<repo>/logs` | The logs of the gate. |

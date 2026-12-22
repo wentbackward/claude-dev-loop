@@ -17,8 +17,9 @@
 # a note for a branch that replays no commits. The replay leaves out merge commits: a merge commit that is not
 # what git makes of its parents (a new file, a solved conflict, "-s ours") stops the train and is named
 # ("TRAIN merge commit of <branch> has a change of its own: <commit> ..."), unless merge-train.sh made and recorded
-# it. When git cannot check out a branch or make a merge again for another reason, such as an untracked file in the
-# gate worktree, the gate ends with exit 2 and the error of git. Then it runs every check
+# it. The gate makes these merges in a temporary worktree of its own and removes it. When git cannot make a merge
+# for another reason, or cannot check out a branch (an untracked file in the gate worktree is in the way), the gate
+# ends with exit 2 and the error of git. Then it runs every check
 # of .dev-loop.json "checks" once on the top of the stack; heavy checks run through heavy.sh, so the
 # machine-wide slot limit and memory cap apply.
 #
@@ -96,10 +97,11 @@ printf '%s %s\n' "$$" "$*" >"$running_file"
 train_ended() {
   local result=error
   rm -f "$running_file" "${DL_UNION_ATTRIBUTES:-}"
+  dl_remove_merge_worktree
   case $1 in 0) result=green ;; 1) result=red ;; 3) result=conflict ;; esac
   dl_event gate train-ended rc="$1" result="$result"
 }
-DL_UNION_ATTRIBUTES="" # set below; never an inherited path for the trap to remove
+DL_UNION_ATTRIBUTES="" DL_MERGE_WORKTREE="" # set below; never inherited paths for the trap to remove
 trap 'train_ended $?' EXIT
 dl_event gate train-started pid="$$" branches="$*"
 # The stages' heavy.sh jobs name this gate in their events, so status.sh can tell them from other jobs.
@@ -113,7 +115,6 @@ cd "$gate" || exit 2
 
 git fetch -q --prune "$DL_REMOTE" || dl_die "git fetch $DL_REMOTE failed"
 git rebase --abort >/dev/null 2>&1
-git merge --abort >/dev/null 2>&1
 DL_UNION_ATTRIBUTES=$(dl_union_attributes) || dl_die "cannot write the attributes file for merge.union_files"
 git checkout -q --detach "$DL_REMOTE/$DL_BASE" || dl_die "cannot check out $DL_REMOTE/$DL_BASE"
 git for-each-ref --format='%(refname:strip=2)' refs/heads | while read -r ref; do # (a ref glob stops at "/")
@@ -150,9 +151,9 @@ for branch in "$@"; do
     dl_die "$DL_REMOTE/$branch does not exist (push the branch first)"
   source_head=$(git rev-parse "$DL_REMOTE/$branch")
   git branch -q -f "train-$branch" "$source_head"
+  git checkout -q "train-$branch" || dl_die "cannot check out $branch in the gate worktree $gate (see the git error above)"
   start=$(upstream_of "$branch")
   dl_report_merge_changes "$branch" "$start" "$source_head" "$DL_REMOTE/$DL_BASE" || stop_at "$branch"
-  git checkout -q "train-$branch" || dl_die "cannot check out $branch in the gate worktree $gate (see the git error above)"
   if ! dl_git_union rebase -q --onto "$base_ref" "$start" >/dev/null 2>&1; then
     dl_conflict_files "TRAIN"
     git rebase --abort >/dev/null 2>&1
@@ -168,6 +169,7 @@ for branch in "$@"; do
   records+="$branch $source_head $(git rev-parse HEAD) pending"$'\n'
   echo "stacked $branch -> $(git rev-parse --short HEAD)"
 done
+dl_remove_merge_worktree
 
 # shellcheck source=lib/reasons.sh
 . "$scripts_dir/lib/reasons.sh"

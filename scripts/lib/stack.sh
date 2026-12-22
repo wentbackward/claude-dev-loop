@@ -39,20 +39,37 @@ dl_report_replay() {
   [ "$(git rev-list --count "$4..$5")" -gt 0 ] || echo "NOTE $1 replays no commits: it adds nothing to the train"
 }
 
-# dl_merge_tree COMMIT OTHER...: the tree that git makes when it merges each OTHER into COMMIT; fails with 1 on a
-# conflict, and with 2 and the output of git when git cannot do the merge. It is a real merge that is not
-# committed, because "git merge-tree --write-tree" needs git 2.38. It leaves the gate worktree without changes.
+# dl_make_merge_worktree COMMIT: make the temporary worktree of this gate run (DL_MERGE_WORKTREE/tree), one time.
+# Merges go there and never into the gate worktree, which can hold work that is not committed.
+dl_make_merge_worktree() {
+  [ -z "$DL_MERGE_WORKTREE" ] || return 0
+  DL_MERGE_WORKTREE=$(mktemp -d "${TMPDIR:-/tmp}/dev-loop-merge.XXXXXX") || dl_die "cannot make a temporary directory"
+  git worktree add -q --detach "$DL_MERGE_WORKTREE/tree" "$1" >/dev/null || dl_die "cannot make a temporary worktree"
+}
+
+# dl_remove_merge_worktree: remove the temporary worktree and its entry in git, when this run made one. The second
+# --force is for an entry that is still locked, when a signal stops "git worktree add".
+dl_remove_merge_worktree() {
+  [ -n "$DL_MERGE_WORKTREE" ] || return 0
+  git worktree remove --force --force "$DL_MERGE_WORKTREE/tree" >/dev/null 2>&1
+  rm -rf "$DL_MERGE_WORKTREE"
+  DL_MERGE_WORKTREE=""
+}
+
+# dl_merge_tree COMMIT OTHER...: the tree that git makes when it merges each OTHER into COMMIT, in the temporary
+# worktree; fails with 1 on a conflict, and with 2 and the output of git when git cannot do the merge. It is a real
+# merge that is not committed, because "git merge-tree --write-tree" needs git 2.38.
 dl_merge_tree() {
-  local commit=$1 out rc=2
+  local commit=$1 tree="$DL_MERGE_WORKTREE/tree" out rc=2
   shift
-  if out=$(git checkout -q --detach "$commit" 2>&1); then
-    if out=$(git merge --no-ff --no-commit --no-verify-signatures --allow-unrelated-histories "$@" 2>&1); then
-      out=$(git write-tree 2>&1) && rc=0
-    elif [ -n "$(git ls-files --unmerged)" ] || git rev-parse -q --verify MERGE_HEAD >/dev/null; then
+  if out=$(git -C "$tree" checkout -q --force --detach "$commit" 2>&1); then
+    if out=$(git -C "$tree" merge --no-ff --no-commit --no-verify-signatures --allow-unrelated-histories "$@" 2>&1); then
+      out=$(git -C "$tree" write-tree 2>&1) && rc=0
+    elif [ -n "$(git -C "$tree" ls-files --unmerged)" ] ||
+      git -C "$tree" rev-parse -q --verify MERGE_HEAD >/dev/null; then
       out="" rc=1
     fi
   fi
-  git reset -q --hard
   printf '%s\n' "$out"
   return "$rc"
 }
@@ -68,9 +85,10 @@ dl_report_merge_changes() {
     [ -n "$commit" ] || continue
     grep -qxF -- "$commit" "$(dl_merge_commits_file)" 2>/dev/null && continue
     tree=$(git rev-parse "$commit^{tree}") || dl_die "cannot read the merge commit $commit of $1"
+    dl_make_merge_worktree "$commit"
     # shellcheck disable=SC2086  # one word for each parent
     made=$(dl_merge_tree $parents)
-    [ $? -ne 2 ] || dl_die "git cannot make the merge commit $commit of $1 again in the gate worktree: $made"
+    [ $? -ne 2 ] || dl_die "git cannot make the merge commit $commit of $1 again: $made"
     [ "$made" != "$tree" ] || continue
     echo "TRAIN merge commit of $1 has a change of its own: $(git log -1 --format='%h (%s)' "$commit")." \
       "The replay leaves out merge commits. Rebase the branch, and compare: git diff <old head> <new head>." \
