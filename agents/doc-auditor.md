@@ -39,6 +39,7 @@ The orchestrator gives you:
    - The entry of a closed ticket has moved to Features.
    - A feature in Features names the ticket that added it.
    - A PRD section whose work has all merged is marked done or archived.
+
    With `docs.prd`, also compare the PRD with Features and the tickets. An archived PRD section counts as a
    section. Put these in the PRD list of your report. Open no tickets for them, because only the user decides the
    intent:

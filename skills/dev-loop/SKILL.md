@@ -221,7 +221,7 @@ first. Then create or change the tickets. Write only what the user asked for.
 5. Select the branch:
    - **The first commit of the ticket's branch**, when all of these are true: one ticket builds the full change,
      the PRD needs no new section, and no other open ticket or branch needs the new text. For a feature, the same
-     commit changes Features (section 1a).
+     commit changes Features (section 1a). When the branch is already in work, use its next commit.
    - **Its own `docs/` ticket and branch**, in all other cases. Examples are a new feature, a change for several
      tickets, a requirement for later, and a dropped requirement that is not built. The tickets that build the
      change start after this branch merges.
@@ -232,13 +232,13 @@ first. Then create or change the tickets. Write only what the user asked for.
    and the user's reason. If the user gave no reason, say so. Do not invent one. Update `## Standing decisions`
    when the entry replaces a decision there.
 7. Then create, change or close the tickets. Continue a held ticket with its new text, and review its branch again.
-   A dropped feature that is built needs a ticket that removes it. With scenarios
-   (section 1b), a changed or dropped requirement also needs the `scenario-writer`. Give it the old and the new
-   text. It updates the scenarios of the old behaviour to what the user must now see.
+   A dropped feature that is built needs a ticket that removes it. With scenarios (section 1b), a changed or
+   dropped requirement also needs the `scenario-writer`. Give it the old and the new text. It updates the scenarios of the old behaviour to what the user must now see.
 
 **The `PRD:` line.** Each feature ticket names its section of the live PRD on a short line, for example
 `PRD: export`. Name the file too when `docs.prd` has more than one. Bug fixes, refactoring and maintenance have
-`PRD: none`, and do not change the PRD. A ticket without the line gets it before its implementer starts.
+`PRD: none`, and do not change the PRD. The `docs/` ticket of a PRD change names the section that it changes. A
+ticket without the line gets it before its implementer starts.
 
 **Before you close a ticket as not planned**, in every mode, look for its intent in the PRD on the base branch. A
 PRD change that is only in the ticket's branch goes away with that branch.

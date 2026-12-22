@@ -80,7 +80,7 @@ dependencies. If any of these is missing, do not guess. Ask the orchestrator in 
    - For a feature, your first commit changes Features to the intended state, and the planned entry moves to
      Features (the dev-loop skill's section 1a).
    - Change the PRD (`docs.prd`) only when the ticket has `## PRD change`. Then your first commit makes exactly
-     that change. Your own choices go to `docs/DECISIONS.md`, never to the PRD.
+     that change (the next commit, when the change comes while you work). Your own choices go to `docs/DECISIONS.md`, never to the PRD.
    - Check with `<plugin>/scripts/docs-check.sh <remote>/<base> HEAD <notes file>`. It is red for mapped code
      without a doc change, and for broken relative links in changed Markdown files.
 5b. **Component cards stay true.** Do this when the project configures `architecture` in `.dev-loop.json`.
