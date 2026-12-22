@@ -28,7 +28,7 @@ In grey and dark mode, it also shows
 `critical decisions: <n> not reported, <n> questions waiting`. It shows this line in each mode when one of the
 numbers is not 0. When a question waits, tell the user: some work waits for the answer.
 `${CLAUDE_PLUGIN_ROOT}/scripts/decisions.sh report` prints the entries. Do not mark them as reported here: only
-the session that runs the loop does that.
+the report at the stop of the loop does that.
 
 ## Report
 

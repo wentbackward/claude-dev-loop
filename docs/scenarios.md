@@ -306,6 +306,7 @@ They are not stop conditions: those stop the loop in all modes.
 |---------|--------------|
 | `decisions.sh add <kind> ticket=<n> what=... why=... alternative=... reverse=...` | Records a decision. `<kind>` is `gate`, `prd`, `architecture` or `cleanup`. All texts are necessary. `ticket` is optional. |
 | `decisions.sh ask <kind> ticket=<n> what=... recommend=...` | Records a question that waits for the user. `ticket`, `why` and `alternative` are optional. |
+| `... key=<text>` with `add` or `ask` | Records an entry only once for each key. `add` then says that the entry is there. `ask` refuses (exit 1), and prints the answer or that the question waits. |
 | `decisions.sh report` | Prints the decisions that are not reported, the command that marks them, and the questions that wait. Gate changes are at the top. If there are none, it says so in one line. |
 | `decisions.sh reported <id>...` | Marks these decisions as reported. An unknown id marks nothing (exit 1). |
 | `decisions.sh answer <id> <text>` | Records the answer to a question. The question then no longer waits. |
@@ -321,13 +322,15 @@ They are not stop conditions: those stop the loop in all modes.
   does not depend only on an agent. The gate cannot know if a change makes a rule weaker, so it records each
   change. Another gate run of the same head records nothing new. If the gate cannot record, it ends with exit 2
   and the train is not green.
-- **A looser architecture rule** in a card or in the baseline is not in that record. In grey mode, the
-  `code-reviewer` blocks it until the notes have the approval of the user. In dark mode, the implementer names it
-  in the notes, and the orchestrator records it.
+- **A looser architecture rule** in a card or in the baseline, and a weaker check in another file (a Makefile, a
+  linter configuration, a CI file), are not in that record. In grey mode, the
+  `code-reviewer` blocks them until the notes have the approval of the user. In dark mode, the implementer names
+  them in the notes, and the orchestrator records them.
+- **Only the report at the stop marks entries.** A session shows them at its start and marks nothing, because the
+  user may be away. The report at the stop repeats them.
 - **The SessionStart hook** prints the entries that are not reported and the questions that wait. It prints
   nothing when there are none, and never the command that marks them.
-  - In a new session (`startup`, `resume` or `clear`), it tells Claude to show them to the user. Only the session
-    that runs the loop marks them.
+  - In a new session (`startup`, `resume` or `clear`), it tells Claude to show them to the user.
   - After a compaction, or with an unknown source, they are only context. The run reports them when it stops.
   - If the file cannot be read, it says so and gives the path.
 - **`status.sh`** prints the two numbers (`decisions` in `--json`) in grey and dark mode, or when one of them is

@@ -5,19 +5,21 @@
 #
 # Usage: decisions.sh add <kind> [ticket=<n>] what=<text> why=<text> alternative=<text> reverse=<text> [key=<text>]
 #        decisions.sh ask <kind> [ticket=<n>] what=<question> recommend=<text> [why=<text>] [alternative=<text>]
+#                           [key=<text>]
 #        decisions.sh report | check
 #        decisions.sh reported <id>...
 #        decisions.sh answer <id> <text>
 #        decisions.sh list
 #
 # The kinds are gate, prd, architecture and cleanup. add records a decision and ask records a question; with
-# key, the same key again records nothing. report prints the decisions that are not reported (gate changes
-# first), the command that marks them, and the waiting questions, or one line when there are none; check prints the
-# entries without that command, and nothing when there are none (the SessionStart hook). Neither marks anything: reported marks exactly the decisions it is
-# given, after they were shown, so one that was recorded in between is not lost. answer ends a question. list
-# prints every entry with its state. Several writers can run at the same time. The gate (dark mode) and the
-# orchestrator write. Exit: 0, 1 no such decision or no such waiting question (nothing is written), 2 usage or
-# the file cannot be read or written.
+# key, the same key again records nothing: add says so (exit 0), ask refuses (exit 1) and prints the answer or
+# that the question waits. report prints the decisions that are not reported (gate changes first), the command
+# that marks them, and the waiting questions, or one line when there are none; check prints the entries without
+# that command, and nothing when there are none (the SessionStart hook). Neither marks anything: reported marks
+# exactly the decisions it is given, after they were shown, so one that was recorded in between is not lost.
+# answer ends a question. list prints every entry with its state. Several writers can run at the same time. The
+# gate (dark mode) and the orchestrator write. Exit: 0, 1 a question that was asked before, no such decision or
+# no such waiting question (nothing is written), 2 usage or the file cannot be read or written.
 set -u
 scripts_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/common.sh
@@ -55,7 +57,7 @@ need() {
 
 # record TYPE KIND KEY=VALUE...: append a decision or a question, once per key.
 record() {
-  local type=$1 kind=${2:-} pair id="" ticket="" what="" why="" alternative="" reverse="" recommend="" key=""
+  local type=$1 kind=${2:-} pair id="" ticket="" what="" why="" alternative="" reverse="" recommend="" key="" known
   case $kind in gate | prd | architecture | cleanup) ;; *) usage_error "the kind \"$kind\" is not gate, prd, architecture or cleanup" ;; esac
   shift 2
   for pair in "$@"; do
@@ -80,10 +82,13 @@ record() {
     need reverse "$reverse"
   fi
   if [ -n "$key" ]; then
-    id="key-$(printf '%s' "$key" | git hash-object --stdin)" || dl_die "git hash-object failed"
+    id="key-$(printf '%s' "$type $key" | git hash-object --stdin)" || dl_die "git hash-object failed"
     read_rows
-    if printf '%s\n' "$rows" | cut -f2 | grep -qxF -- "$id"; then
-      echo "already recorded: $id"
+    known=$(printf '%s\n' "$rows" | awk -F'\t' -v id="$id" '$2 == id {
+      print $1 ($5 == "-" ? "" : ", ticket #" $5) ($11 == "-" ? "" : ", answer: " $11) }')
+    if [ -n "$known" ]; then
+      [ "$type" = decision ] || no_entry "already asked: $known ($id)"
+      echo "already recorded: $known ($id)"
       return 0
     fi
   else
@@ -123,7 +128,7 @@ report() {
   if [ -n "$decisions" ]; then
     echo "critical decisions to report ($(printf '%s\n' "$decisions" | wc -l | tr -d ' ')), the most important first:"
     print_entries unreported
-    [ -n "${1:-}" ] || echo "after the user saw them, run: $scripts_dir/decisions.sh reported $(printf '%s\n' "$decisions" | paste -sd' ' -)"
+    [ -n "${1:-}" ] || echo "when the loop stops, and only after the user saw them, run: $scripts_dir/decisions.sh reported $(printf '%s\n' "$decisions" | paste -sd' ' -)"
   elif [ -z "${1:-}" ]; then
     echo "critical decisions: none to report"
   fi

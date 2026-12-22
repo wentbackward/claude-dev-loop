@@ -79,16 +79,21 @@ The orchestrator gives you:
        the diff contradicts, is a MUST-FIX. (Failure: the rules that judge every later branch change without
        anyone seeing why.)
      - Loosening the rules needs the user's OK in collaborative and grey mode (`factory` in the main checkout's
-       `.dev-loop.json`). Until the notes record the OK, it is a MUST-FIX. (Failure: a weaker gate merges what the user's gate would have stopped.) Loosening is: a
-       removed or weaker check, `true` for a command, a narrower docs `map` or fewer aspects, or a looser
-       `merge`, `cleanup`, `stop_gate`, `factory` or `identities`.
-     - A looser architecture rule is listed in `<plugin>/skills/dev-loop/SKILL.md`, section 8b, item 1. Compare
-       the cards and the baseline in the diff with that list, also when `arch-check.sh --loosened` prints
-       nothing.
-       - In grey mode, it needs the user's OK under `## Architecture`, and a reason alone is not sufficient.
-         Without the OK, it is a MUST-FIX. (Failure: the user never makes a decision that grey mode promises.)
-       - In dark mode, the notes must name it under `## Architecture`. If they do not, it is a MUST-FIX.
-         (Failure: the gate does not record card headers, so the user's report does not contain it.)
+       `.dev-loop.json`). Until the notes record the OK, it is a MUST-FIX. (Failure: a weaker gate merges what
+       the user's gate would have stopped.) Loosening is: a removed or weaker check, `true` for a command, a
+       narrower docs `map` or fewer aspects, or a looser `merge`, `cleanup`, `stop_gate`, `factory` or
+       `identities`.
+     - In grey and dark mode, look for the other looser rules of `<plugin>/skills/dev-loop/SKILL.md`, section
+       8b, item 1. Compare with that list:
+       - the cards, the baseline and `architecture` in `.dev-loop.json`, also when `arch-check.sh --loosened`
+         prints nothing;
+       - the files that a check uses: a Makefile target, a linter configuration, a CI file.
+
+       In grey mode, each one needs the user's OK in the notes (`## Architecture` or `## Config`), and a reason
+       alone is not sufficient. Without the OK, it is a MUST-FIX. (Failure: the user never makes a decision that
+       grey mode promises.) In dark mode, the notes must name each one there. If they do not, it is a MUST-FIX.
+       (Failure: the gate does not record it, so the user's report does not contain it.) Name each one in your
+       report.
      - The gate does not judge the first `.dev-loop.json` on a base (the setup branch), and it says so. When
        that file has `deploy` or `format` commands (or any other command), read it line by line, as you
        would a script that will run unattended.
@@ -142,7 +147,7 @@ Severity is likelihood x impact:
 - **MUST-FIX**: a plausible failure with real impact (wrong behaviour, security, data loss, a broken
   contract). The blocking rules above are also MUST-FIX, each with the failure it names: secrets and safety,
   data, the deeper checklist, false docs and cards, and, in collaborative and grey mode, the gate's own
-  rules loosened without the user's OK (in grey mode, also a looser architecture rule).
+  rules loosened without the user's OK (in grey mode, also a looser architecture rule or a weaker check in another file).
 - **SHOULD-FIX**: a failure that is unlikely or of low impact.
 - **NIT**: no failure scenario (naming, wording, layout, style). Batch them; never block on them.
 

@@ -13,12 +13,16 @@ dl_decisions_file() {
 
 # _dl_decisions_lock FILE: take the lock file. bash itself creates it exclusively (noclobber): the mkdir of some
 # systems can succeed for two processes at once. The file holds the pid of its writer. After 10 seconds, a waiter
-# removes the lock only when that process is gone (or never wrote its pid); after 30 seconds it gives up.
+# removes the lock only when that process is gone (or never wrote its pid); after 30 seconds it gives up, and
+# names the lock and its process.
 _dl_decisions_lock() {
   local tries=0 owner
   until (set -C && echo "$$" >"$1") 2>/dev/null; do
     tries=$((tries + 1))
-    [ "$tries" -lt 300 ] || return 1
+    if [ "$tries" -ge 300 ]; then
+      [ ! -e "$1" ] || dl_warn "the lock $1 is held by process $(cat "$1" 2>/dev/null); remove the file if that is not a dev-loop script"
+      return 1
+    fi
     if [ "$tries" -ge 100 ] && owner=$(cat "$1" 2>/dev/null); then
       if [ -z "$owner" ] || ! kill -0 "$owner" 2>/dev/null; then rm -f "$1"; fi
     fi

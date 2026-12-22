@@ -7750,9 +7750,9 @@ for source in "" compact other; do
 done
 for source in startup resume clear; do
   hook=$(dhook "$source")
-  expect "decisions: the hook of a new session ($source) has the user see the entries, and only the loop's session mark them" "3 1 1 0" \
+  expect "decisions: the hook of a new session ($source) has the user see the entries, and marks nothing at the start" "3 1 1 0" \
     "$(echo "$hook" | grep -cE '^[0-9]+\. ') $(echo "$hook" | grep -c 'Show the user') $(
-      echo "$hook" | grep -c 'Only the session that runs the loop marks') $(echo "$hook" | grep -c 'decisions\.sh reported')"
+      echo "$hook" | grep -c 'only the report at the stop marks') $(echo "$hook" | grep -c 'decisions\.sh reported')"
 done
 expect "decisions: neither the report nor the hook marks anything" "$out" "$(decide report)"
 
@@ -7786,6 +7786,20 @@ expect "decisions: an answered question no longer waits, and list keeps the answ
   "$(decide report | grep -c 'Remove the lint') $(decide list | grep -c '^answered .*Remove the lint check?.*no, keep it')"
 decide answer "$qid" again >/dev/null 2>&1
 expect "decisions: an answered question cannot be answered again" 1 $?
+# A question with a key is asked once: not while it waits, and not after the answer.
+ask_old() { decide ask cleanup ticket=26 what="Delete feat/26-old?" recommend=yes key="cleanup feat/26-old abc" 2>&1; }
+ask_old >/dev/null
+again=$(ask_old)
+rc=$?
+expect "decisions: the same question is refused while it waits, with its ticket" "1 1 1" \
+  "$rc $(echo "$again" | grep -c 'waiting.*#26') $(dheads | grep -c 'Delete feat/26-old')"
+decide answer "$(decide report | sed -n 's/.*decisions\.sh answer \([^ ]*\) .*/\1/p')" "no, I need it" >/dev/null
+again=$(ask_old)
+rc=$?
+expect "decisions: the same question is refused after its answer, with the answer" "1 1 0" \
+  "$rc $(echo "$again" | grep -c 'answered.*no, I need it') $(dheads | grep -c 'Delete feat/26-old')"
+decide add cleanup what="deleted feat/26-old" why=w alternative=a reverse=r key="cleanup feat/26-old abc" >/dev/null
+expect "decisions: a decision is recorded also when a question had the same key" 1 "$(dheads | grep -c 'deleted feat/26-old')"
 
 # Writers at the same time, with long text: every entry survives whole.
 long=$(printf '%020000d' 0)
@@ -7818,7 +7832,9 @@ dlock() {
     if _dl_decisions_lock "$1"; then echo taken; else echo "refused $(cat "$1")"; fi' "$plugin" "$dwork/lock"
 }
 expect "decisions: a waiter takes the lock of a dead writer, and never removes the lock of a live one" \
-  "taken refused $$" "$(dlock "$dead") $(dlock "$$")"
+  "taken refused $$" "$(dlock "$dead") $(dlock "$$" 2>/dev/null)"
+expect "decisions: a writer that gives up names the lock file and its process" 1 \
+  "$(dlock "$$" 2>&1 >/dev/null | grep -F "$dwork/lock" | grep -cw "$$")"
 
 # The gate, per mode: only dark records, once per change, and only for a green train.
 rm -f "$dfile"

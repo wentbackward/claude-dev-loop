@@ -8,7 +8,7 @@
 # blocks a session: exit 0.
 # The hook also runs after a compaction, in the middle of a run, when the user may be away. Thus only a source that
 # means a new session (startup, resume, clear) asks to show the entries; compact, an unknown or a missing source gives
-# them only as context for the report at the end of the run. No output names the command that marks them.
+# them only as context. Only the report at the stop marks entries, so no output names the command that does it.
 set -u
 hooks_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=../scripts/lib/common.sh
@@ -29,10 +29,10 @@ if [ -n "$decisions" ]; then
   else
     case $source in
       startup | resume | clear)
-        echo "Show the user the entries above first, and ask each waiting question again, with its recommendation. Only the session that runs the loop marks the decisions as reported (dev-loop skill, section 8b); another session, for example for the status, marks nothing."
+        echo "Show the user the entries above first. Do not mark them now: only the report at the stop marks entries (dev-loop skill, section 8b). For each waiting question, look on its ticket for an answer. Without one, ask it again, with its recommendation."
         ;;
       *)
-        echo "This is context for a run that continues. Do not mark these decisions as reported now: report them when the loop stops (dev-loop skill, section 8b). The questions still wait for the user."
+        echo "This is context for a run that continues. Do not mark these decisions now: report them when the loop stops (dev-loop skill, section 8b). The questions still wait for the user."
         ;;
     esac
   fi
