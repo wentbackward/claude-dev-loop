@@ -2872,20 +2872,33 @@ status=$?
 case "$status $out" in "2 usage: guard-diff.py"*) pass "guard-diff: without arguments it prints its usage and exits 2" ;;
   *) fail "guard-diff: without arguments: $status $out" ;; esac
 # #153: an escape without its digits (\x, \u or \U before other text) after a $' stopped the reader with a
-# ValueError, also in the text of a quoted here-document. It is literal text, as in bash.
+# ValueError, also in the text of a quoted here-document. Such text is data when no shell runs it.
 gpassed "$gg/proj-1" "cat > notes.txt <<'EOF'
-Shell strings: \$'\\x', \$'\\xZZ', \$'\\u', \$'\\U+0067'; it's text with one quote.
+Shell strings: \$'\\x', \$'\\xZZ', \$'\\u', \$'\\0y'; it's text with one quote.
 Never run git push origin main.
 EOF
-python3 check.py notes.txt" "echo \$'\\xzz'"
-# A name written with braces (\x{67}) or cut by a NUL escape is still git.
-grefused "$gg/proj-1" "\$'\\x{67}it' push origin main" "gi\$'\\x{}y't push origin main" \
-  "gi\$'\\0\\'y't push origin main" "echo \$'\\xzz'; git push origin main"
+python3 check.py notes.txt"
+# A \$'...' string that a NUL escape may end early can hide git: the call is refused, also in text that another
+# program may run, and also when it hides nothing (echo).
+grefused "$gg/proj-1" "\$'\\x{67}it' push origin main" "gi\$'\\0\\'y't push origin main" "echo \$'\\xzz'" \
+  "echo \`gi\$'\\0\$'t push origin main\`" "ssh host \"gi\\\$'\\0y't push origin main\"" "ssh host <<'EOF'
+gi\$'\\0y't push origin main
+EOF" "echo \"gi\\\$'\\0y't push origin main\" | ssh host"
+# The full word \$'\0' hides nothing; joined to letters, also by line continuations, it does.
+gpassed "$gg/proj-1" "find . -print0 | while IFS= read -r -d \$'\\0' f; do echo \"\$f\"; done" \
+  "read -r -d \$'\\x00' f" "read -r f -d \$'\\000'"
+grefused "$gg/proj-1" "gi\\
+\$'\\0'\\
+t push origin main" "gi\$'\\0't push origin main"
+# A \$ that ends a quoted pattern is no glob for git.
+gpassed "$gg/proj-1" "for f in *.md; do grep -n 'g*\$' \"\$f\"; done" "for f in *.md; do grep -n '*t\$' \"\$f\"; done"
 printf '{"guard": false, "identities": {"implementer": {"type": "token"}}}\n' >"$gg/ids.json"
 expect "identity guard: a push with git spelled as a braces escape is refused" 2 \
   "$(gguard "$gg/proj-1" "\$'\\x{67}it' push -u origin HEAD" "$gg/ids.json")"
 expect "identity guard: a merge with gh spelled with a \$\"...\" string is refused" 2 \
   "$(gguard "$gg/proj-1" "g\$\"h\" pr merge 1" "$gg/ids.json")"
+expect "identity guard: a merge with gh hidden by a NUL escape in nested text is refused" 2 \
+  "$(gguard "$gg/proj-1" "((g\$'\\x{}\$'h pr merge 1) )" "$gg/ids.json")"
 expect "identity guard: \"\$var\" and \$\"text\" arguments still pass" 0 \
   "$(gguard "$gg/proj-1" "gh pr view \"\$n\" && echo \$\"a text\" \"5\$\"" "$gg/ids.json")"
 gmessage() { # gmessage COMMAND_JSON CWD_JSON -> what the guard prints for that Bash call, then its status
@@ -2901,6 +2914,9 @@ case $out in *private-text*) fail "git guard: the refusal after an internal erro
   *"cannot check this tool call (TypeError)"*"Write tool"*"ask the owner"*"status=2")
     pass "git guard: an internal error refuses the call and says how to write it" ;;
   *) fail "git guard: the refusal after an internal error does not explain itself: $out" ;; esac
+case $(gmessage '"gi$\"t\" push origin main"' '["x"]') in *"cannot check this tool call"*"status=2")
+    pass "git guard: an internal error refuses a call that spells git with a \$\"...\" string" ;;
+  *) fail "git guard: an internal error lets a call pass that spells git with a \$\"...\" string" ;; esac
 # Many refspecs and long commands: the text checks come first, refspecs are capped and the hook ends quickly.
 specs=$(awk 'BEGIN { for (i = 0; i < 6000; i++) printf "feat/r%d ", i }')
 start=$(date +%s)
@@ -2925,6 +2941,9 @@ expect "git guard: a \\u escape does not hide git from the fast path" 2 \
     CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
 expect "git guard: a \$\"...\" string does not hide git from the fast path" 2 \
   "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "gi$\\"t\\" push origin main"}}' "$work/p71" |
+    CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
+expect "git guard: a hidden name in an eval string does not pass the fast path" 2 \
+  "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "eval gi$\\\\'"'"'\\\\\\\\0y\\\\'"'"'t push origin main"}}' "$work/p71" |
     CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
 # A Bash call without git in it starts no git process (the hook stays cheap).
 mkdir -p "$gg/spy" && printf '#!/bin/sh\necho "$*" >>"%s"\nexec "%s" "$@"\n' "$gg/spy.log" "$(command -v git)" >"$gg/spy/git" &&
