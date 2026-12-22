@@ -71,9 +71,9 @@ you schedule such work:
 3. Comment the time on the ticket (`gh issue comment <n> --body "Scheduled for <time> <zone>: <what>"`; in
    identity mode through `as-role.sh orchestrator`).
 4. When it is done, run `schedule.sh done <line>` (or `done '#<ticket>'` for all of a ticket's items).
-5. The owner's daily timer files an open issue labelled `scheduled-due`
-   (`schedule.sh check --overdue --issue`, README "Daily overdue safety net"). Do its items first, mark each
-   done, then close the issue.
+5. When an open issue labelled `scheduled-due` exists (filed by the owner's daily timer), do its items first,
+   mark each done, then close the issue. The timer runs `schedule.sh check --overdue --issue` (README "Daily
+   overdue safety net").
 
 Future work with no time and no plan stays in the spec as pending, not as a parked ticket. A ticket exists
 only for work that is planned or scheduled.
@@ -169,7 +169,8 @@ Report: per scenario the file, id, title, required, and new or changed; the open
   (`run_in_background`), verify its first output, and continue with other work. You are notified when it ends.
   The heartbeat (section 2a) wakes you if it hangs.
 - Record your steps in the event log with `${CLAUDE_PLUGIN_ROOT}/scripts/event.sh <event> [key=value ...]`.
-  Then `/dev-loop:status` can tell waiting from stalled without waking you. Record these events:
+  Then `/dev-loop:status` can tell waiting from stalled without waking you. The gate, the merge and `heavy.sh`
+  record their own steps. Record events such as these:
   - `agent-started ticket=<n>` when an agent starts, and `agent-reported ticket=<n>` when its report comes. An
     agent started and not reported keeps the verdict `working`.
   - `review-round ticket=<n> round=<r>` for each review round.
@@ -177,7 +178,6 @@ Report: per scenario the file, id, title, required, and new or changed; the open
     wait ends by itself once that gate's result or the merge of its branches is recorded.
   - `idle detail="nothing in flight"` at the end of a session or after a release, with nothing in flight. It
     ends every agent in flight. It leaves worktrees that did not change since then out of the verdict.
-  - The gate, the merge and `heavy.sh` record their own steps.
 
 ## 2a. Heartbeat: the stall watchdog (`watchdog` in `.dev-loop.json`)
 
@@ -439,8 +439,9 @@ when the audit runs:
 
 - **Planned rows** to move to Features (ticket closed as completed) or to remove (closed as not planned, no
   ticket number, no such ticket).
-- **Stale tickets** (open longer than `docs.planned_max_days` with no loop branch): you close each as not
-  planned, with a comment that says why, before the maintenance ticket starts.
+- **Stale planned tickets** (the ticket of a planned row, open longer than `docs.planned_max_days` with no
+  loop branch): you close each as not planned, with a comment that says why, before the maintenance ticket
+  starts.
   - In collaborative mode, do this with the user's OK. In dark mode (section 8a), do it without asking. This
     is the same rule as cleanup's closed and stale branches.
   - The ticket's row goes in the maintenance branch.
