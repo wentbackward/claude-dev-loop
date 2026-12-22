@@ -1423,128 +1423,161 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 
 ## 2026-11-09 — Union merge for the append-only logs, off by default (#95)
 
-- **Decision:** `merge.union_files` (literal paths from the repository root) is off by default (`[]`); a
-  project lists its logs to turn it on. The gate's stacking and the merge replay run their rebase with
-  `git -c core.attributesFile=<temporary file> -c merge.dl-union.driver=...`; the file holds
-  `/<path> merge=dl-union` for each listed path, followed by the user's own global attributes file
-  (`core.attributesFile`, else the XDG default), so the user's attributes still apply and a driver they set
-  for a listed file wins. The repository's `.gitattributes` and `info/attributes` rank above any
-  `core.attributesFile` in git, so a driver they set wins too. The file is removed when the script exits.
-- **Driver:** git calls a custom driver for every file both sides changed, conflicting or not, so
-  `scripts/union-merge.sh` first runs plain `git merge-file --diff-algorithm=histogram`; when that is clean
-  its result is used, exactly as without the option (git's own merge in a rebase, merge-ort, diffs with
-  histogram; merge-file's default myers decides some merges the other way in both directions) (a change both sides made the same way is kept once, but only when git merges the
-  file without a conflict; the same change next to each side's own entry is a conflict and stops). Only
-  a merge with conflicts takes `git merge-file --diff3` (diff3 style keeps each conflict hunk whole: git
-  does not refine it the way it refines `merge=union` hunks), and only when every conflict hunk's base
-  part is empty (both sides only added lines) is it resolved, as ours (in a rebase: the base) then theirs
-  (the branch). A hunk with a base part (a side changed or deleted existing lines: an amended entry next to
-  a prepended one, a delete against a modify, overlapping edits) is a conflict (exit 1): keeping both
-  parts would bring back lines one side removed or keep an old and an amended line side by side. Any
-  failure of the driver (awk, merge-file, mktemp) is a conflict too, and the file is left unchanged:
-  merge-file takes `--diff-algorithm` from git 2.43 on, and an older git refusing it stops the merge
-  rather than fall back to myers (a different diff would break the "as without the option" promise). An
-  add/add (an empty base, both sides creating the file with different content) is a conflict, as no
-  existing entry anchors the order. The marker scan must print `clean` with status 0, so an awk failure
-  with any status stops. The
-  guarantee: the output of each kept hunk is its ours part, then its theirs part; outside the hunks the
-  result is git's diff3 merge. The line-count check of the first version is dropped: it
-  stopped merges that git does cleanly (the same change to a line on both sides) and could still miss a
-  fold. Files with a line starting with 32 of one marker character are a conflict (the driver could not
-  tell the markers apart); a CR before the line end is ignored when markers are matched, so CRLF files
-  work. In a merge with conflicts the result ends with a newline. Entries with spaces, wildcards, a
-  backslash or a leading `!` or `#` are skipped with a warning.
-- **Reason:** CLAUDE.md requires every option to be off or backwards compatible by default; a default list
-  would turn conflicts that stop the train today into merges in every existing project. git's own
-  `merge=union` uses zealous refinement and silently folds lines that two entries share (`- **Alternatives:**
-  none.`, blank separators), so it is not used. The merge replay uses the same driver, so the replayed tree
-  still equals the gated one.
-- **Alternatives:** the issue's default list when the files exist (changes behaviour without a key); git's
-  `merge=union` plus a line-count check afterwards (stops on most decisions entries, which share lines, and
-  on same-change merges git does cleanly);
-  writing `.git/info/attributes` or a driver into the git config (changes the repository's state).
+- **Decision:** `merge.union_files` (literal paths from the repository root) is off by default (`[]`). A
+  project lists its logs to turn it on.
+  - The gate's stacking and the merge replay run their rebase with
+    `git -c core.attributesFile=<temporary file> -c merge.dl-union.driver=...`.
+  - The file holds `/<path> merge=dl-union` for each listed path, followed by the user's own global attributes
+    file (`core.attributesFile`, else the XDG default). Thus the user's attributes still apply, and a driver
+    that they set for a listed file wins.
+  - The repository's `.gitattributes` and `info/attributes` rank above any `core.attributesFile` in git. Thus
+    a driver that they set wins too.
+  - The file is removed when the script exits.
+- **Driver:** git calls a custom driver for every file that both sides changed, conflicting or not. So
+  `scripts/union-merge.sh` first runs plain `git merge-file --diff-algorithm=histogram`.
+  - When that is clean, its result is used, exactly as without the option. Git's own merge in a rebase,
+    merge-ort, diffs with histogram. merge-file's default myers decides some merges the other way in both
+    directions.
+  - A change that both sides made the same way is kept once, but only when git merges the file without a
+    conflict. The same change next to each side's own entry is a conflict and stops.
+  - Only a merge with conflicts takes `git merge-file --diff3`. The diff3 style keeps each conflict hunk
+    whole: git does not refine it the way it refines `merge=union` hunks.
+  - Such a merge is resolved only when every conflict hunk's base part is empty (both sides only added lines).
+    The result is ours (in a rebase: the base), then theirs (the branch).
+  - A hunk with a base part is a conflict (exit 1). There, a side changed or deleted existing lines: an
+    amended entry next to a prepended one, a delete against a modify, overlapping edits. To keep both parts
+    would bring back lines that one side removed, or keep an old and an amended line side by side.
+  - Any failure of the driver (awk, merge-file, mktemp) is a conflict too, and the file is left unchanged.
+    merge-file takes `--diff-algorithm` from git 2.43 on. An older git that refuses it stops the merge and
+    does not fall back to myers (a different diff would break the "as without the option" promise).
+  - An add/add (an empty base, both sides create the file with different content) is a conflict, as no
+    existing entry anchors the order.
+  - The marker scan must print `clean` with status 0, so an awk failure with any status stops.
+  - The guarantee: the output of each kept hunk is its ours part, then its theirs part. Outside the hunks, the
+    result is git's diff3 merge.
+  - The line-count check of the first version is dropped. It stopped merges that git does cleanly (the same
+    change to a line on both sides) and could still miss a fold.
+  - Files with a line that starts with 32 of one marker character are a conflict (the driver could not tell
+    the markers apart).
+  - A CR before the line end is ignored when markers are matched, so CRLF files work. In a merge with
+    conflicts, the result ends with a newline.
+  - Entries with spaces, wildcards, a backslash or a leading `!` or `#` are skipped with a warning.
+- **Reason:** CLAUDE.md requires every option to be off or backwards compatible by default. A default list
+  would turn conflicts that stop the train today into merges in every existing project.
+  - git's own `merge=union` uses zealous refinement and silently folds lines that two entries share
+    (`- **Alternatives:** none.`, blank separators), so it is not used.
+  - The merge replay uses the same driver, so the replayed tree still equals the gated one.
+- **Alternatives:**
+  - The issue's default list when the files exist (it changes behaviour without a key).
+  - git's `merge=union` plus a line-count check afterwards. This stops on most decisions entries, which share
+    lines, and on same-change merges that git does cleanly.
+  - To write `.git/info/attributes` or a driver into the git config (it changes the repository's state).
 
 ## 2026-11-09 — Targeted commands: allowlisted runner forms, argv checked by the guard (#72)
 
 - **Decision:** `targeted` entries must start with an accepted runner form from one table in
-  `hooks/guard-role.py` (`go test`, `go vet`, `gofmt`, `pytest`, `python -m pytest`, `python3 -m pytest`,
-  `uv run pytest`, `npm`/`pnpm`/`yarn` `test` and `run <script>`, `cargo test`, `cargo fmt`, `make <target>`,
-  `ruff check`/`format`, `uv run ruff check`/`format`), each with a small safe-flag list (the README lists
-  them). `permissions.sh` asks the guard (`guard-role.py --targeted-check`) which entries are accepted, so
-  the table has one home, and writes `Bash(<prefix> *)` (`Bash(<prefix>*)` after a trailing `/`); no ask
-  rules for runner options. Without python3 no entry is written, since the guard is what makes the
-  wildcard safe. The guard checks every simple command whose argv starts with the form of an accepted
-  entry, not only those that start with the configured prefix: the allow rule matches text, the guard
-  sees argv, and the superset covers whatever Claude Code's matcher does with quotes. Flags match only
-  exactly as listed (abbreviations and bundles of unlisted letters are refused); `--` is refused; plain
-  arguments may not start with `-`/`+`, hold `=`, blanks or control characters, or be unquoted globs, and
-  paths must stay inside the worktree the command runs in. A variable before the runner, `env`, a
-  runner under `xargs`/`command`/a shell, a `cd` outside the worktree, an output redirection outside it
-  and a line naming a runner that is not plain are refused. The project's exact `fast_check` and `checks`
-  commands pass as written (they have exact rules). The check runs with `"guard": false` too, and a crash
-  while checking refuses the call in a loop project. Doctor notes wildcard allow rules for runners,
-  interpreters and destructive git subcommands from sample commands (so `Bash`, `go:*` and `go *` are all
-  found) and any other wildcard after a runner's name, except the rules written for accepted entries.
-  Review round 2: `make` takes one target (a second would run one nobody listed); the word after `make`
-  or `npm run` in an entry must be a plain name; a word or flag value starting with `@` is refused for
-  every runner (pytest expands response files; the others gain nothing from it); a line that runs a
-  targeted runner may not also `export`, `declare`, `typeset`, `readonly`, `local`, `set -a`/`-o allexport`
-  or make a bare assignment; the exact configured commands get the directory and redirection checks; the
-  config is read from `DEV_LOOP_CONFIG` or the project directory first, so a project without `targeted`
-  starts no git process, and one that holds `"targeted"` but does not parse checks every form.
-  Review round 3: in a line that runs a targeted runner, every program that runs a command or changes the
-  shell indirectly (the guard's RUNNERS: `builtin`, `command`, `eval`, `exec`, `source`, `.`, ...) is
-  refused whatever its arguments, and `read`, `mapfile`/`readarray`, `getopts`, `let`, `hash` and
-  `printf -v` count as variable setters. `--` stays refused except for a small test-harness list after
-  `cargo test --` (plain filter words too) and `go test -args` (`-test.v`, `-test.run`, `-test.count`, no
-  plain words); a flag that takes a value must get one.
-  Review round 4: a flag value given as its own word may not start with `-` or `+`, for every runner
-  (pytest scans every argument for `-p` before its parser, cargo may read the word as its own option);
-  an attached value (`-k=-slow`, `-kEXPR`) may. `go test` and `go vet` packages must be relative paths
-  (`.`, `..`, `./x`, `../x`), not import paths, which may run the standard library's or a dependency's
-  tests outside the worktree. `--test-threads` after `cargo test --` takes a count from 1 to 256. The
-  README states that only the same line is checked because each Bash call starts in a fresh shell, and
-  that variables from the user's profile reach the runners (a limit like the config files).
-- **Reason:** review round 1 showed that ask rules over the command text cannot protect a runner
-  wildcard: abbreviations, quoting, tabs and options no list names get through, as in #71. An allowlist
-  checked on the parsed argv closes the class; small explicit lists keep it reviewable. Checking the whole
-  runner form refuses some commands the allow rule would not have matched (they would have asked); that
-  is the safe direction, and the refusal says to ask the owner.
-- **Alternatives:** the round-1 design (allow rule plus ask rules for known dangerous options; leaks);
-  checking only commands that start with the configured prefix (depends on how Claude Code matches quoted
-  text); a separate data file for the table read by bash and Python (two parsers of one format); honouring
-  `"guard": false` for this check (it would leave the written wildcards unguarded).
+  `hooks/guard-role.py`.
+  - The forms are `go test`, `go vet`, `gofmt`, `pytest`, `python -m pytest`, `python3 -m pytest`,
+    `uv run pytest`, `npm`/`pnpm`/`yarn` `test` and `run <script>`, `cargo test`, `cargo fmt`,
+    `make <target>`, `ruff check`/`format`, `uv run ruff check`/`format`. Each has a small safe-flag list (the
+    README lists them).
+  - `permissions.sh` asks the guard (`guard-role.py --targeted-check`) which entries are accepted, so the
+    table has one home. It writes `Bash(<prefix> *)` (`Bash(<prefix>*)` after a trailing `/`). It writes no
+    ask rules for runner options.
+  - Without python3 no entry is written, since the guard is what makes the wildcard safe.
+  - The guard checks every simple command whose argv starts with the form of an accepted entry, not only those
+    that start with the configured prefix. The allow rule matches text, and the guard sees argv. The superset
+    covers whatever Claude Code's matcher does with quotes.
+  - Flags match only exactly as listed (abbreviations and bundles of unlisted letters are refused). `--` is
+    refused.
+  - Plain arguments may not start with `-`/`+`, hold `=`, blanks or control characters, or be unquoted globs.
+    Paths must stay inside the worktree that the command runs in.
+  - These are refused:
+    - a variable before the runner, or `env`;
+    - a runner under `xargs`/`command`/a shell;
+    - a `cd` outside the worktree, or an output redirection outside it;
+    - a line that names a runner and is not plain.
+  - The project's exact `fast_check` and `checks` commands pass as written (they have exact rules).
+  - The check runs with `"guard": false` too. A crash while checking refuses the call in a loop project.
+  - Doctor notes wildcard allow rules for runners, interpreters and destructive git subcommands from sample
+    commands (so `Bash`, `go:*` and `go *` are all found). It also notes any other wildcard after a runner's
+    name, except the rules written for accepted entries.
+  - Review round 2:
+    - `make` takes one target (a second would run one that nobody listed). The word after `make` or `npm run`
+      in an entry must be a plain name.
+    - A word or flag value that starts with `@` is refused for every runner (pytest expands response files;
+      the others gain nothing from it).
+    - A line that runs a targeted runner may not also `export`, `declare`, `typeset`, `readonly`, `local`,
+      `set -a`/`-o allexport` or make a bare assignment.
+    - The exact configured commands get the directory and redirection checks.
+    - The config is read from `DEV_LOOP_CONFIG` or the project directory first. Thus a project without
+      `targeted` starts no git process. A project whose config holds `"targeted"` but does not parse checks
+      every form.
+  - Review round 3:
+    - In a line that runs a targeted runner, every program that runs a command or changes the shell indirectly
+      is refused, whatever its arguments (the guard's RUNNERS: `builtin`, `command`, `eval`, `exec`, `source`,
+      `.`, ...).
+    - `read`, `mapfile`/`readarray`, `getopts`, `let`, `hash` and `printf -v` count as variable setters.
+    - `--` stays refused except for a small test-harness list after `cargo test --` (plain filter words too)
+      and `go test -args` (`-test.v`, `-test.run`, `-test.count`, no plain words).
+    - A flag that takes a value must get one.
+  - Review round 4:
+    - A flag value given as its own word may not start with `-` or `+`, for every runner. Pytest scans every
+      argument for `-p` before its parser, and cargo may read the word as its own option. An attached value
+      (`-k=-slow`, `-kEXPR`) may.
+    - `go test` and `go vet` packages must be relative paths (`.`, `..`, `./x`, `../x`), not import paths.
+      Import paths may run the standard library's or a dependency's tests outside the worktree.
+    - `--test-threads` after `cargo test --` takes a count from 1 to 256.
+    - The README states that only the same line is checked because each Bash call starts in a fresh shell. It
+      also states that variables from the user's profile reach the runners (a limit like the config files).
+- **Reason:** review round 1 showed that ask rules over the command text cannot protect a runner wildcard.
+  Abbreviations, quoting, tabs and options that no list names get through, as in #71.
+  - An allowlist checked on the parsed argv closes the class. Small explicit lists keep it reviewable.
+  - To check the whole runner form refuses some commands that the allow rule would not have matched (they
+    would have asked). That is the safe direction, and the refusal says to ask the owner.
+- **Alternatives:**
+  - The round-1 design (allow rule plus ask rules for known dangerous options; it leaks).
+  - To check only commands that start with the configured prefix (it depends on how Claude Code matches quoted
+    text).
+  - A separate data file for the table, read by bash and Python (two parsers of one format).
+  - To honour `"guard": false` for this check (it would leave the written wildcards unguarded).
 
 ## 2026-11-09 — The guard fails closed on any exception, an interrupt before any input included (#96)
 
-- **Decision:** `hooks/guard-role.py` reads stdin inside its `try`, chunk by chunk, so an error while
+- **Decision:** `hooks/guard-role.py` reads stdin inside its `try`, chunk by chunk. Thus an error while
   reading keeps what was read. The handler passes `SystemExit` through and catches every other
-  `BaseException`. In a project with `.dev-loop.json` it refuses when the text read so far names git (the
-  existing raw test) or the program of a targeted runner form (the default forms, whether or not the
-  project configures `targeted`), and also when nothing was read yet: there is nothing to inspect, so
-  the guard cannot tell the call is harmless. Stdin that cannot be read at all (closed, `<&-`) is such an
-  exception, so a loop project refuses it too (it used to exit 1). A failure of that text test counts as
-  naming them. Without
-  `.dev-loop.json`, or for text that names neither, the exception is re-raised as before (a
-  `KeyboardInterrupt` ends the process by SIGINT, which does not block the call). The smoke cases send
-  SIGINT to the guard while it waits on a stdin pipe held open, so production code has no test switch.
-- **Reason:** the guard promises to fail closed; an interrupt or another `BaseException` used to end
-  with a code that let the call run. Refusing on empty input only after an exception changes nothing for
-  normal calls.
-- **Alternatives:** letting an interrupt before any input pass (nothing to check, but the call it belongs
-  to is unchecked); refusing every exception in a loop project whatever the text (blocks calls the guard
-  would never refuse); an environment switch that raises inside the guard (a test hook in production
-  code).
+  `BaseException`.
+  - In a project with `.dev-loop.json`, it refuses in two cases:
+    - The text read so far names git (the existing raw test) or the program of a targeted runner form. These
+      are the default forms, whether or not the project configures `targeted`.
+    - Nothing was read yet. There is nothing to inspect, so the guard cannot tell that the call is harmless.
+  - Stdin that cannot be read at all (closed, `<&-`) is such an exception. Thus a loop project refuses it too
+    (it used to exit 1).
+  - A failure of that text test counts as naming them.
+  - Without `.dev-loop.json`, or for text that names neither, the exception is re-raised as before (a
+    `KeyboardInterrupt` ends the process by SIGINT, which does not block the call).
+  - The smoke cases send SIGINT to the guard while it waits on a stdin pipe held open. Thus production code
+    has no test switch.
+- **Reason:** the guard promises to fail closed. An interrupt or another `BaseException` used to end with a
+  code that let the call run. To refuse on empty input only after an exception changes nothing for normal
+  calls.
+- **Alternatives:**
+  - To let an interrupt before any input pass (nothing to check, but the call that it belongs to is
+    unchecked).
+  - To refuse every exception in a loop project whatever the text (it blocks calls that the guard would never
+    refuse).
+  - An environment switch that raises inside the guard (a test hook in production code).
 
 ## 2026-11-09 — Targeted refusal hints name the flag letter of a bundle (#105)
 
-- **Decision:** for a bundled short flag (`-vk`) the refusal keeps the word as typed and names the flag
-  whose value is wrong: `-vk -p: ... (attach it, -k=...)` and `-vk needs a value for -k`; a single flag
-  keeps the old texts. A go package word starting with `-` or `+` is checked as an option first (`+x is
-  not on the safe list`), before the import-path hint.
-- **Reason:** `-vk=...` is not a spelling pytest reads as `-k=...`, and `write ./+x` suggests a fix for a
+- **Decision:** for a bundled short flag (`-vk`), the refusal keeps the word as typed and names the flag whose
+  value is wrong: `-vk -p: ... (attach it, -k=...)` and `-vk needs a value for -k`. A single flag keeps the
+  old texts.
+  - A go package word that starts with `-` or `+` is checked as an option first
+    (`+x is not on the safe list`), before the import-path hint.
+- **Reason:** `-vk=...` is not a spelling that pytest reads as `-k=...`. `write ./+x` suggests a fix for a
   word that was never meant as a package. The checks and their results stay the same.
-- **Alternatives:** naming only the flag letter (`-k -p: ...`), which hides the word the agent wrote.
+- **Alternatives:** to name only the flag letter (`-k -p: ...`), which hides the word that the agent wrote.
 
 ## 2026-11-09 — This repository merges its own logs with the union driver
 
@@ -1552,147 +1585,184 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   (released in 0.9.0, #95), on the user's OK.
 - **Reason:** almost every branch appends to both files at the same spot, and each such pair cost a
   rebase-only review round.
-- **Alternatives:** keeping it off and rebasing by hand (the cost this removes).
+- **Alternatives:** to keep it off and rebase by hand (the cost that this removes).
 
 ## 2026-11-22 — The engineering standard: severity by likelihood x impact, one polish backlog (#112)
 
-- **Decision:** the standard goes verbatim into `templates/CLAUDE.md` as its own `## Engineering
-  standard` section, before the engineering rules; the agent briefs and the `dev-loop` skill carry the
-  parts each one acts on. The reviewer keeps its blocking rules (secrets and safety, data, the deeper
-  safety checklist, false docs and cards, a reason for a gate rule change that says nothing, loosened
-  rules without the user's OK) as MUST-FIX, each with a one-line failure scenario; on the deeper
-  checklist's paths an unlikely failure is still MUST-FIX, because the impact is high. Its output is
-  three lists (MUST-FIX, SHOULD-FIX, NIT); `VERDICT: CHANGES REQUIRED` only when MUST-FIX is not empty.
-  The polish backlog is one issue per ticket, opened by the orchestrator after the APPROVE and titled
-  `Polish backlog: <ticket title> (#<n>)`; the reviewer prompt marks a polish-backlog ticket, whose review
-  opens no further backlog issue (its remaining items are listed in the PR notes and dropped). Setup adds
-  the standard to an existing `CLAUDE.md` as a missing section; projects set up earlier merge it by hand
-  (the CHANGELOG says how). No test greps the briefs for the new wording, as the ticket asks; this
-  repository's own `CLAUDE.md` adopts the standard in a separate ticket.
-- **Reason:** observed runs turned the old wording ("strict", "is a must fix", "every acceptance
-  criterion into at least one named test") into source-shape tests, grep criteria pinned as tests,
-  recursive polish tickets and late blocking findings the reviewer itself rated unlikely. A title prefix
+- **Decision:** the standard goes verbatim into `templates/CLAUDE.md` as its own `## Engineering standard`
+  section, before the engineering rules. The agent briefs and the `dev-loop` skill carry the parts that each
+  one acts on.
+  - The reviewer keeps its blocking rules as MUST-FIX, each with a one-line failure scenario. The blocking
+    rules are:
+    - secrets and safety, and data;
+    - the deeper safety checklist;
+    - false docs and cards;
+    - a reason for a gate rule change that says nothing;
+    - loosened rules without the user's OK.
+  - On the deeper checklist's paths, an unlikely failure is still MUST-FIX, because the impact is high.
+  - The reviewer's output is three lists (MUST-FIX, SHOULD-FIX, NIT). It gives `VERDICT: CHANGES REQUIRED`
+    only when MUST-FIX is not empty.
+  - The polish backlog is one issue per ticket. The orchestrator opens it after the APPROVE, with the title
+    `Polish backlog: <ticket title> (#<n>)`.
+  - The reviewer prompt marks a polish-backlog ticket. Its review opens no further backlog issue (its
+    remaining items are listed in the PR notes and dropped).
+  - Setup adds the standard to an existing `CLAUDE.md` as a missing section. Projects set up earlier merge it
+    by hand (the CHANGELOG says how).
+  - No test greps the briefs for the new wording, as the ticket asks. This repository's own `CLAUDE.md` adopts
+    the standard in a separate ticket.
+- **Reason:** observed runs showed what the old wording caused ("strict", "is a must fix", "every acceptance
+  criterion into at least one named test"). It caused source-shape tests, grep criteria pinned as tests,
+  recursive polish tickets, and late blocking findings that the reviewer itself rated unlikely. A title prefix
   needs no label to exist in the project.
-- **Alternatives:** a `polish` label (fails where the label does not exist); dropping the blocking rules
-  in favour of the generic severity rule (the gate's own rules and safety would then depend on a
-  likelihood guess); rewriting an existing `CLAUDE.md` on plugin update (the plugin never edits a
-  project's own rules).
+- **Alternatives:**
+  - A `polish` label (it fails where the label does not exist).
+  - To drop the blocking rules in favour of the generic severity rule. The gate's own rules and safety would
+    then depend on a likelihood guess.
+  - To rewrite an existing `CLAUDE.md` on plugin update (the plugin never edits a project's own rules).
 
 ## 2026-11-22 — Durable schedule: classes by date, no clock arithmetic (#111)
 
 - **Decision:** `schedule.sh check` reads "now" as `TZ=<schedule.timezone> date '+%Y-%m-%d %H:%M'` and
-  compares the zero-padded `YYYY-MM-DD HH:MM` fields as text. An item is `OVERDUE` when its day is before
-  today, `DUE` when it is today at or before now, `UPCOMING` when it is later within `schedule.days`
-  (default 7; the horizon date comes from a day-number calculation in awk), else not shown. A done item
-  stays in the file as `- [x] ...`; a line starting `- ` that does not parse is ignored and named on
-  stderr and by `doctor.sh`. `DEV_LOOP_NOW` replaces the clock for tests.
-- **Reason:** no `date -d` or epoch conversion of a zone's clock time is portable between GNU and BSD
-  date; text comparison in one zone is exact and works on both. Keeping done items is the record of what
-  ran.
-- **Alternatives:** a grace period in minutes before "overdue" (needs clock arithmetic); deleting done
-  lines (loses the record); a JSON file (not hand-editable at a glance).
+  compares the zero-padded `YYYY-MM-DD HH:MM` fields as text.
+  - An item has one of these classes, else it is not shown:
+    - `OVERDUE` when its day is before today;
+    - `DUE` when it is today at or before now;
+    - `UPCOMING` when it is later within `schedule.days` (default 7; the horizon date comes from a day-number
+      calculation in awk).
+  - A done item stays in the file as `- [x] ...`.
+  - A line that starts with `- ` and does not parse is ignored. It is named on stderr and by `doctor.sh`.
+  - `DEV_LOOP_NOW` replaces the clock for tests.
+- **Reason:** no `date -d` or epoch conversion of a zone's clock time is portable between GNU and BSD date.
+  Text comparison in one zone is exact and works on both. The done items that stay are the record of what ran.
+- **Alternatives:**
+  - A grace period in minutes before "overdue" (it needs clock arithmetic).
+  - To delete done lines (it loses the record).
+  - A JSON file (not hand-editable at a glance).
 
 ## 2026-11-22 — Schedule on only with the "schedule" key; status.sh adds its field only then (#111)
 
 - **Decision:** the SessionStart hook, `status.sh` and `doctor.sh` read the schedule only when
-  `.dev-loop.json` has a `schedule` object (or `true`); `schedule.sh` and `paths.sh schedule` work either
-  way. Without the key the hook prints nothing and `status.sh --json` has no `schedule` field (not
-  `null`), so its object is exactly as before. `schedule.sh` joins the plugin scripts that get an allow
-  rule (`permissions.sh`), so an existing project's doctor notes one missing loop rule until the owner
-  re-applies the rules.
-- **Reason:** every option is off by default and a project without it behaves as before.
-- **Alternatives:** a `"schedule": null` field always (changes the object for every project).
+  `.dev-loop.json` has a `schedule` object (or `true`). `schedule.sh` and `paths.sh schedule` work either way.
+  - Without the key, the hook prints nothing and `status.sh --json` has no `schedule` field (not `null`). Thus
+    its object is exactly as before.
+  - `schedule.sh` joins the plugin scripts that get an allow rule (`permissions.sh`). Thus an existing
+    project's doctor notes one missing loop rule until the owner re-applies the rules.
+- **Reason:** every option is off by default, and a project without it behaves as before.
+- **Alternatives:** a `"schedule": null` field always (it changes the object for every project).
 
 ## 2026-11-22 — Named windows and the user-timer safety net left for later (#111)
 
-- **Decision:** the optional proposal items are not built here: named windows in `.dev-loop.json`
-  (`check` warning when an item tagged with a window falls outside it) and a documented systemd/launchd
-  user timer that runs a daily overdue check and opens a `scheduled-due` issue. The window tag is stored
-  and shown, not checked.
-- **Reason:** the ticket marks both optional; the schedule, the hook, status and doctor cover the
-  acceptance list, and each is a separate change with its own tests.
-- **Alternatives:** building both now (a larger branch, a timer that writes to GitHub outside a session).
+- **Decision:** the optional proposal items are not built here. The window tag is stored and shown, not
+  checked. The items are:
+  - named windows in `.dev-loop.json` (`check` gives a warning when an item tagged with a window falls outside
+    it);
+  - a documented systemd/launchd user timer that runs a daily overdue check and opens a `scheduled-due` issue.
+- **Reason:** the ticket marks both optional. The schedule, the hook, status and doctor cover the acceptance
+  list. Each optional item is a separate change with its own tests.
+- **Alternatives:** to build both now (a larger branch, a timer that writes to GitHub outside a session).
 
 ## 2026-11-22 — Schedule windows: day list and hours, end exclusive, warnings only (#114)
 
-- **Decision:** a window in `schedule.windows` is `<days> <HH:MM>-<HH:MM>` in `schedule.timezone`: days
-  `daily` or a comma list of `Mon`..`Sun` and ranges (a range may wrap, `Fri-Mon`), the start inclusive,
-  the end exclusive (`24:00` allowed), an end before the start running past midnight into the next day
-  (the part after midnight belongs to the listed day before it); start equal to end is malformed. The
-  weekday comes from the same awk day-number code as the horizon, not `date`. A time outside its window,
-  or a malformed window, is a warning (add still adds the item; check prints it under the item); an
-  unknown tag is only a `doctor.sh` note; without `schedule.windows` nothing is checked.
-- **Reason:** one range per window covers business hours and night runs; an exclusive end makes
-  "09:30-16:00" mean what a market or office means by it; warnings, not refusals, keep `add` usable for a
-  deliberate exception; awk arithmetic is portable to BSD and GNU.
-- **Alternatives:** several hour ranges per window (more grammar for no current need); refusing items
-  outside the window (blocks exceptions); `date -d` for the weekday (GNU only).
+- **Decision:** a window in `schedule.windows` is `<days> <HH:MM>-<HH:MM>` in `schedule.timezone`.
+  - The days are `daily` or a comma list of `Mon`..`Sun` and ranges (a range may wrap, `Fri-Mon`).
+  - The start is inclusive. The end is exclusive (`24:00` allowed).
+  - An end before the start runs past midnight into the next day (the part after midnight belongs to the
+    listed day before it). A start equal to the end is malformed.
+  - The weekday comes from the same awk day-number code as the horizon, not `date`.
+  - A time outside its window, or a malformed window, is a warning (add still adds the item; check prints it
+    under the item).
+  - An unknown tag is only a `doctor.sh` note. Without `schedule.windows`, nothing is checked.
+- **Reason:** one range per window covers business hours and night runs. An exclusive end makes "09:30-16:00"
+  mean what a market or office means by it. Warnings, not refusals, keep `add` usable for a deliberate
+  exception. Awk arithmetic is portable to BSD and GNU.
+- **Alternatives:**
+  - Several hour ranges per window (more grammar for no current need).
+  - To refuse items outside the window (it blocks exceptions).
+  - `date -d` for the weekday (GNU only).
 
 ## 2026-11-22 — Overdue safety net in schedule.sh: check --overdue --issue edits one issue (#114)
 
-- **Decision:** the timer's step is `schedule.sh check --overdue --issue`, not a separate script. With
-  overdue items it looks up the open issue labelled `scheduled-due` (`gh issue list --label`) and
-  replaces its body with the current list (`gh issue edit --body-file`); with none open it runs
-  `gh label create scheduled-due` (a failure, such as the label existing, is ignored) and then
-  `gh issue create --label scheduled-due`. With nothing overdue it calls no `gh` at all, and an open issue
-  is left for the session that does the work to close. `gh` runs through `as-role.sh orchestrator`. The
-  exit status is 1 while anything is overdue and filed, 2 when `gh` fails (the reason on stderr), so a timer
-  that keeps `SuccessExitStatus=1` still fails visibly on an expired token. The issue
-  names the schedule file under `~`, not the home path. The timer itself is README text for a systemd
-  user unit and a launchd agent; no code installs it.
-- **Reason:** one command shares the parser, the clock and the time zone with `check`; editing the body
-  keeps one current list instead of a daily comment; creating the label on demand works in a repository
-  that never had it; leaving GitHub alone when nothing is overdue keeps the timer silent on good days.
-- **Alternatives:** a comment per run (a daily notification while items wait); closing the issue
-  automatically when nothing is overdue (closes it before anyone confirmed the work); a separate script
-  (a second copy of the option handling); installing the timer from setup (changes the owner's machine).
+- **Decision:** the timer's step is `schedule.sh check --overdue --issue`, not a separate script.
+  - With overdue items, it looks up the open issue labelled `scheduled-due` (`gh issue list --label`) and
+    replaces its body with the current list (`gh issue edit --body-file`).
+  - With overdue items and no such open issue, it runs `gh label create scheduled-due` (a failure, such as the
+    label existing, is ignored) and then `gh issue create --label scheduled-due`.
+  - With nothing overdue, it calls no `gh` at all. An open issue is left for the session that does the work to
+    close.
+  - `gh` runs through `as-role.sh orchestrator`.
+  - The exit status is 1 while anything is overdue and filed. It is 2 when `gh` fails (the reason on stderr).
+    Thus a timer that keeps `SuccessExitStatus=1` still fails visibly on an expired token.
+  - The issue names the schedule file under `~`, not the home path.
+  - The timer itself is README text for a systemd user unit and a launchd agent. No code installs it.
+- **Reason:** one command shares the parser, the clock and the time zone with `check`. An edit of the body
+  keeps one current list instead of a daily comment. The label is created on demand, so this works in a
+  repository that never had it. No call to GitHub when nothing is overdue keeps the timer silent on good days.
+- **Alternatives:**
+  - A comment per run (a daily notification while items wait).
+  - To close the issue automatically when nothing is overdue (it closes it before anyone confirmed the work).
+  - A separate script (a second copy of the option handling).
+  - To install the timer from setup (it changes the owner's machine).
 
 ## 2026-11-22 — Which smoke checks guard behaviour (#113)
 
-- **Decision:** a check stays when it runs a script, hook or helper and checks its output, exit status or
-  the files and repositories it changes. A check goes when it greps a skill, an agent brief, `README.md`,
-  `CHANGELOG.md`, `docs/DECISIONS.md` or a template's prose, or a script's source, or when `claude plugin
-  validate --strict` already covers it (an agent file exists with its name). Text a program reads is
-  tested by running that program: the `templates/settings.json` rules through `dl_perm_match`, the
-  `templates/dev-loop.json` blocks through doctor and the checks, `templates/DECISIONS.md` through
-  `docs-archive.sh journal`. Kept as text checks, because they guard a safety property no run can show:
-  the coding-agent briefs and prompt templates never name the scenario store, the dev-loop skill lists
-  sealed scenarios on an issue only as a count, no skill or brief tells anyone to force-push, each
-  agent's `tools:` line grants exactly its expected tools (one table in section 15: the read-only agents
-  never Write or Edit, the scenario writer keeps them), and section 27b's check that both suites keep
-  their work-dir guard before it runs them nested. Checks of a deletion's dangerous direction are
-  behaviour checks, not exceptions, and all stay. Section 18 (docs maintenance) held only text checks and
-  is gone; its id is not reused. `tests/identity.sh` had no source-shape checks and is unchanged. Section
-  34 and after (written to the standard) were left alone.
-- **Reason:** such a check cannot fail for a real bug, and it breaks on wording changes and releases;
-  the reviewer verifies documented text once, at review (#112).
-- **Alternatives:** rewrite each text check as a behaviour check of the command it documents (most
-  document agent steps no script runs, so there is nothing to execute); keep them as a separate docs
-  lint (still form, not behaviour).
+- **Decision:** a check stays when it runs a script, hook or helper and checks its output, exit status or the
+  files and repositories that it changes.
+  - A check goes in these cases:
+    - It greps a skill, an agent brief, `README.md`, `CHANGELOG.md`, `docs/DECISIONS.md` or a template's
+      prose, or a script's source.
+    - `claude plugin validate --strict` already covers it (an agent file exists with its name).
+  - Text that a program reads is tested by running that program:
+    - the `templates/settings.json` rules through `dl_perm_match`;
+    - the `templates/dev-loop.json` blocks through doctor and the checks;
+    - `templates/DECISIONS.md` through `docs-archive.sh journal`.
+  - These are kept as text checks, because they guard a safety property that no run can show:
+    - The coding-agent briefs and prompt templates never name the scenario store.
+    - The dev-loop skill lists sealed scenarios on an issue only as a count.
+    - No skill or brief tells anyone to force-push.
+    - Each agent's `tools:` line grants exactly its expected tools (one table in section 15: the read-only
+      agents never Write or Edit, the scenario writer keeps them).
+    - Section 27b checks that both suites keep their work-dir guard before it runs them nested.
+  - Checks of a deletion's dangerous direction are behaviour checks, not exceptions, and all stay.
+  - Section 18 (docs maintenance) held only text checks and is gone. Its id is not reused.
+  - `tests/identity.sh` had no source-shape checks and is unchanged. Section 34 and after (written to the
+    standard) were left alone.
+- **Reason:** such a check cannot fail for a real bug, and it breaks on wording changes and releases. The
+  reviewer verifies documented text once, at review (#112).
+- **Alternatives:**
+  - To rewrite each text check as a behaviour check of the command that it documents. Most document agent
+    steps that no script runs, so there is nothing to execute.
+  - To keep them as a separate docs lint (still form, not behaviour).
 
 ## 2026-11-22 — Union merge keeps a heading both sides added once (#117)
 
-- **Decision:** in `scripts/union-merge.sh`, a conflict hunk whose base part is empty and whose ours and
-  theirs parts begin with the same line, when that line starts with `#` (a Markdown heading; a CR before
-  the line end is ignored in the comparison), is written as: the heading once (ours' copy), ours' blank
-  lines right after it, ours' entries (ours' part without those leading and its trailing blank lines),
-  then theirs' entries (theirs' part without the heading and its leading and trailing blank lines),
-  separated from ours' entries by one blank line unless theirs' first entry line is a list item (`-`,
-  `*`, `+` or `1.`/`1)`), then the longer of the two trailing blank runs (ours' on a tie). Only the
-  repeated heading and blank lines at the edges of the parts are dropped; no non-blank line of either side
-  is. Parts that begin with different lines, or with the same line that is no heading, are kept whole as
-  before (#95). A hunk with no end marker is now a conflict (exit 1), since its buffered lines would
-  otherwise be lost.
-- **Reason:** after a release both branches add `## Unreleased` and an entry at the same spot; keeping
-  both hunks whole gave two headings on main (lines 5 and 41 before this branch merged them). A list item
-  continues the list of ours' entries, as changelog entries are written here; other entries (paragraphs,
-  sub-headings) need the blank line to stay separate blocks. The trailing run keeps the separator to what
-  follows in the base.
-- **Alternatives:** fold any shared first line (would merge two entries that happen to start alike, such
-  as `- **Decision:**`, and drop a line); a full LCS refinement inside the hunk (what `merge=union` does,
-  and the reason it was rejected in #95); always one blank line between the entries (a loose list in every
-  changelog); leave it to the release step to merge the headings (main stays broken in between and later
-  branches pick one of the two).
+- **Decision:** `scripts/union-merge.sh` gets a rule for one kind of conflict hunk. Its base part is empty,
+  and its ours and theirs parts begin with the same line. That line starts with `#` (a Markdown heading; a CR
+  before the line end is ignored in the comparison).
+  - Such a hunk is written in this order:
+    1. the heading once (ours' copy);
+    2. ours' blank lines right after it;
+    3. ours' entries (ours' part without those leading and its trailing blank lines);
+    4. theirs' entries (theirs' part without the heading and its leading and trailing blank lines);
+    5. the longer of the two trailing blank runs (ours' on a tie).
+  - One blank line separates theirs' entries from ours' entries, unless theirs' first entry line is a list
+    item (`-`, `*`, `+` or `1.`/`1)`).
+  - Only the repeated heading and blank lines at the edges of the parts are dropped. No non-blank line of
+    either side is dropped, other than that heading.
+  - Parts that begin with different lines, or with the same line that is no heading, are kept whole as before
+    (#95).
+  - A hunk with no end marker is now a conflict (exit 1), since its buffered lines would otherwise be lost.
+- **Reason:** after a release, both branches add `## Unreleased` and an entry at the same spot. To keep both
+  hunks whole gave two headings on main (lines 5 and 41 before this branch merged them).
+  - A list item continues the list of ours' entries, as changelog entries are written here. Other entries
+    (paragraphs, sub-headings) need the blank line to stay separate blocks.
+  - The trailing run keeps the separator to what follows in the base.
+- **Alternatives:**
+  - To fold any shared first line. This would merge two entries that happen to start alike, such as
+    `- **Decision:**`, and drop a line.
+  - A full LCS refinement inside the hunk (what `merge=union` does, and the reason it was rejected in #95).
+  - Always one blank line between the entries (a loose list in every changelog).
+  - To leave it to the release step to merge the headings. Main stays broken in between, and later branches
+    pick one of the two.
 
 ## 2026-12-21 — One branch for the README tickets, reference pages under docs/ (#122 to #128, #130)
 
