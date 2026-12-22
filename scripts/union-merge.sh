@@ -17,7 +17,8 @@
 # lines after it, ours' entries, theirs' entries (after one blank line unless theirs' first line is a list
 # item), then the longer of the two trailing blank runs. Only theirs' repeated heading and blank lines at
 # the edges of the parts are dropped; every other line of both parts is kept. A
-# conflict hunk where a side changed or deleted existing lines, a line that starts with 32 of one of git's
+# conflict hunk where a side changed or deleted existing lines, a hunk where ours already has all the lines of
+# theirs in one block (the branch adds an entry the base has: a stacked branch, #152), a line that starts with 32 of one of git's
 # marker characters (<, |, =, >) in any side, or any failure is a conflict (exit 1, OURS unchanged), so the
 # train stops as it would without the option. Lines of CRLF files keep their CR; the result of a merge with
 # conflicts always ends with a newline, even when a side's last line has none.
@@ -39,7 +40,7 @@ marker_scan() {
 
 # keep_both: merge-file's diff3 output on stdin with each conflict kept as ours, then theirs (a heading both
 # parts begin with once, see the header); fails (exit 1) when a conflict hunk's base part is not empty (a
-# side changed or deleted existing lines).
+# side changed or deleted existing lines), or when ours already has all of theirs.
 keep_both() {
   awk -v n="$size" '
     function run(ch,   m) { m = sprintf("%" n "s", ""); gsub(/ /, ch, m); return m }
@@ -59,8 +60,21 @@ keep_both() {
       span(t, j, te)
       if (no - oe >= nt - te) span(o, oe + 1, no); else span(t, te + 1, nt)
     }
+    # repeated: the lines of theirs, without a shared first heading and blank edges, are one block of ours.
+    function repeated(   from, to, i, k) {
+      from = (no > 0 && bare(o[1]) == bare(t[1]) && bare(o[1]) ~ /^#/) ? 2 : 1
+      for (to = nt; to >= from && blank(t[to]); to--) ;
+      while (from <= to && blank(t[from])) from++
+      if (from > to) return 0
+      for (i = 1; i + to - from <= no; i++) {
+        for (k = 0; from + k <= to && bare(o[i + k]) == bare(t[from + k]); k++) ;
+        if (from + k > to) return 1
+      }
+      return 0
+    }
     # hunk_end: print the finished conflict hunk, ours then theirs.
     function hunk_end() {
+      if (repeated()) bad = 1
       if (no > 0 && nt > 0 && bare(o[1]) == bare(t[1]) && bare(o[1]) ~ /^#/) fold()
       else { span(o, 1, no); span(t, 1, nt) }
       no = 0; nt = 0
