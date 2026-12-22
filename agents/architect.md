@@ -110,9 +110,11 @@ You need no merges, no component cards and no `architecture` block in `.dev-loop
 
 1. The PRD: the files in the prompt, else `docs.prd`, else the spec that `CLAUDE.md` names. Without a PRD,
    stop and say so in the report.
-2. `CLAUDE.md`, `docs/DECISIONS.md` and the component cards, if they exist. Do not open a decision again
-   unless the PRD contradicts it.
-3. The code, if there is code. Start from its real components. Propose only what is new or what changes.
+2. `CLAUDE.md`, `docs/DECISIONS.md` and the component cards, if they exist.
+3. The design that is already agreed: `## Planned (not built yet)` in the Architecture doc (the `architecture`
+   aspect of `docs`), else its entry in `docs/DECISIONS.md`. Build on it. Do not open an agreed design or a
+   decision again unless the PRD contradicts it or the prompt asks for that.
+4. The code, if there is code. Start from its real components. Propose only what is new or what changes.
 
 ### The size of the design
 

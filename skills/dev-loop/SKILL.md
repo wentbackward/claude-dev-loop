@@ -656,8 +656,8 @@ Unless the user asks, do not run it:
 ```text
 Mode: design. Propose a design for <the whole PRD | the part of the PRD: its section> in <absolute path of the
 main checkout> (on the latest <remote>/<base>). PRD: <the docs.prd files, or the spec that CLAUDE.md names>.
-Read docs/DECISIONS.md, the component cards and the code, if they exist. Keep the design as small as the PRD
-permits. Never edit files or open tickets.
+Read docs/DECISIONS.md, the Architecture doc with its planned section, the component cards and the code, if they
+exist. Keep the design as small as the PRD permits. Never edit files or open tickets.
 Report: the questions with recommended answers, the large choices with options and a recommendation, the
 components as card headers, the proof that the product works and the first code ticket, the growth, what you
 left out on purpose.
@@ -683,14 +683,18 @@ left out on purpose.
      (the `architecture` aspect of `docs`; for a folder, its index). A planned change to an existing component
      goes there too. Without this aspect, the design goes into the entry in `docs/DECISIONS.md`.
 
-   In the implementer's prompt (section 3), replace "Describe only what is built" with: "Write the agreed
-   design under `## Planned (not built yet)` in the Architecture doc. This section is allowed to describe what
-   is not built. Write no component cards."
+   In the implementer's prompt (section 3), replace "Describe only what is built" with one of these texts:
+   - With an `architecture` aspect: "Write the agreed design under `## Planned (not built yet)` in
+     <the Architecture doc>. This section is allowed to describe what is not built, also when the project's
+     `CLAUDE.md` says that the docs describe only what is built. Create no component cards."
+   - Without it: "Write the agreed design into the entry in `docs/DECISIONS.md`. Create no Architecture doc and
+     no component cards."
 4. Then create the code tickets (section 1). The first one builds what the proposal says under "Proof that it
    works". Copy the planned part that a ticket builds into its body. Each of these tickets has this acceptance
    criterion (a file check): "The card of each component that this ticket builds or changes exists in
    `architecture.cards` (default `docs/architecture/`) and describes only what is built. `depends_on` names only
-   components that have a card. The built part is no longer in the planned section of the Architecture doc."
+   components that have a card. When the project has an Architecture doc, the built part is no longer in its
+   planned section."
    An entry in `docs/DECISIONS.md` is history: nobody removes parts from it.
 
 - **Do not record a design run** in the architect marker (`paths.sh architect`). Only a review writes it. A
