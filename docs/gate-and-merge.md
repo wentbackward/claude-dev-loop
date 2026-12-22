@@ -79,7 +79,7 @@ The exit status gives the result:
 |------|--------|
 | 0 | `TRAIN GREEN`. The merge can start. |
 | 1 | `TRAIN RED`. |
-| 2 | A usage or configuration error. |
+| 2 | A usage or configuration error, or a git step that failed. |
 | 3 | A rebase conflict, a double entry in a file of `merge.union_files`, or a [change in a merge commit](#changes-in-merge-commits). |
 
 **Never merge a red train**, also when the failure looks like a flake (a test that fails at random). Run the

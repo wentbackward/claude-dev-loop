@@ -252,8 +252,8 @@ of a conflict, and a merge with `-s ours`. The replay leaves out merge commits, 
 merge that git can make again without help does not stop the train. The gate also accepts the merge commits that
 `merge-train.sh` made and recorded.
 
-Otherwise (both sides only added lines) the stacking keeps both conflicting hunks whole, the base first, then
-the branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
+When both sides only added lines to a file of `merge.union_files`, and no case above applies, the stacking keeps
+both conflicting hunks whole, the base first, then the branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
 
 What to do:
 
