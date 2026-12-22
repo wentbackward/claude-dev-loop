@@ -281,8 +281,8 @@ stage. It also changes what the human reviews.
 
 **To change to dark mode**, make a normal configuration change on a branch. The go-dark step of the `setup`
 skill first shows the closed and stale branches, because dark mode deletes them. If the user wants to keep one,
-the project stays `collaborative`. The step then checks the store and runs the `scenario-writer` for the open
-tickets. It records the change in `docs/DECISIONS.md`.
+the step stops there, and the project stays `collaborative`. Otherwise, the step checks the store and runs the
+`scenario-writer` for the open tickets. It records the change in `docs/DECISIONS.md`.
 
 The functions are `dl_factory` and `cfg_has` (`scripts/lib/common.sh`), and `dl_scenarios_setting` and
 `dl_scenarios_ready` (`scripts/lib/scenarios.sh`).

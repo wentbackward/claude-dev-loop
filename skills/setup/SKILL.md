@@ -72,7 +72,7 @@ Skip any question whose answer you already have. Ask for:
      another zone (a market's or a service's). Remove the block for a project with no time-bound work.
    - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `dark`, do step 3d
      before the first gate. Leave it out for now when the user wants to keep closed or stale branches (steps 3a
-     and 3d).
+     and 3d), or when the main checkout has no `.dev-loop.json` yet (step 3d).
    - `"worktrees_dir": "../<repo>-worktrees"` for a new project, with the repository's name for `<repo>`. The
      implementer worktrees go to `<dir>/<n>` and the gate to `<dir>/gate`. Step 4 lists this one directory in
      `permissions.additionalDirectories`, so auto mode edits there without a prompt. For an existing project,
@@ -171,7 +171,8 @@ The plugin replaces the copies. The project-specific knowledge in them stays.
         removal from the agent.
      4. Run `git worktree prune`.
    - Branches: `--apply` saves every deleted tip to a bundle first.
-     1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run).
+     1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh --verbose` (a dry run). Without `--verbose`, it prints at
+        most 40 lines of the lists.
      2. Show the user the counts and the closed and stale lists. Ask which of the two lists to delete. A list
         with a branch that they want to keep is declined.
      3. If the user declines a list, do not set `"factory": "dark"` yet, and remove it if it is set. In dark
@@ -264,9 +265,13 @@ dependency inside those rules. The known violations only shrink: this is the rat
 The change from `collaborative` to `dark` is a normal config change on a branch (`chore: go dark`), with a
 `## Config` reason in its notes:
 
-1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run) and show the user the closed and stale lists. In
-   dark mode, the loop deletes these branches, and each branch that becomes closed or stale later, without a
-   question. If the user wants to keep one of them, stay `collaborative` until they have sorted the branches.
+1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh --verbose` (a dry run) and show the user the full closed and
+   stale lists. In dark mode, the loop deletes these branches, and each branch that becomes closed or stale
+   later, without a question.
+   - If the user wants to keep one of them, stop here. Stay `collaborative` until they have sorted the branches.
+     Then start this step again.
+   - If the dry run stops with exit 2 because the main checkout has no `.dev-loop.json` yet, merge the setup in
+     `collaborative` first. Then start this step again.
 2. Check the scenario store: `${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh scenarios` prints its path (outside every
    worktree). Create it if it is missing. Keep an explicit `"scenarios": false` only if the user wants dark
    without scenarios.
