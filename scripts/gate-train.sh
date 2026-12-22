@@ -14,7 +14,9 @@
 # also replays only its own commits (lib/stack.sh); the commits of a branch that merged in another train replay.
 # An entry that is in a listed file more times after the replay than before it stops the train as a conflict in
 # that file ("TRAIN double entry in <file>: <entry>"). The gate prints the commits it leaves out of a branch, and
-# a note for a branch that replays no commits. Then it runs every check
+# a note for a branch that replays no commits. The replay leaves out merge commits: a merge commit that is not
+# what git makes of its parents (a new file, a solved conflict, "-s ours") stops the train and is named
+# ("TRAIN merge commit of <branch> has a change of its own: <commit> ..."). Then it runs every check
 # of .dev-loop.json "checks" once on the top of the stack; heavy checks run through heavy.sh, so the
 # machine-wide slot limit and memory cap apply.
 #
@@ -67,8 +69,8 @@
 # With "factory": "dark", a green train records each of its branches that changes .dev-loop.json as a critical
 # decision (decisions.sh), so the user's report does not depend on the orchestrator.
 #
-# Exit: 0 TRAIN GREEN (recorded for merge-train.sh), 1 TRAIN RED, 2 usage/config, 3 rebase conflict or double entry
-# (the output names the branch: drop it from the train, rebase it after the others merge).
+# Exit: 0 TRAIN GREEN (recorded for merge-train.sh), 1 TRAIN RED, 2 usage/config, 3 rebase conflict, double entry
+# or a change that only a merge commit has (the output names the branch: drop it from the train, rebase it after the others merge).
 set -u
 scripts_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/common.sh
@@ -109,6 +111,7 @@ cd "$gate" || exit 2
 
 git fetch -q --prune "$DL_REMOTE" || dl_die "git fetch $DL_REMOTE failed"
 git rebase --abort >/dev/null 2>&1
+git merge --abort >/dev/null 2>&1
 DL_UNION_ATTRIBUTES=$(dl_union_attributes) || dl_die "cannot write the attributes file for merge.union_files"
 git checkout -q --detach "$DL_REMOTE/$DL_BASE" || dl_die "cannot check out $DL_REMOTE/$DL_BASE"
 git for-each-ref --format='%(refname:strip=2)' refs/heads | while read -r ref; do # (a ref glob stops at "/")
@@ -145,8 +148,9 @@ for branch in "$@"; do
     dl_die "$DL_REMOTE/$branch does not exist (push the branch first)"
   source_head=$(git rev-parse "$DL_REMOTE/$branch")
   git branch -q -f "train-$branch" "$source_head"
-  git checkout -q "train-$branch"
   start=$(upstream_of "$branch")
+  dl_report_merge_changes "$branch" "$start" "$source_head" "$DL_REMOTE/$DL_BASE" || stop_at "$branch"
+  git checkout -q "train-$branch"
   if ! dl_git_union rebase -q --onto "$base_ref" "$start" >/dev/null 2>&1; then
     dl_conflict_files "TRAIN"
     git rebase --abort >/dev/null 2>&1

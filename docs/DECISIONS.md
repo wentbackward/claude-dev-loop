@@ -1889,3 +1889,23 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     also when the loop only waits for an agent.
   - `cleanup.sh` records its own deletions in `dark`. The issue asks this only of the gate. The orchestrator
     records them.
+
+## 2026-12-21 — A merge commit with a change of its own stops the train (#159)
+
+- **Decision:** before the replay of a branch, the gate makes each merge commit of the branch again from its
+  parents (`scripts/lib/stack.sh`). The train stops with exit 3 when git finds a conflict or the tree is different.
+  - The gate does not look at merge commits that are on the base: the base already has their changes.
+  - It is a real merge in the gate worktree, without a commit, and with the merge driver of `merge.union_files`.
+  - For a merge of two parents, the gate also tries the other order. The merge driver puts the entries of its
+    first side first. Without the second try, a merge commit of `merge-train.sh` could stop the next gate.
+  - The train also stops when a later commit removed the change again.
+  - The merge step has no such check. It replays the gated commits, which contain no merge commit.
+- **Reason:** a false stop costs one rebase, but a lost change can merge with a green gate. For a branch without a
+  merge commit, the gate runs only one more `git rev-list`.
+- **Alternatives:**
+  - `git merge-tree --write-tree`, which does not touch the worktree. It needs git 2.38, and the plugin supports
+    git 2.31.
+  - `git diff-tree --cc`. It does not show a merge with `-s ours`, so it hides a loss.
+  - To compare the replayed branch with a merge of the full branch into the stack. The two can be equal when the
+    merge commit removed a change of a lower branch, so this also hides a loss.
+

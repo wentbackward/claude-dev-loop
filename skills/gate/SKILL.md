@@ -246,6 +246,11 @@ An entry is then in the file more times than on the base and more times than on 
 stacked branch whose lower branch merged in an earlier train: the gate leaves out only the commits that an
 earlier branch of the same train has.
 
+A change that only a merge commit of the branch has also gets here, after a
+`TRAIN merge commit of <branch> has a change of its own: <commit> ...` line. Examples are a new file, the solution
+of a conflict, and a merge with `-s ours`. The replay leaves out merge commits, so it would lose the change. A
+merge that git can make again without help does not stop the train.
+
 Otherwise (both sides only added lines) the stacking keeps both conflicting hunks whole, the base first, then
 the branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
 
@@ -254,7 +259,8 @@ What to do:
 1. Drop that branch and gate the others.
 2. After they merge, have its implementer rebase it onto the new base. When it was stacked, use
    `git rebase --onto <remote>/<base> <old base> <branch>`. That form is not in the allow list, so it asks for
-   permission.
+   permission. The rebase leaves out merge commits too, so a change of a merge commit must go into a normal
+   commit.
 3. Never force-push it. Publish it with `${CLAUDE_PLUGIN_ROOT}/scripts/repush.sh <branch>`. This pushes
    `<branch>-v2` (then `-v3`, ...) and carries the notes file over.
 4. Review and gate that new name. Leave the old branch alone until `cleanup.sh` removes it as superseded.

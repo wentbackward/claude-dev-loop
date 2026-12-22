@@ -80,7 +80,7 @@ The exit status gives the result:
 | 0 | `TRAIN GREEN`. The merge can start. |
 | 1 | `TRAIN RED`. |
 | 2 | A usage or configuration error. |
-| 3 | A rebase conflict, or a double entry in a file of `merge.union_files`. |
+| 3 | A rebase conflict, a double entry in a file of `merge.union_files`, or a [change in a merge commit](#changes-in-merge-commits). |
 
 **Never merge a red train**, also when the failure looks like a flake (a test that fails at random). Run the
 gate again. If it is still red, bisect: gate a half of the train, then the other half, until you find the
@@ -89,6 +89,35 @@ branch.
 **A branch that conflicts** leaves the train. The output names the files (`TRAIN conflict in: ...`). After the
 other branches merge, the implementer rebases the branch and publishes it as `<branch>-v2` with `repush.sh`.
 The loop never force-pushes.
+
+### Changes in merge commits
+
+The gate replays the commits of a branch with `git rebase`, which leaves out merge commits. A merge commit can
+have a change of its own: a new file, the solution of a conflict, or a merge with `-s ours`. The replay would lose
+this change.
+
+To prevent this, the gate makes each merge commit of the branch again from its parents. When the result is not the
+same, the train stops with exit 3 before the replay of that branch:
+
+```
+TRAIN merge commit of <branch> has a change of its own: <commit> (<subject>). The replay leaves out merge commits: ...
+TRAIN rebase conflict at <branch>
+```
+
+What to do:
+
+1. Rebase the branch. This rebase also leaves out the merge commit.
+2. Put the change of the merge commit in a normal commit. `git show <commit>` helps to find the change, but it does
+   not show what a merge with `-s ours` dropped.
+3. Publish the branch with `repush.sh`.
+
+More facts:
+
+- A merge that git can make again without help does not stop the train. Examples are a clean merge of the base,
+  and the merge commit that `merge-train.sh` pushes.
+- The gate uses the merge driver of `merge.union_files` for this merge too.
+- The train also stops when a later commit of the branch removed the change again.
+- The merge step does not need this check: it replays the gated commits, which contain no merge commit.
 
 ## Gate options
 
