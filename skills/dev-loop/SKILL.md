@@ -241,7 +241,8 @@ makes goes to `docs/DECISIONS.md` (section 8), not to the PRD.
      for the second one.
 6. For a changed or dropped requirement, the same commit adds an entry to `docs/DECISIONS.md`: what it replaces, and
    the reason from the ticket. Update `## Standing decisions` when the entry replaces a decision there.
-7. Then create, change or close the tickets. A dropped feature that is built needs a ticket that removes it.
+7. Then create, change or close the tickets. A dropped feature that is built needs a ticket that removes it. When the
+   change contradicts an agreed design, section 7d says how the design changes.
    - **A held ticket:** give it its new text. When a separate `docs/` branch has the PRD change, the implementer
      rebases the held branch on the base after that merge (with `repush.sh` if the branch was pushed). Then release
      the ticket, and review its branch again.
@@ -648,7 +649,8 @@ and no `architecture` block. Use it:
 
 Unless the user asks, do not run it:
 
-- for a part whose design is already agreed or refused (in `docs/DECISIONS.md` or in a ticket);
+- for a part whose design is already agreed, refused or waiting for an answer (in `docs/DECISIONS.md` or in a
+  ticket), unless a PRD change contradicts that design;
 - for a very small PRD, for example one script. Tell the user in one line that you skipped the design.
 
 1. Launch a fresh `architect` agent (`model` from `models.architect`) with:
@@ -663,20 +665,28 @@ components as card headers, the proof that the product works and the first code 
 left out on purpose.
 ```
 
-2. Get the agreement, before you create any ticket for this work:
+2. Get the agreement. Create no code ticket for this work before it:
    - **`collaborative` and `grey`:** show the user the proposal and its questions, with the recommended answers.
-     Wait for the answers. Other work continues.
-   - **`dark`:** use the recommended answers and options without a question. Record the choice as a critical
-     decision.
+     Then create the ticket of step 3 with the proposal in its body, so that a new session does not lose it. The
+     ticket and all work of this design wait for the answers. Other work continues.
+     - In `grey`, record each question and each large choice before you ask (section 8b): `decisions.sh ask prd`
+       for a question that changes what users get, else `decisions.sh ask architecture`. Give the ticket.
+   - **`dark`:** use the recommended answers and options without a question. Create the ticket of step 3. Record
+     each large choice with `decisions.sh add architecture`, and each answer that changes what users get with
+     `decisions.sh add prd`. The report at the stop then contains them (section 8b).
+   - **A requirement that the design needs and the PRD does not have:** the architect gives it as a question, and
+     never adds it. An answer of the user that gives or changes a requirement goes through section 1c (with
+     `docs.prd`). That PRD change has its own `docs/` ticket, and the ticket of step 3 depends on it. In `dark`,
+     the recommended answer is a choice of the loop: it goes to `docs/DECISIONS.md`, not to the PRD.
    - In every mode, a question or a choice with a stop condition (section 8) goes to the user. The architect
      marks them `STOP`; look for others yourself. A move of an existing component to a separate
      repository or service also needs the user's go (section 7b).
    - When an answer changes the design, launch a fresh architect with the same prompt and the answers.
-   - When the user refuses the design or wants none, create the tickets without it (section 1). The first ticket
-     records that in `docs/DECISIONS.md`.
-3. Create one `docs/` ticket for the agreed design. A normal implementer does it, through the review and the
-   gate. The code tickets of this design depend on it. Put the agreed proposal and all answers in its body.
-   The ticket writes no cards, because a card describes code that exists. It writes:
+   - When the user refuses the design or wants none, close its ticket, if there is one, and create the tickets
+     without the design (section 1). The first ticket records that in `docs/DECISIONS.md`.
+3. One `docs/` ticket holds the design, with `PRD: none`. After the agreement, put the agreed proposal and all
+   answers in its body. A normal implementer does it, through the review and the gate. The code tickets of this
+   design depend on it. The ticket writes no cards, because a card describes code that exists. It writes:
    - one entry in `docs/DECISIONS.md` for the choices and the answers, with the alternatives. In `dark` mode,
      it says that the loop used the recommended answers;
    - the design, with the proposed card headers, under `## Planned (not built yet)` in the Architecture doc
@@ -690,13 +700,18 @@ left out on purpose.
    - Without it: "Write the agreed design into the entry in `docs/DECISIONS.md`. Create no Architecture doc and
      no component cards."
 4. Then create the code tickets (section 1). The first one builds what the proposal says under "Proof that it
-   works". Copy the planned part that a ticket builds into its body. Each of these tickets has this acceptance
+   works". Copy the planned part that a ticket builds into its body. The planned part is not a requirement: the
+   `PRD:` line of a feature ticket names the PRD section that the part answers (section 1c). Each of these tickets has this acceptance
    criterion (a file check): "The card of each component that this ticket builds or changes exists in
    `architecture.cards` (default `docs/architecture/`) and describes only what is built. `depends_on` names only
    components that have a card. When the project has an Architecture doc, the built part is no longer in its
    planned section."
    An entry in `docs/DECISIONS.md` is history: nobody removes parts from it.
 
+- **When a PRD change (section 1c) contradicts an agreed design**, change the design too. For a large change, run
+  the design mode again for that part. For a small one, the ticket that builds the change, or else the `docs/`
+  ticket of the PRD change, corrects the planned section or adds a new entry to `docs/DECISIONS.md`. A dropped
+  requirement takes its planned parts with it.
 - **Do not record a design run** in the architect marker (`paths.sh architect`). Only a review writes it. A
   design run thus does not change the cadence of section 7b.
 - The cards alone do not turn the architecture check on. When there is code with dependencies, propose

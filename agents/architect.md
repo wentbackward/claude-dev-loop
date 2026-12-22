@@ -120,7 +120,10 @@ You need no merges, no component cards and no `architecture` block in `.dev-loop
 
 - The size of the proposal follows the size of the PRD. A small PRD gets a small design: often one component
   and less than a page.
-- Each part answers a requirement of the PRD. Name the requirement. Without one, remove the part.
+- Each part answers a requirement of the PRD. Name the requirement and its PRD section. Without one, remove the
+  part.
+- Never add a requirement. When the design needs one that the PRD does not have, give it as a question. The user
+  owns the PRD.
 - One program in one repository is the default. More than one service, or another data store, needs a
   requirement that one program cannot satisfy.
 - To move an existing component to a separate repository or service is always a question for the user, in every
@@ -131,8 +134,8 @@ You need no merges, no component cards and no `architecture` block in `.dev-loop
 Use these headings. Write "none" where there is nothing to say.
 
 1. **Questions.** The points in the PRD that are unclear, missing or contradictory, and that change the
-   design. Give each one a recommended answer, and say what changes with another answer. Leave out questions
-   that do not change the design.
+   design. Give each one a recommended answer, and say what changes with another answer. Say also when the
+   answer changes what users get. Leave out questions that do not change the design.
 2. **Choices.** For each large choice: two or three options, their trade-offs, and one recommendation. A
    choice is large when it is expensive to change later (for example language, data store, interface to the
    user, run-time processes). For a small choice, give no options: use the simplest solution.

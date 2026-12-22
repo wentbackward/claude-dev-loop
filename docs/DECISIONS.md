@@ -2038,6 +2038,11 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     component. The ticket that adds the code creates or changes the card and removes the part from this section.
   - Without an `architecture` aspect in `docs`, the design goes into the entry in `docs/DECISIONS.md`.
   - The user can refuse the design. The orchestrator can skip the run for a very small PRD, and tells the user.
+  - The `docs/` ticket of the design exists before the agreement, but it waits. It holds the proposal on disk, and
+    the questions in `grey` name it. The user sees the proposal before the loop creates this ticket.
+  - The architect never adds a requirement. An answer of the user that gives or changes one is a PRD change with its
+    own ticket (section 1c). In `dark`, a recommended answer is a choice of the loop, so it does not change the PRD.
+  - The `PRD:` line names a section of the PRD, never a planned part. The ticket of the design has `PRD: none`.
   - Cards do not turn `architecture.check` on. The user decides that when there is code with dependencies
     (step 3c of the `setup` skill).
   - A question or a choice with a stop condition goes to the user in every mode, and so does a move of an existing
@@ -2051,4 +2056,6 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - Cards before the code, with a mark `Not built yet.`. Each reader of the cards then needs an exception, and
     partly built or changed components have no clear state.
   - A new `docs/architecture.md` in a project without `docs`. No audit and no gate check would keep it true.
+  - The PRD change and the design in one ticket. The user agrees to them separately, and other tickets can need the
+    new PRD text first.
   - A script that starts the design run. No step of it needs one.

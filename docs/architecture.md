@@ -246,8 +246,14 @@ A small PRD gets a small design, possibly one component. The agent edits no file
 
 | Mode (`factory`) | What happens with the proposal |
 |------------------|--------------------------------|
-| `collaborative`, `grey` | The loop shows the proposal and its questions to the user before it creates tickets. |
-| `dark` | The loop uses the recommended answers and records the choice as a critical decision. It stops only for the usual stop conditions. |
+| `collaborative` | The loop shows the proposal and its questions to the user before it creates tickets. The design waits for the answers. |
+| `grey` | As `collaborative`. The loop also records the questions as [critical decisions](scenarios.md#critical-decisions), so that a new session asks them again. |
+| `dark` | The loop uses the recommended answers, records them as critical decisions, and reports them when it stops. It stops only for the usual stop conditions. |
+
+The architect never adds a requirement to the PRD. If the design needs one that the PRD does not have, the proposal
+contains a question. With `docs.prd`, an answer that gives or changes a requirement
+[changes the PRD first](current-state-docs.md#when-a-requirement-changes). In `dark` mode, the recommended answer is
+a choice of the loop: it goes to `docs/DECISIONS.md`, not to the PRD.
 
 In every mode, a question or a choice with a stop condition goes to the user. The user can refuse the design.
 The loop then creates the tickets without it, and records that in `docs/DECISIONS.md`. For a very small PRD, for
@@ -263,5 +269,9 @@ After the agreement, an implementer writes the design as a normal `docs/` ticket
 A card always describes code that exists. Thus the first ticket that adds code to a component creates its card,
 and removes that part from the planned section. A planned change to an existing component is also in the planned
 section, and its card changes with the code.
+
+The planned section says how the loop will build something. The PRD says what the user wants. Thus the `PRD:` line
+of a ticket always names a section of the PRD, not a planned part. When a PRD change contradicts the design, the
+design changes too.
 
 A design run does not write `architect.txt`. Thus it does not change when the next review is due.
