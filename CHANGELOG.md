@@ -22,6 +22,12 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     `git fetch . feat/x:main`. The owner adds it to an existing project with `permissions.sh --apply`.
   - The git guard refuses `--output` also for `git blame` and `git range-diff`. It already refused it for
     `git diff`, `git log` and `git show`.
+- Two runs of `cleanup.sh --apply` in the same second no longer share an archive (#164).
+  - Before, one run could delete the worktree archive of the other run, or overwrite its branch bundle.
+  - The names now contain the process number: `worktrees-<time>-<pid>/` and `branches-<time>-<pid>.bundle` in
+    `~/.dev-loop/<repo>/archive/`. Archives with the old names stay, and you restore them as before.
+  - The cleanup report has the same change: `cleanup-<time>-<pid>.tsv` in the logs directory. Before, one run
+    could read its list of deletions from the report of the other run.
 
 ## 0.11.0 — 2026-12-22
 
