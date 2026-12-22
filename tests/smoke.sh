@@ -2663,6 +2663,19 @@ expect "git guard: a python3 that cannot run it refuses git, not ls, and changes
 expect "git guard: the fast path refuses git too when python3 cannot run the guard" 2 \
   "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "git push origin main"}}' "$gg/proj-1" |
     PATH="$gg/oldpy:$PATH" CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
+# Only the command counts there, not another field of the event; an event without a readable command is refused.
+gbroken_event() { # gbroken_event EVENT -> the hook's status with that python3 in a project with a factory mode
+  printf '{"base_branch": "main", "factory": "dark"}\n' >"$gg/broken.json"
+  printf '%s' "$1" | PATH="$gg/oldpy:$PATH" CLAUDE_PROJECT_DIR="$gg/proj-1" DEV_LOOP_CONFIG="$gg/broken.json" \
+    "$plugin/hooks/guard-role.sh" 2>/dev/null
+  echo $?
+}
+gfields='"tool_name": "Bash", "cwd": "/home/x/git/project", "transcript_path": "/home/x/git.jsonl"'
+expect "git guard: when python3 cannot run the guard, git in a path of the event does not refuse a command" "1 2 2 2" \
+  "$(gbroken_event "{$gfields, \"tool_input\": {\"command\": \"ls \\\"a b\\\"\"}}") \
+$(gbroken_event "{$gfields, \"tool_input\": {\"command\": \"echo \\\"a\\\" && git push origin main\"}}") \
+$(gbroken_event "{$gfields, \"tool_input\": {\"command\": \"ls") \
+$(gbroken_event "{$gfields, \"tool_input\": {}}")"
 # Review round 1: wrappers with their options, reserved words, shells with bundled -c, eval, command
 # substitutions, here-documents, -c before any subcommand, glob refspecs.
 grefused "$gg/proj-1" "timeout 5 git fetch --upl=x origin" "nice git fetch --upl=x origin" \
@@ -4211,6 +4224,7 @@ mstrict "" "git push --force origin feat/1-a" "git push -f origin feat/1-a" "git
   "git tag v1.0" "git tag -a v1 -m x" "git tag -s 1.0 -m x" "git tag -f v1.0" "git tag -d v1.0" "git tag --delete v1.0" \
   "git tag --annotate -m x 1.0" "git tag --sign 1.0" "git tag -u key 1.0" "git tag --local-user=key 1.0" \
   "git tag --message=x 1.0" "git tag --file=n.md 1.0" "gh release new v1.0" "$mroot/scripts/heavy.sh gh release new v1" \
+  "gh release -R o/r create v1" "gh release --repo o/r delete v1" \
   "$mroot/scripts/heavy.sh gh release create v1" "$mroot/scripts/as-role.sh orchestrator gh release create v1" \
   "git push origin refs/tags/v1.0" "gh release create v1.0" "gh release edit v1.0 --draft" "gh release delete v1.0 --yes" \
   "gh release delete-asset v1.0 a.zip" "gh release upload v1.0 a.zip" "gh repo delete o/r --yes" "gh pr merge --admin 3" \
@@ -4348,31 +4362,80 @@ for cmd in "git fetch origin" "git merge --ff-only origin/main" "git worktree li
 done
 git -C "$mwork/project" checkout -q main
 
-# release.unattended lifts the questions for tags and releases, only in dark; without it they return.
-for members in '"factory": "grey", "release": {"unattended": true}' '"factory": "dark", "release": {"unattended": false}' \
-  '"factory": "dark", "release": {"unattended": "true"}' \
-  '"factory": "dark"'; do
-  mfactory '"factory": "dark", "release": {"unattended": true}'
-  mperm --apply >/dev/null
-  expect "perm: dark with release.unattended: a release and a tag do not ask, a fetch into a local branch does" \
-    "none none none ask" "$(mdecide "gh release create v1.0") $(mdecide "$mroot/scripts/heavy.sh gh release create v1.0") \
-$(mdecide "git tag -a v1.0 -m x") $(mdecide "git fetch . feat/x:main")"
-  mfactory "$members"
-  mperm --apply >/dev/null
-  expect "perm: a release and a tag ask with $members" "ask ask" "$(mdecide "gh release create v1.0") $(mdecide "git tag v1.0")"
+# release.unattended allows to make a tag and a release, only in dark. A change or a deletion of one still asks.
+munattended='"factory": "dark", "release": {"unattended": true}'
+# mcreations: the decisions, on one line, for the commands that make a tag or a release.
+mcreations() {
+  local cmd
+  for cmd in "gh release create v1.0 --target abc" "gh release new v1.0" "gh release upload v1.0 a.zip" "git tag v1.0" \
+    "git tag -a v1.0 -m x" "git tag -s v1.0 -F n.md"; do
+    mdecide "$cmd"
+  done | paste -sd' ' -
+}
+# msorted: the allow and the ask rules of the shared file, each list sorted.
+msorted() {
+  mrules "$mshared" allow | LC_ALL=C sort
+  mrules "$mshared" ask | LC_ALL=C sort
+}
+for nojq in "" 1; do
+  label=${nojq:+ (python3)}
+  for members in '"factory": "grey", "release": {"unattended": true}' '"factory": "dark", "release": {"unattended": false}' \
+    '"factory": "dark", "release": {"unattended": "true"}' '"factory": "dark"'; do
+    mfactory "$members"
+    DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
+    expect "perm: a release and a tag ask with $members$label" "ask ask ask ask ask ask" "$(mcreations)"
+    rules_before=$(msorted)
+    mfactory "$munattended"
+    DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
+    expect "perm: with release.unattended in dark, a release and a tag are allowed$label" \
+      "allow allow allow allow allow allow" "$(mcreations)"
+    mfactory "$members"
+    DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
+    expect "perm: the rules of release.unattended go when it has no effect ($members)$label" "$rules_before" \
+      "$(msorted)"
+  done
 done
-mfactory '"factory": "dark", "release": {"unattended": true}'
+mfactory "$munattended"
 mperm --apply >/dev/null
+expect "perm: doctor accepts the applied rules of release.unattended" "" "$(mdoctor | grep 'permissions: ')"
+for cmd in "gh release delete v1.0 --yes" "gh release delete-asset v1.0 a.zip" "gh release edit v1.0 --draft" \
+  "gh release upload v1.0 a.zip --clobber" "gh release -R o/r delete v1.0" "$mroot/scripts/heavy.sh gh release create v1.0" \
+  "git tag -d v1.0" "git tag --delete v1.0" "git tag -f v1.0" "git tag --force v1.0" "git tag -a v1.0 -f -m x" \
+  "git tag v1.0 -f" "git tag v1.0 --force" "git tag -af v1.0 -m x" "git tag -s -d v1.0" "git tag v1.0 --del" \
+  "git tag -a -m x --forc v1.0" "git tag v1.0 -af -m x" "git fetch . feat/x:main"; do
+  expect "perm: with release.unattended, \"$cmd\" still asks" ask "$(mdecide "$cmd")"
+done
+expect "perm: with release.unattended, the list of the tags with a format does not ask" allow \
+  "$(mdecide "git tag -l --format=%(refname) --sort=-creatordate")"
 mstrict " (unattended)" "git push origin main" "git push --force origin v1.0" "gh pr merge 3 --admin" "gh repo delete o/r"
+# The owner removed one rule in that mode: this is not the removal of all, so the questions return with the mode.
+mset_asks "$mshared" "$(mrules "$mshared" ask | grep -vF 'git fetch' | jq -Rn '[inputs]')"
+mfactory ""
+mperm --apply >/dev/null
+expect "perm: one rule removed with release.unattended does not stop the questions of the next mode" \
+  "ask ask ask ask ask ask" "$(mcreations)"
+# An allow rule for a release that the owner wrote stays.
+python3 -I -c 'import json, sys
+settings = json.load(open(sys.argv[1]))
+settings["permissions"]["allow"].append("Bash(gh release create *)")
+json.dump(settings, open(sys.argv[1], "w"))' "$mshared"
+expect "perm: the owner's own allow rule for a release stays" "permissions: complete" "$(mperm --apply)"
+cp "$mwork/old.json" "$mshared"
 
 # Without the guard, nothing else stops a push of the base or of tags: the ask rules for them stay.
 mfactory '"guard": false'
 mset_asks "$mshared" "$mold_asks"
 mperm --apply >/dev/null
-for cmd in "git push origin main" "git push origin --tags" "git push origin :feat/a" "git worktree remove --force ../p" \
+for cmd in "git push origin HEAD:main" "git push origin --tags" "git push origin :feat/a" "git worktree remove --force ../p" \
   "git rebase --exec x origin/main" "git -c a=b fetch origin"; do
   expect "perm: with guard false, \"$cmd\" asks" ask "$(mdecide "$cmd")"
 done
+# In identity mode the role check still refuses some pushes with guard false, but not a push of the base branch.
+mfactory ""
+mperm --apply >/dev/null
+mfactory '"guard": false, "identities": {"implementer": {"login": "bot", "type": "pat"}}'
+mperm --apply >/dev/null
+expect "perm: with guard false and identities, a push of the base asks" ask "$(mdecide "git push origin HEAD:main")"
 # The same when python3 is there but cannot run the guard (too old).
 mkdir -p "$mwork/oldpy"
 printf '#!/bin/sh\ncase "$*" in *guard-role.py*) exit 1 ;; esac\nexec "%s" "$@"\n' "$(command -v python3)" >"$mwork/oldpy/python3"
