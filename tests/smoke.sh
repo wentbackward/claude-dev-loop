@@ -6172,6 +6172,7 @@ chmod +x "$kwork/shim4/date" "$kwork/shim4/mkdir"
 out=$(PATH="$kwork/shim4:$PATH" kenv "$plugin/scripts/cleanup.sh" --apply --include worktrees)
 kslot=$(printf '%s\n' "$out" | sed -n "s|^archived worktree $kwork/wt70a to ||p")
 bundle=$(printf '%s\n' "$out" | sed -n 's/^archived [0-9]* tips to //p')
+kreport=$(printf '%s\n' "$out" | sed -n 's/^report: //p')
 kbranch feat/70_a merged && kwt feat/70_a "$kwork/wt70b" && echo x >"$kwork/wt70b/$(printf 'a\nb')"
 kbranch feat/71-plain merged
 out=$(PATH="$kwork/shim4:$PATH" kenv "$plugin/scripts/cleanup.sh" --apply --include worktrees)
@@ -6181,8 +6182,9 @@ echo "$out" | grep -qF "kept worktree $kwork/wt70b: its archive could not be wri
   fail "kwt: the first run's archive ($kslot) is lost: $out"
 echo "$out" | grep -q '^archived [0-9]* tips to ' &&
   git -C "$kwork/project" bundle list-heads "$bundle" 2>/dev/null | grep -qF "$ktip70 refs/heads/feat/70/a" &&
-  pass "kwt: a second run in the same second does not overwrite the first run's bundle" ||
-  fail "kwt: the first run's bundle ($bundle) lost feat/70/a: $out"
+  grep -qF "feat/70/a" "$kreport" &&
+  pass "kwt: a second run in the same second does not overwrite the first run's bundle or report" ||
+  fail "kwt: the first run's bundle ($bundle) or report ($kreport) lost feat/70/a: $out"
 rm -f "$kwork/wt70b/$(printf 'a\nb')"
 
 # A move aside that fails half-way (a git shim renames the folder and fails) names both paths and removes

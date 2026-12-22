@@ -21,7 +21,7 @@
 #             a live train, the base, recent, moved on after its PR, or not a loop branch
 #
 # Without --apply it is a dry run: it still fetches (with --prune) and writes the classification to
-# <logs_dir>/cleanup-<time>.tsv, and deletes nothing. --apply deletes "merged", "helper" and
+# <logs_dir>/cleanup-<time>-<pid>.tsv, and deletes nothing. --apply deletes "merged", "helper" and
 # "superseded", locally and on the remote; "closed" needs --include closed and "stale" --include stale
 # (the user's OK), unless "factory" is "dark". Each deletion is conditional on the tip that was
 # classified. Before deleting, every tip the base does not contain is saved to
@@ -249,7 +249,7 @@ classify() {
   fi
 }
 
-report=$(dl_logs_dir)/cleanup-$(date +%Y%m%d-%H%M%S).tsv
+report=$(dl_logs_dir)/cleanup-$(date +%Y%m%d-%H%M%S)-$$.tsv
 mkdir -p "$(dirname "$report")" || dl_die "cannot create $(dirname "$report")"
 {
   git for-each-ref --format='%(refname:strip=2) %(objectname) %(committerdate:unix)' refs/heads |
