@@ -6152,6 +6152,39 @@ out=$(PATH="$kwork/shim2:$PATH" KSETTLE=10 kenv "$plugin/scripts/cleanup.sh" --a
   pass "kwt: with a settle window, the move aside does not count as a change: the worktree is removed" ||
   fail "kwt: wt50 under a settle window: $out"
 
+# Two runs in the same second (a date shim) with a mkdir that also succeeds on a folder that exists, as a
+# racing mkdir can (#164): the second run drops its own failed archive and writes its own bundle, and must
+# not touch those of the first. Both branch names map to one archive name.
+kbranch feat/70/a merged && kwt feat/70/a "$kwork/wt70a"
+ktip70=$(git -C "$kwork/project" rev-parse feat/70/a)
+mkdir -p "$kwork/shim4"
+cat >"$kwork/shim4/date" <<SHIM
+#!/usr/bin/env bash
+[ "\$*" != "+%Y%m%d-%H%M%S" ] || { echo 20260101-000000; exit 0; }
+exec "$(type -P date)" "\$@"
+SHIM
+cat >"$kwork/shim4/mkdir" <<SHIM
+#!/usr/bin/env bash
+if [ \$# = 1 ] && [ -d "\$1" ]; then exit 0; fi
+exec "$(type -P mkdir)" "\$@"
+SHIM
+chmod +x "$kwork/shim4/date" "$kwork/shim4/mkdir"
+out=$(PATH="$kwork/shim4:$PATH" kenv "$plugin/scripts/cleanup.sh" --apply --include worktrees)
+kslot=$(printf '%s\n' "$out" | sed -n "s|^archived worktree $kwork/wt70a to ||p")
+bundle=$(printf '%s\n' "$out" | sed -n 's/^archived [0-9]* tips to //p')
+kbranch feat/70_a merged && kwt feat/70_a "$kwork/wt70b" && echo x >"$kwork/wt70b/$(printf 'a\nb')"
+kbranch feat/71-plain merged
+out=$(PATH="$kwork/shim4:$PATH" kenv "$plugin/scripts/cleanup.sh" --apply --include worktrees)
+echo "$out" | grep -qF "kept worktree $kwork/wt70b: its archive could not be written or checked" &&
+  [ ! -d "$kwork/wt70a" ] && [ "$(tar -xOf "$kslot/untracked.tar" scratch.txt 2>/dev/null)" = "scratch a" ] &&
+  pass "kwt: a second run in the same second does not delete the first run's archive" ||
+  fail "kwt: the first run's archive ($kslot) is lost: $out"
+echo "$out" | grep -q '^archived [0-9]* tips to ' &&
+  git -C "$kwork/project" bundle list-heads "$bundle" 2>/dev/null | grep -qF "$ktip70 refs/heads/feat/70/a" &&
+  pass "kwt: a second run in the same second does not overwrite the first run's bundle" ||
+  fail "kwt: the first run's bundle ($bundle) lost feat/70/a: $out"
+rm -f "$kwork/wt70b/$(printf 'a\nb')"
+
 # A move aside that fails half-way (a git shim renames the folder and fails) names both paths and removes
 # nothing; the next dry run notes the folder. A merge in progress (with --no-commit, or with a conflict) keeps
 # its worktree.
