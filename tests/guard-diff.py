@@ -78,6 +78,12 @@ HIDDEN += [
     "echo $'\\0' ; gi$'\\0'\\\nt push origin main", "eval \"gi\\$'\\\\0y't push origin main\"",
     "eval gi\\$\\'\\\\0y\\'t push origin main",
 ]
+# Globs that only the file name git in the stub directory matches (the cases run in the work directory).
+HIDDEN += [
+    f"{glob} push origin main"
+    for glob in ("stub/gi?", "stub/g[^a]t", "stub/g[!a]t", "stub/g[^]]t", "stub/[!G]it", "stub/g[[:alpha:]]t",
+                 "stub/g[^[:digit:]]t", "stub/g[[=i=]]t", "stub/*[^a]t")
+]
 
 
 def load_guard(path: str):

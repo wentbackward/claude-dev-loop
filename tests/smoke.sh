@@ -2984,8 +2984,8 @@ expect "git guard: a 100 KB command ending in a base push is refused" 2 "$(gguar
 $p5")"
 took=$(($(date +%s) - start))
 [ "$took" -le 10 ] && pass "git guard: two 100 KB commands are checked in ${took}s" || fail "git guard: two 100 KB commands took ${took}s"
-# #158: the time of the check grows with the length of the command, not with its square. Before, three of
-# these four ran longer than the timeout of the hook. A wide limit: each needs less than one second here.
+# #158: the time of the check grows with the length of the command, not with its square. Before, five of
+# these six ran longer than the timeout of the hook. A wide limit: each needs less than one second here.
 unclosed=$(awk 'BEGIN { for (i = 0; i < 5000; i++) print "cat <<E" }')
 sets=$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "[" }')
 start=$(date +%s)
@@ -2996,8 +2996,11 @@ expect "git guard: 5000 here-documents without an end line and without git pass"
 $unclosed")"
 expect "git guard: a word of 100000 open brackets before a status passes" 0 "$(gguard "$gg/proj-1" "foo $sets && git status")"
 expect "git guard: a word of 100000 open brackets before a base push is refused" 2 "$(gguard "$gg/proj-1" "foo $sets && $p5")"
+word=$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "a" }')
+expect "git guard: a word of 100000 letters passes" 0 "$(gguard "$gg/proj-1" "ls *.md; echo $word")"
+expect "git guard: a word of 100000 letters after an ANSI-C string passes" 0 "$(gguard "$gg/proj-1" "echo \$'a' $word")"
 took=$(($(date +%s) - start))
-[ "$took" -le 20 ] && pass "git guard: four long commands are checked in ${took}s" || fail "git guard: four long commands took ${took}s"
+[ "$took" -le 20 ] && pass "git guard: six long commands are checked in ${took}s" || fail "git guard: six long commands took ${took}s"
 # A check that takes too long refuses the call itself, before the hook's timeout, also without git in the text.
 govertime() { # govertime PROJECT_DIR -> exit status of a guard limited to 1 second that waits for its event
   python3 -I - "$plugin/hooks/guard-role.py" "$1" <<'PY'
