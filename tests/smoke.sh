@@ -362,10 +362,42 @@ for signal in TERM KILL; do
 done
 # A slot lock that cannot be made is an error: no endless wait, no run without a slot (descriptor 9 of the
 # caller must not be locked in its place).
-mkdir "$work/bad-locks"
-if command -v flock >/dev/null 2>&1; then mkdir "$work/bad-locks/slot1.lock"; else chmod 500 "$work/bad-locks"; fi
-out=$(DEV_LOOP_LOCK_DIR="$work/bad-locks" "$plugin/scripts/heavy.sh" echo RAN 9>"$work/caller-fd" 2>/dev/null)
-expect "heavy.sh fails without running its command when it cannot make the slot lock" "2|" "$?|$out"
+if command -v flock >/dev/null 2>&1; then
+  mkdir -p "$work/bad-locks/slot1.lock"
+  out=$(DEV_LOOP_LOCK_DIR="$work/bad-locks" "$plugin/scripts/heavy.sh" echo RAN 9>"$work/caller-fd" 2>/dev/null)
+  expect "heavy.sh fails without running its command when it cannot make the slot lock" "2|" "$?|$out"
+fi
+# The same without flock (#144), on every machine: a PATH that has each command but flock.
+mkdir "$work/noflock" "$work/noflock-locks" "$work/noflock-bad"
+IFS=: read -r -a path_dirs <<<"$PATH"
+for dir in "${path_dirs[@]}"; do
+  [ -d "$dir" ] && find "$dir" -mindepth 1 -maxdepth 1 ! -name flock -exec ln -s {} "$work/noflock/" \; 2>/dev/null
+done
+# noflock_heavy LOCK_DIR: "<status>|<output>" of heavy.sh without flock; a run that hangs is killed after 20 s
+# (status 137), so that an endless wait fails here.
+noflock_heavy() {
+  local pid tries=0
+  PATH="$work/noflock" DEV_LOOP_LOCK_DIR="$1" "$plugin/scripts/heavy.sh" echo RAN >"$work/noflock.out" 2>"$work/noflock.err" &
+  pid=$!
+  while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 100 ]; do
+    sleep 0.2
+    tries=$((tries + 1))
+  done
+  kill -KILL "$pid" 2>/dev/null
+  wait "$pid" 2>/dev/null
+  echo "$?|$(cat "$work/noflock.out")"
+}
+expect "the test PATH hides flock" "" "$(PATH="$work/noflock" command -v flock)"
+expect "heavy.sh without flock runs its command in a slot" "0|RAN" "$(noflock_heavy "$work/noflock-locks")"
+chmod 500 "$work/noflock-bad"
+if [ -w "$work/noflock-bad" ]; then
+  echo "SKIP heavy.sh without flock and a lock directory that is not writable (it is writable here, as root)"
+else
+  expect "heavy.sh without flock fails without running its command when it cannot make the slot lock" "2|" \
+    "$(noflock_heavy "$work/noflock-bad")"
+  grep -qF "cannot write to $work/noflock-bad" "$work/noflock.err" && pass "heavy.sh without flock names the lock directory" ||
+    fail "heavy.sh without flock does not name the lock directory: $(cat "$work/noflock.err")"
+fi
 
 # 4. gate-train.sh stacks two branches (the second built on the first) and runs the checks once.
 git checkout -q -b feat/1-first
