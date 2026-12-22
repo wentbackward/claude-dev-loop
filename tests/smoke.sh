@@ -387,11 +387,11 @@ IFS=: read -r -a path_dirs <<<"$PATH"
 for dir in "${path_dirs[@]}"; do
   [ -d "$dir" ] && find "$dir" -mindepth 1 -maxdepth 1 ! -name flock -exec ln -s {} "$work/noflock/" \; 2>/dev/null
 done
-# noflock_heavy LOCK_DIR [PID_FILE]: "<status>|<output>" of heavy.sh without flock; a run that hangs is killed
+# noflock_heavy LOCK_DIR [PID_FILE [PATH_PREFIX]]: "<status>|<output>" of heavy.sh without flock; a run that hangs is killed
 # after 20 s (status 137), so that an endless wait fails here. The number of its process goes to PID_FILE first.
 noflock_heavy() {
   local pid tries=0
-  PATH="$work/noflock" DEV_LOOP_LOCK_DIR="$1" bash -c '[ -z "$1" ] || echo $$ >"$1"; exec "$2" echo RAN' _ \
+  PATH="${3:-}$work/noflock" DEV_LOOP_LOCK_DIR="$1" bash -c '[ -z "$1" ] || echo $$ >"$1"; exec "$2" echo RAN' _ \
     "${2:-}" "$plugin/scripts/heavy.sh" >"$work/noflock.out" 2>"$work/noflock.err" &
   pid=$!
   while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 100 ]; do
@@ -431,8 +431,15 @@ for n in 1 2 3 4 5 6; do
       sleep 0.3; rm -f race.busy; echo ran' >>"$work/race.out" 2>/dev/null &
   race_pids="$race_pids $!"
 done
+tries=0
+until [ "$(grep -c ran "$work/race.out")" -ge 6 ] || [ "$tries" -ge 150 ]; do
+  sleep 0.2
+  tries=$((tries + 1))
+done
+# Each job has ended here, or has a second to end; one that still waits is stopped.
+sleep 1
 # shellcheck disable=SC2086  # a list of process numbers
-wait $race_pids
+{ kill -KILL $race_pids; wait $race_pids; } 2>/dev/null
 expect "heavy.sh without flock never gives one slot to two jobs, also when mkdir succeeds for both" "6 ran, 0 double" \
   "$(grep -c ran "$work/race.out") ran, $(grep -c double "$work/race.out") double"
 # What a crash can leave does not keep the slot.
@@ -466,6 +473,17 @@ for dir in noflock-full noflock-full-dead; do
   expect "heavy.sh without flock fails without running its command when it cannot write a lock file ($dir)" "2||$before" \
     "$(trap '' XFSZ; ulimit -f 0; DEV_LOOP_HEAVY_SLOTS=1 noflock_heavy "$work/$dir")|$(find "$work/$dir" -type f)"
 done
+# The same when no directory can be made for the slot, but the lock directory looks writable (a disk without free
+# blocks can still take an empty file).
+mkdir "$work/full-mkdir" "$work/noflock-nodir"
+cat >"$work/full-mkdir/mkdir" <<MKDIR
+#!/bin/sh
+case "\$*" in *"$work/noflock-nodir/"*) exit 1 ;; esac
+exec "$(command -v mkdir)" "\$@"
+MKDIR
+chmod +x "$work/full-mkdir/mkdir"
+expect "heavy.sh without flock fails without running its command when it cannot make the slot directory" "2|" \
+  "$(noflock_heavy "$work/noflock-nodir" "" "$work/full-mkdir:")"
 # Two jobs that must wait for a live process, with a dead owner in the owner file:
 # - noflock-new: the live process takes the lock after heavy.sh found the dead owner. This cat makes that happen:
 #   after its second read of the owner file, it writes the number of the live process there.

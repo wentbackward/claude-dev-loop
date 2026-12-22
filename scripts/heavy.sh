@@ -195,8 +195,11 @@ try_slot_file() {
     rc=$?
     release_lock "$lock"
     trap - EXIT TERM INT HUP
-  elif ! (: >"$probe" && rm -f -- "$probe") 2>/dev/null; then
-    dl_die "cannot write to $lock_dir"
+  else
+    # A lock that we cannot take is busy only if we can make directories here (not on a full disk). The first
+    # rmdir removes the probe that an earlier process with our number left.
+    rmdir "$probe" 2>/dev/null
+    { mkdir "$probe" && rmdir "$probe"; } 2>/dev/null || dl_die "cannot write to $lock_dir (is the disk full?)"
   fi
   return "$rc"
 }
