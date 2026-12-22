@@ -372,130 +372,198 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## 0.8.2 — 2026-11-08
 
-- Status verdict (#67): `status.sh` no longer trusts a stale `waiting` event: a wait that names branches
-  (`waiting detail="gate feat/12-x"`) is over, with the gate not running, once a gate result of a train
-  with one of them or a merge of one came after it (from the event log or the ledger); the orchestrator
-  line then says `the wait is over: ...`. `working` now needs something in flight: a loop worktree with
-  unmerged work, or an agent recorded with `agent-started` (or `watchdog-resumed`) and not yet
-  `agent-reported`, merged (a `merged` event or the ledger) or ended; a recent event on its own is `idle`. A new `event.sh idle` event ends
-  every agent in flight and leaves loop worktrees unchanged since out of the verdict; the dev-loop skill
-  records it at the end of a session or after a release, and `agent-reported` when an agent reports.
-  `--json` adds `verdict.wait_ended` and `verdict.agents`; `stalled` is unchanged.
+- Status verdict (#67).
+  - `status.sh` no longer trusts a stale `waiting` event. This applies to a wait that names branches
+    (`waiting detail="gate feat/12-x"`). With the gate not running, the wait is over when one of these came
+    after it (from the event log or the ledger):
+    - a gate result of a train with one of the branches;
+    - a merge of one of the branches.
+  - The orchestrator line then says `the wait is over: ...`.
+  - `working` now needs something in flight. These count as in flight:
+    - a loop worktree with unmerged work;
+    - an agent recorded with `agent-started` (or `watchdog-resumed`) and not yet `agent-reported`, merged (a
+      `merged` event or the ledger) or ended.
+  - A recent event on its own is `idle`.
+  - A new `event.sh idle` event ends every agent in flight. It also leaves loop worktrees that are unchanged
+    since then out of the verdict.
+  - The dev-loop skill records `idle` at the end of a session or after a release. It records `agent-reported`
+    when an agent reports.
+  - `--json` adds `verdict.wait_ended` and `verdict.agents`. `stalled` is unchanged.
 
 ## 0.8.1 — 2026-11-08
 
-- Marketplace pin (#64): the README installs from a release tag
-  (`/plugin marketplace add wentbackward/claude-dev-loop@v0.8.0`), explains the error Claude Code gives
-  when an `extraKnownMarketplaces` entry in the settings lists another source (add it from the entry's
-  source, or change the entry's `ref`), and how to move to a new release (change the `ref`, add from the
-  new tag, `claude plugin update dev-loop@claude-dev-loop`). `doctor.sh` prints the marketplace source and
-  pin it finds in the user, managed and project settings, the marketplace Claude Code configured and the
-  installed version (read only, nothing else from those files). An entry that does not match the configured
-  marketplace is MISSING with the exact `claude plugin marketplace add <source>`; an entry not added yet and
-  a pin older than the installed plugin are notes. Without any entry nothing new is printed.
-  `DEV_LOOP_CLAUDE_DIR` and `DEV_LOOP_MANAGED_SETTINGS` point it at other files.
+- Marketplace pin (#64).
+  - The README installs from a release tag (`/plugin marketplace add wentbackward/claude-dev-loop@v0.8.0`).
+  - It explains the error that Claude Code gives when an `extraKnownMarketplaces` entry in the settings lists
+    another source. The fix is to add the marketplace from the source of the entry, or to change the `ref` of
+    the entry.
+  - It explains how to move to a new release: change the `ref`, add from the new tag, then
+    `claude plugin update dev-loop@claude-dev-loop`.
+  - `doctor.sh` prints the marketplace source and pin that it finds in the user, managed and project settings.
+    It also prints the marketplace that Claude Code configured and the installed version. It is read only and
+    prints nothing else from those files.
+  - An entry that does not match the configured marketplace is MISSING, with the exact
+    `claude plugin marketplace add <source>`.
+  - An entry that is not added yet is a note. A pin older than the installed plugin is also a note.
+  - Without any entry, nothing new is printed.
+  - `DEV_LOOP_CLAUDE_DIR` and `DEV_LOOP_MANAGED_SETTINGS` point `doctor.sh` at other files.
 
 ## 0.8.0 — 2026-11-07
 
-- Merge without a force push (#57): `merge-train.sh` no longer force-pushes the replayed branch. A branch
-  that already contains the base with the gated tree merges as it is; a branch behind the base gets a merge
-  commit with the gated tree (parents: the gated head and the base), pushed as a plain fast-forward of the
-  branch, so the PR, its review thread and its number stay, and an origin that refuses non-fast-forward
-  pushes (or a ruleset that forbids force pushes) merges green. The squash of that head is the gated tree.
-  The train file keeps the gated head (a fifth field) once the branch moved, so a re-run after exit 9 or 7
-  merges the head already pushed without another push (the merge commit is recorded before its push, a
-  sixth field, so a run that stopped right after the push resumes too), and the ledger and the
-  local-branch cleanup use the gated head. Exit codes are unchanged; exit 9's advice now says how to confirm the merge commit.
-- Stall watchdog (#56): `stall_minutes` in a gate check entry (and in `affected` and `scenarios`), off by
-  default, runs that stage in its own process group and stops it (SIGTERM, SIGKILL after the grace
-  period, as `fail_fast` does) when its log has not grown for that many minutes; it prints `<name>
-  stalled: no output for <n> min (log: ...)`, records `stage-ended` with `result: stalled`, the train is
-  red, and with `fail_fast` the checks not started are skipped. A stage whose log grows is never stopped,
-  and a heavy stage queued in `heavy.sh` for a slot is not stalled (its clock starts with the slot). A
-  value that is not a positive whole number is off, with a warning. `DEV_LOOP_STALL_UNIT_SECONDS`
-  (default 60) shortens the minute for tests. The `dev-loop` skill has a heartbeat (section 2a): while
-  the orchestrator only waits it records `waiting` with `event.sh` and schedules a fallback wake-up in
-  `watchdog.wake_minutes` (default 25); on waking it runs `status.sh --json`, waits again when something
-  moved, and on `stalled` confirms (CPU of the stage's processes, agent worktree changes) before it stops
-  a hung loop command (only the gate's own stage processes) or resumes or replaces an agent per section
-  3a, recording what it did. `"watchdog": false` turns the heartbeat off.
-- Permissions (#54): `scripts/permissions.sh` merges the rules the loop needs into the project's settings,
-  only adding (a dry run by default, `--apply` writes): `templates/settings.json` gains an allow list (the
-  read-only git commands, `git fetch`, `git worktree`, `git rebase`, `git add`, `git commit`, the `gh issue`
-  and `gh pr` reads and writes the loop uses) and ask rules (`git tag`, `gh release`, tag, `refs/`, mirror,
-  all and delete pushes, `git worktree remove --force` or `-f`), and its deny rules now catch force pushes,
-  `gh repo delete` and `gh pr merge --admin` anywhere in a command, also after `git -C` or `git -c`. The
-  script adds the one exact push the loop makes (`git push -u <remote> HEAD`; the implementer brief and the
-  `dev-loop` skill now push in this form), prompts for a push naming the base branch or deleting a loop
-  branch, and one exact rule per `fast_check` and `checks` command to `.claude/settings.json`; and the
-  plugin's scripts at this machine's plugin path (version as a wildcard; `heavy.sh` and `as-role.sh` only
-  for the loop's own uses) to `.claude/settings.local.json`, which it adds to `.gitignore`. `doctor.sh` reads the `permissions` of
-  those two project files only: a deny rule that blocks a loop command is `MISSING`, a missing or stale
-  allow list is a note, complete rules print nothing, and without `.claude/settings.json` it prints one
-  note. The setup skill's step 4 is now "Permissions"; the README has a "Permission modes" section.
-- Never force-push (#53): a branch rebased after it was pushed (a gate rebase conflict, a merge replay
-  conflict, a stacked branch whose lower branch merged) is published under a new name with the new
-  `scripts/repush.sh [<branch>]`: it picks the next free `<branch>-v2` (`-v3`, ...), pushes it with a
-  plain `git push -u` (as the implementer in identity mode), switches the worktree to it, copies the notes
-  file with a ``Supersedes `<branch>` at <sha>`` line recording the old branch's local and remote tips,
-  refuses a dirty worktree and the base branch, and never deletes or moves the old branch. `open-pr.sh`
-  (also from `merge-train.sh`) closes the open PRs of the earlier versions a `-vN` branch supersedes
-  (named on a `Supersedes` line of its notes, or whose head it contains), with a comment pointing to the
-  new PR. `cleanup.sh` has a new class, `superseded`: a branch whose later version merged (ledger or
-  merged PR) and recorded its current tip is deleted with `--apply` like a merged one, archived first,
-  and its notes move to `notes/merged/`. Without a record, or after new commits, it is kept until the
-  user deletes it by hand (`--include` does not touch it); a branch whose later version has not merged
-  is never touched. The dev-loop, gate and merge skills and the implementer brief say to re-push with
-  the helper and never to force-push.
-- Status (#55): `scripts/status.sh` and the `/dev-loop:status` skill show what the loop is doing without
-  waking its session, read-only: the gate (pid alive, train, each running stage with its elapsed time,
-  log and seconds since the log last grew), the heavy slots in use and their holders, each loop worktree
-  (ticket, commit and notes age, pushed, ahead/behind), the last merge, the open tickets (`--no-gh`
-  skips `gh`) and the orchestrator's last event, then a verdict: `idle`, `working`, `waiting on <what>
-  (output <n>s ago)`, `waiting on heavy slot (queued)` (the gate's own job waits for a heavy slot;
-  `heavy.sh` records the gate's pid as `gate_pid`) or `possibly stalled: no event or output for <n> min`
-  (new key `watchdog.stall_minutes`, default 30; raise it for stages that print nothing for longer). `--json` for machines. A new event log
-  `~/.dev-loop/<repo>/events.jsonl` (`paths.sh events`): `gate-train.sh`, `merge-train.sh` and `heavy.sh`
-  append one JSON line per step, the orchestrator through the new `scripts/event.sh`; rotated at 1 MiB
-  to `events.jsonl.1`; a failed write is ignored. `permissions.sh` allows `status.sh` and `event.sh` with
-  the other plugin scripts. Nothing else changes without new config.
-- Docs maintenance (#47; only with `docs` configured): on the doc audit's cadence, right after the audit,
-  the orchestrator opens one `docs: maintenance` ticket from `doctor.sh`'s docs notes and the auditor's
-  new maintenance list (planned rows to move or remove, journals over budget, finished specs, at most one
-  oversized doc to split per ticket), implemented, reviewed and gated like any ticket, skipped when empty.
-  Stale planned tickets are closed as not planned with a comment, on the user's OK in collaborative mode,
-  without asking in dark mode. The `doc-auditor` lists housekeeping in its report instead of opening a
-  ticket for each; real drift still gets one ticket each, and the auditor stays read-only.
-- Docs adoption (#46): without `docs`, `doctor.sh` prints one note, `current-state docs off: no docs
-  check, no doc audit, no planned list; adopt them with the setup skill's step 3b` (a note, `doctor:
-  ready` unchanged). Setup step 3b gains a gradual adoption path for an existing project with large
-  hand-written docs: Features only with an empty `map` first, split a mixed built and planned file,
-  archive finished specs and compact the journal once (`docs-archive.sh`), add `map` rules one aspect at
-  a time, leave oversized docs to docs maintenance tickets. The planned-list rows follow CommonMark code
-  fences (a backtick fence line inside a `~~~` block no longer ends it), the same rule as `docs-check.sh`.
-- The scenario stage's red line (`scenarios red: <n> judged, <k> required unsatisfied, ...`) counts only
-  the required scenarios that are not sealed; a sealed required failure is only in the `scenarios sealed`
-  count and still makes the train red. The README and `docs/DECISIONS.md` note that a daemon started by
-  `scenarios.run` in a session of its own (`setsid`) escapes the stage's stop (#40).
-- Planned-list hygiene (#45): with `docs.planned`, `doctor.sh` reads each planned row's ticket with one
-  `gh issue list` call and notes rows whose ticket closed (move it to Features, or remove the row when not
-  planned), rows whose ticket does not exist and rows with no ticket number. A new key
-  `docs.planned_max_days` (off by default) also notes rows whose ticket is open longer than that with no
-  loop branch. Notes only; without `gh` access one note says the rows were not checked.
-- Journal compaction and spec archiving (#44; only with `docs` configured): `scripts/docs-archive.sh`, a
-  dry run by default (`--apply` writes). `journal [<file>] [--keep <lines>]` moves the oldest whole entries
-  of a journal over `docs.max_lines` (new key `docs.journals`, default `["docs/DECISIONS.md"]`), verbatim,
-  to a new `docs/archive/<NAME>-<first date>--<last date>.md`, keeping the preamble and a
-  `## Standing decisions` section in place; it never edits an archive file and writes nothing unless the
-  live file with the archive put back equals the original byte for byte. `spec <file>` moves a finished
-  spec to `docs/archive/specs/` and leaves a one-line pointer (`--no-pointer`), refuses a file a docs
-  aspect or `docs.prd` names (`--force`), and reports links to it. Moved text whose relative links would
-  break is refused, the link named. `doctor.sh` notes a journal over `docs.max_lines`;
-  `templates/DECISIONS.md` has a `## Standing decisions` section. A journal must be newest last (a
-  newest-first one is refused) and its newest entry always stays.
-- `docs-check.sh` follows CommonMark code fences: a backtick fence line inside a `~~~` block no longer ends it, and a
-  line indented 4 spaces is not a fence; its link helpers moved to `scripts/lib/docs.sh`, shared with
-  `docs-archive.sh` (#44).
+- Merge without a force push (#57).
+  - `merge-train.sh` no longer force-pushes the replayed branch.
+  - A branch that already contains the base, with the gated tree, merges as it is.
+  - A branch behind the base gets a merge commit with the gated tree. Its parents are the gated head and the
+    base. It is pushed as a plain fast-forward of the branch. Thus the PR, its review thread and its number
+    stay.
+  - An origin that refuses non-fast-forward pushes (or a ruleset that forbids force pushes) merges green.
+  - The squash of that head is the gated tree.
+  - The train file keeps the gated head (a fifth field) once the branch moved. Thus a re-run after exit 9 or 7
+    merges the head that is already pushed, without another push.
+  - The merge commit is recorded before its push (a sixth field). Thus a run that stopped right after the push
+    resumes too.
+  - The ledger and the local-branch cleanup use the gated head.
+  - Exit codes are unchanged. The advice of exit 9 now says how to confirm the merge commit.
+- Stall watchdog (#56).
+  - `stall_minutes` is a key of a gate check entry (and of `affected` and `scenarios`). It is off by default.
+  - It runs that stage in its own process group. It stops the stage when its log has not grown for that many
+    minutes. The stop is SIGTERM, then SIGKILL after the grace period, as `fail_fast` does.
+  - It then prints `<name> stalled: no output for <n> min (log: ...)` and records `stage-ended` with
+    `result: stalled`. The train is red. With `fail_fast`, the checks that are not started are skipped.
+  - A stage with a log that grows is never stopped. A heavy stage queued in `heavy.sh` for a slot is not
+    stalled (its clock starts with the slot).
+  - A value that is not a positive whole number is off, with a warning.
+  - `DEV_LOOP_STALL_UNIT_SECONDS` (default 60) makes the minute shorter for tests.
+  - The `dev-loop` skill has a heartbeat (section 2a). While the orchestrator only waits, it records `waiting`
+    with `event.sh`. It also schedules a fallback wake-up in `watchdog.wake_minutes` (default 25).
+  - When it wakes, it runs `status.sh --json`. It waits again when something moved.
+  - On `stalled` it first confirms (CPU of the processes of the stage, changes in the agent worktree). Then it
+    stops a hung loop command (only the gate's own stage processes), or it resumes or replaces an agent per
+    section 3a. It records what it did.
+  - `"watchdog": false` turns the heartbeat off.
+- Permissions (#54).
+  - `scripts/permissions.sh` merges the rules that the loop needs into the settings of the project. It only
+    adds. It is a dry run by default, and `--apply` writes.
+  - `templates/settings.json` gains an allow list: the read-only git commands, `git fetch`, `git worktree`,
+    `git rebase`, `git add`, `git commit`, and the `gh issue` and `gh pr` reads and writes that the loop uses.
+  - It gains ask rules: `git tag`, `gh release`, tag, `refs/`, mirror, all and delete pushes, and
+    `git worktree remove --force` or `-f`.
+  - Its deny rules now catch force pushes, `gh repo delete` and `gh pr merge --admin` anywhere in a command,
+    also after `git -C` or `git -c`.
+  - The script adds these to `.claude/settings.json`:
+    - the one exact push that the loop makes (`git push -u <remote> HEAD`; the implementer brief and the
+      `dev-loop` skill now push in this form);
+    - prompts for a push that names the base branch or deletes a loop branch;
+    - one exact rule per `fast_check` and `checks` command.
+  - The script adds the scripts of the plugin to `.claude/settings.local.json`, at the plugin path of this
+    machine. The version is a wildcard. `heavy.sh` and `as-role.sh` are only for the loop's own uses. It adds
+    that file to `.gitignore`.
+  - `doctor.sh` reads the `permissions` of those two project files only:
+    - A deny rule that blocks a loop command is `MISSING`.
+    - A missing or stale allow list is a note.
+    - Complete rules print nothing.
+    - Without `.claude/settings.json`, it prints one note.
+  - Step 4 of the setup skill is now "Permissions". The README has a "Permission modes" section.
+- Never force-push (#53).
+  - A branch rebased after it was pushed is published under a new name. The causes are a gate rebase conflict,
+    a merge replay conflict, and a stacked branch whose lower branch merged.
+  - The new `scripts/repush.sh [<branch>]` does this:
+    - It picks the next free `<branch>-v2` (`-v3`, ...).
+    - It pushes it with a plain `git push -u` (as the implementer in identity mode).
+    - It switches the worktree to it.
+    - It copies the notes file with a ``Supersedes `<branch>` at <sha>`` line. The line records the local and
+      remote tips of the old branch.
+    - It refuses a dirty worktree and the base branch.
+    - It never deletes or moves the old branch.
+  - `open-pr.sh` (also from `merge-train.sh`) closes the open PRs of the earlier versions that a `-vN` branch
+    supersedes, with a comment that points to the new PR. An earlier version is one that a `Supersedes` line
+    of its notes names, or one whose head it contains.
+  - `cleanup.sh` has a new class, `superseded`. It is a branch whose later version merged (ledger or merged
+    PR) and recorded its current tip. `--apply` deletes it like a merged one, archived first. Its notes move
+    to `notes/merged/`.
+  - Without a record, or after new commits, the branch is kept until the user deletes it by hand (`--include`
+    does not touch it). A branch whose later version has not merged is never touched.
+  - The dev-loop, gate and merge skills and the implementer brief say to re-push with the helper and never to
+    force-push.
+- Status (#55).
+  - `scripts/status.sh` and the `/dev-loop:status` skill show what the loop does, without waking its session.
+    They are read-only. They show:
+    - the gate (pid alive, train, each running stage with its elapsed time, log and seconds since the log last
+      grew);
+    - the heavy slots in use and their holders;
+    - each loop worktree (ticket, commit and notes age, pushed, ahead/behind);
+    - the last merge;
+    - the open tickets (`--no-gh` skips `gh`);
+    - the last event of the orchestrator.
+  - Then they show a verdict:
+    - `idle`;
+    - `working`;
+    - `waiting on <what> (output <n>s ago)`;
+    - `waiting on heavy slot (queued)`: the gate's own job waits for a heavy slot (`heavy.sh` records the pid
+      of the gate as `gate_pid`);
+    - `possibly stalled: no event or output for <n> min` (new key `watchdog.stall_minutes`, default 30; raise
+      it for stages that print nothing for longer).
+  - `--json` is for machines.
+  - There is a new event log, `~/.dev-loop/<repo>/events.jsonl` (`paths.sh events`). `gate-train.sh`,
+    `merge-train.sh` and `heavy.sh` append one JSON line per step. The orchestrator appends through the new
+    `scripts/event.sh`.
+  - The log is rotated at 1 MiB to `events.jsonl.1`. A failed write is ignored.
+  - `permissions.sh` allows `status.sh` and `event.sh` with the other plugin scripts.
+  - Nothing else changes without new config.
+- Docs maintenance (#47; only with `docs` configured).
+  - On the cadence of the doc audit, right after the audit, the orchestrator opens one `docs: maintenance`
+    ticket.
+  - The ticket comes from the docs notes of `doctor.sh` and the new maintenance list of the auditor. The list
+    has planned rows to move or remove, journals over budget, finished specs, and at most one oversized doc to
+    split per ticket.
+  - The ticket is implemented, reviewed and gated like any ticket. It is skipped when it is empty.
+  - Stale planned tickets are closed as not planned with a comment. In collaborative mode this is on the
+    user's OK. In dark mode it is without asking.
+  - The `doc-auditor` lists housekeeping in its report instead of opening a ticket for each. Real drift still
+    gets one ticket each. The auditor stays read-only.
+- Docs adoption (#46).
+  - Without `docs`, `doctor.sh` prints one note,
+    `current-state docs off: no docs check, no doc audit, no planned list; adopt them with the setup skill's step 3b`.
+    It is a note, so `doctor: ready` is unchanged.
+  - Setup step 3b gains a gradual adoption path for an existing project with large hand-written docs:
+    - Start with Features only and an empty `map`.
+    - Split a file that mixes built and planned.
+    - Archive finished specs and compact the journal once (`docs-archive.sh`).
+    - Add `map` rules one aspect at a time.
+    - Leave oversized docs to docs maintenance tickets.
+  - The planned-list rows follow CommonMark code fences. A backtick fence line inside a `~~~` block no longer
+    ends it. This is the same rule as in `docs-check.sh`.
+- The red line of the scenario stage (`scenarios red: <n> judged, <k> required unsatisfied, ...`) counts only
+  the required scenarios that are not sealed (#40).
+  - A sealed required failure is only in the `scenarios sealed` count. It still makes the train red.
+  - The README and `docs/DECISIONS.md` note a limit. A daemon that `scenarios.run` starts in a session of its
+    own (`setsid`) escapes the stop of the stage.
+- Planned-list hygiene (#45).
+  - With `docs.planned`, `doctor.sh` reads the ticket of each planned row with one `gh issue list` call. It
+    gives a note for these rows:
+    - rows whose ticket closed (move the row to Features, or remove it when not planned);
+    - rows whose ticket does not exist;
+    - rows with no ticket number.
+  - A new key `docs.planned_max_days` (off by default) also gives a note for rows whose ticket is open longer
+    than that with no loop branch.
+  - These are notes only. Without `gh` access, one note says that the rows were not checked.
+- Journal compaction and spec archiving (#44; only with `docs` configured).
+  - `scripts/docs-archive.sh` is a dry run by default (`--apply` writes).
+  - `journal [<file>] [--keep <lines>]` moves the oldest whole entries of a journal over `docs.max_lines`,
+    verbatim, to a new `docs/archive/<NAME>-<first date>--<last date>.md`. The new key `docs.journals`
+    (default `["docs/DECISIONS.md"]`) names the journals.
+  - It keeps the preamble and a `## Standing decisions` section in place. It never edits an archive file. It
+    writes nothing unless the live file with the archive put back equals the original byte for byte.
+  - `spec <file>` moves a finished spec to `docs/archive/specs/` and leaves a one-line pointer
+    (`--no-pointer`). It refuses a file that a docs aspect or `docs.prd` names (`--force`). It reports links
+    to the file.
+  - Moved text whose relative links would break is refused, and the link is named.
+  - `doctor.sh` gives a note for a journal over `docs.max_lines`.
+  - `templates/DECISIONS.md` has a `## Standing decisions` section.
+  - A journal must be newest last (a newest-first one is refused). Its newest entry always stays.
+- `docs-check.sh` follows CommonMark code fences (#44).
+  - A backtick fence line inside a `~~~` block no longer ends it. A line indented 4 spaces is not a fence.
+  - Its link helpers moved to `scripts/lib/docs.sh`, shared with `docs-archive.sh`.
 
 ## 0.7.0 — 2026-11-05
 
