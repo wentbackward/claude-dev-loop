@@ -11,13 +11,14 @@ dl_decisions_file() {
   printf '%s/decisions.jsonl\n' "$DL_STATE"
 }
 
-# _dl_decisions_lock DIR: take the lock directory. A writer holds it for some milliseconds, so one that is still
-# there after 10 seconds belongs to a writer that died, and is removed.
+# _dl_decisions_lock FILE: take the lock file. bash itself creates it exclusively (noclobber): the mkdir of some
+# systems can succeed for two processes at once. A writer holds the lock for some milliseconds, so one that is
+# still there after 10 seconds belongs to a writer that died, and is removed.
 _dl_decisions_lock() {
   local tries=0
-  until mkdir "$1" 2>/dev/null; do
+  until (set -C && : >"$1") 2>/dev/null; do
     tries=$((tries + 1))
-    [ "$tries" -ne 100 ] || rmdir "$1" 2>/dev/null
+    [ "$tries" -ne 100 ] || rm -f "$1"
     [ "$tries" -lt 120 ] || return 1
     sleep 0.1
   done
@@ -37,7 +38,7 @@ dl_decisions_append() {
   # A torn last line (a full disk, a crash) must not swallow this entry.
   if [ -s "$file" ] && [ -n "$(tail -c 1 "$file")" ]; then line=$'\n'$line; fi
   { printf '%s}\n' "$line" >>"$file"; } 2>/dev/null || status=1
-  rmdir "$file.lock"
+  rm -f "$file.lock"
   return "$status"
 }
 
@@ -76,11 +77,12 @@ with open(sys.argv[1], encoding="utf-8", errors="replace", newline="\n") as hand
 # for a question) and the fields of _dl_decisions_lines after the type. The order is the order of importance:
 # gate changes, then PRD, architecture and cleanup, the oldest first in each kind. A last line
 # "UNREADABLE<TAB>n" counts the lines that are not entries. Nothing without a file; fails when it cannot read it.
-dl_decisions_rows() (
-  set -o pipefail
+dl_decisions_rows() {
+  local file lines
   file=$(dl_decisions_file)
-  [ -e "$file" ] || exit 0
-  _dl_decisions_lines "$file" | awk -F'\t' -v OFS='\t' '
+  [ -e "$file" ] || return 0
+  lines=$(_dl_decisions_lines "$file") || return 1
+  printf '%s\n' "$lines" | awk -F'\t' -v OFS='\t' '
     $1 == "BAD" { bad++; next }
     $1 == "reported" { reported[$2] = 1; next }
     $1 == "answer" { if (!($2 in answer)) answer[$2] = $11; next }
@@ -105,7 +107,7 @@ dl_decisions_rows() (
       print_kind("")
       if (bad) print "UNREADABLE", bad
     }'
-)
+}
 
 # dl_decisions_counts: "<decisions not reported> <questions waiting>"; fails when the file cannot be read.
 dl_decisions_counts() {

@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # SessionStart hook: put the critical decisions that the user has not seen and the questions that wait for the
-# user (scripts/decisions.sh check) into the session's context, then the durable schedule's overdue, due and upcoming items (scripts/schedule.sh check)
-# into the session's context, so the orchestrator does the due work first and re-creates in-session timers
-# for the upcoming items. Silent (no output, exit 0) outside a git repository, without .dev-loop.json,
-# and when nothing is there to show (the schedule only with "schedule" in the config); an unknown schedule.timezone is
-# warned about in its output (a hook's stderr may not reach the session). Never blocks a session: exit 0.
+# user (scripts/decisions.sh check) into the session's context, then the durable schedule's overdue, due and
+# upcoming items (scripts/schedule.sh check), so the orchestrator does the due work first and re-creates
+# in-session timers for the upcoming items. Silent (no output, exit 0) outside a git repository, without
+# .dev-loop.json, and when nothing is there to show (the schedule only with "schedule" in the config); an
+# unknown schedule.timezone is warned about in its output (a hook's stderr may not reach the session). Never
+# blocks a session: exit 0.
 set -u
 hooks_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=../scripts/lib/common.sh
