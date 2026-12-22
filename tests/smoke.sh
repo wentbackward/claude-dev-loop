@@ -7426,6 +7426,157 @@ expect "doctor outside a git repository says what to do, also for a new project"
   "MISSING a git repository (run inside the project; for a new project, create the repository and its GitHub remote, then run the setup skill)" \
   "$(echo "$out" | grep -F 'a git repository')"
 
+# 37. Stacked branches and union logs (#152): with merge.union_files, a branch stacked on an earlier branch of
+# the train replays only its own commits, so an entry of the lower branch is in the log once, and the gate names
+# the commits it leaves out. All other commits replay: when the lower branch merged in an earlier train, a double
+# entry stops the train and names the file, and no change is lost after a revert or with a -vN branch. Different
+# entries that have equal lines stay whole.
+swork="$work/stacked"
+git init -q --bare "$swork/origin.git"
+git clone -q "$swork/origin.git" "$swork/stackproj" 2>/dev/null
+cd "$swork/stackproj" || exit 1
+printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}]}\n' >.dev-loop.json
+printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}], "merge": {"union_files": ["CHANGELOG.md", "DECISIONS.md"]}}\n' \
+  >"$swork/union.json"
+printf '# Changelog\n\n## Unreleased\n\n- start\n' >CHANGELOG.md
+printf '# Decisions\n\n## start\n\n- **Alternatives:** none.\n' >DECISIONS.md
+git add . && git commit -q -m "chore: start" && git push -q -u origin main
+export FAKE_GH_DIR="$swork/gh"
+sgate() { DEV_LOOP_CONFIG="$swork/union.json" "$plugin/scripts/gate-train.sh" "$@" 2>&1; }
+smerge() { DEV_LOOP_CONFIG="$swork/union.json" "$plugin/scripts/merge-train.sh" "$@" 2>&1; }
+slanded() { sgate "$@" >/dev/null && smerge "$@" >/dev/null && ssync; } # gate, merge and pull a train
+ssync() { git fetch -q --prune origin && git checkout -q main && git merge -q --ff-only origin/main; }
+snotes() { # snotes BRANCH [LINE]: the notes of BRANCH, with LINE at the end
+  mkdir -p "$("$plugin/scripts/paths.sh" notes-dir)" &&
+    printf 'feat: %s\n\nCloses #1\n\n%s\n' "$1" "${2:-}" >"$("$plugin/scripts/paths.sh" notes "$1")"
+}
+sadd() { # sadd TEXT: put the changelog entry TEXT at the top of the Unreleased section
+  awk -v e="- $1" '{ print } /^## Unreleased$/ { getline; print; print e }' CHANGELOG.md >"$swork/log" &&
+    cat "$swork/log" >CHANGELOG.md
+}
+sentry() { # sentry NAME: commit a changelog entry, a decision that shares lines with the others, and a file
+  sadd "$1" &&
+    printf '\n## %s\n\n- **Decision:** %s\n- **Alternatives:** none.\n\n### Status\n\n- Accepted.\n' "$1" "$1" >>DECISIONS.md &&
+    echo "$1" >"f-$1.txt" && git add . && git commit -q -m "feat: $1"
+}
+sbranch() { # sbranch BRANCH START ENTRY...: a branch from START with one commit for each entry, pushed, with notes
+  local name=$1 entry
+  git checkout -q -B "$name" "$2" && shift 2
+  for entry in "$@"; do sentry "$entry"; done
+  git push -q -u origin "$name" && git checkout -q main && snotes "$name"
+}
+slog() { # slog REF: the entries of both logs of REF, in order
+  printf '%s / %s\n' "$(git show "$1:CHANGELOG.md" | sed -n 's/^- //p' | paste -sd' ' -)" \
+    "$(git show "$1:DECISIONS.md" | sed -n 's/^## //p' | paste -sd' ' -)"
+}
+sreset() { # sreset: new logs on the base, so each scenario starts with one entry
+  printf '# Changelog\n\n## Unreleased\n\n- start\n' >CHANGELOG.md &&
+    printf '# Decisions\n\n## start\n' >DECISIONS.md && git commit -q -am "chore: new logs" && git push -q origin main
+}
+sgreen() { # sgreen DESCRIPTION LOGS BRANCH...: the train gates green and the logs at its top have these entries
+  local what=$1 logs=$2
+  shift 2
+  out=$(sgate "$@")
+  expect "$what" "0 TRAIN GREEN|$logs" "$? $(echo "$out" | tail -n 1)|$(slog "train-${!#}")"
+}
+sstops() { # sstops DESCRIPTION FILE BRANCH...: the gate stops at the last BRANCH and names the files FILE
+  local what=$1 file=$2
+  shift 2
+  out=$(sgate "$@")
+  expect "$what" "3|TRAIN conflict in: $file|TRAIN rebase conflict at ${!#}" \
+    "$?|$(echo "$out" | tail -n 2 | paste -sd'|' -)"
+}
+
+# The lower branch is in the same train, not directly below the upper one; the train merges in two parts.
+sbranch feat/a origin/main a1 a2
+sbranch feat/b origin/feat/a b1 b2
+sbranch feat/c origin/main c1
+out=$("$plugin/scripts/gate-train.sh" feat/a feat/c feat/b 2>&1)
+expect "stacked: without merge.union_files the train conflicts as before" "3 TRAIN rebase conflict at feat/c" \
+  "$? $(echo "$out" | tail -n 1)"
+sgreen "stacked: with the lower branch in the train, each entry is in the logs once" \
+  "b2 b1 a2 a1 c1 start / start a1 a2 c1 b1 b2" feat/a feat/c feat/b
+expect "stacked: the gate names the commits it leaves out" \
+  "left out of feat/b: 2 commit(s) that an earlier branch of the train has: $(git log --reverse --format=%h \
+    origin/main..origin/feat/a | paste -sd' ' -)" "$(echo "$out" | grep '^left out of ')"
+expect "stacked: entries with equal lines stay whole" "6 5" \
+  "$(git show train-feat/b:DECISIONS.md | grep -c '^- \*\*Alternatives:\*\* none\.$') $(git show train-feat/b:DECISIONS.md |
+    grep -c '^- Accepted\.$')"
+expect "stacked: the upper branch replays all of its own commits and no other" "feat: b1|feat: b2" \
+  "$(git log --reverse --format=%s train-feat/c..train-feat/b | paste -sd'|' -)"
+gated_tree=$(git rev-parse 'train-feat/b^{tree}')
+"$plugin/scripts/open-pr.sh" feat/a >/dev/null 2>&1
+GH_TOKEN=reviewer gh pr review feat/a --approve
+FAKE_GH_REQUIRE_APPROVAL=1 smerge feat/a feat/c feat/b >/dev/null
+expect "stacked: the merge stops after the first branch" 7 "$?"
+smerge feat/c feat/b >/dev/null
+expect "stacked: the rest of the train merges after the stop" 0 "$?"
+ssync
+expect "stacked: the merged tree is the gated tree" "$gated_tree" "$(git rev-parse 'origin/main^{tree}')"
+
+# The lower branch merged by squash in an earlier train: its commits replay, and the double stops the train.
+sreset
+sbranch feat/d origin/main d1
+git checkout -q -B feat/e origin/feat/d && sadd e1 && git commit -q -am "feat: e1" && git push -q -u origin feat/e &&
+  git checkout -q main && snotes feat/e
+sbranch feat/f origin/main f1
+lower=$(git rev-parse origin/feat/d)
+slanded feat/d feat/f
+sstops "stacked: with the lower branch merged before, a double entry stops the train" "CHANGELOG.md DECISIONS.md" feat/e
+git checkout -q -B feat/e-v2 feat/e && git rebase -q --onto origin/main "$lower" && git push -q -u origin feat/e-v2 &&
+  git checkout -q main && snotes feat/e-v2
+sgreen "stacked: after a rebase --onto, each entry is in the logs once" "e1 d1 f1 start / start d1 f1" feat/e-v2
+
+# The lower branch gets a commit after the fork, and the upper one merges a newer base into itself.
+sreset
+sbranch feat/g origin/main g1
+sbranch feat/h origin/feat/g h1
+echo base >base.txt && git add . && git commit -q -m "chore: base file" && git push -q origin main
+git checkout -q feat/h && git merge -q --no-edit origin/main && echo late >late.txt && git add . &&
+  git commit -q -m "feat: late" && git push -q origin feat/h
+git checkout -q feat/g && sentry g2 && git push -q origin feat/g && git checkout -q main
+sbranch feat/i origin/main i1
+sgreen "stacked: a lower branch that moved after the fork is in the logs once" \
+  "g2 h1 g1 i1 start / start g1 g2 i1 h1" feat/g feat/i feat/h
+expect "stacked: an upper branch that merged the base replays its own commits before and after the merge" \
+  "feat: h1|feat: late" "$(git log --reverse --format=%s train-feat/i..train-feat/h | paste -sd'|' -)"
+
+# The -v2 of the lower branch does not have s2: the upper branch still brings it.
+sbranch feat/s origin/main s1 s2
+sbranch feat/t origin/feat/s t1
+sbranch feat/s-v2 origin/main s1
+snotes feat/s-v2 "Supersedes \`feat/s\` at $(git rev-parse origin/feat/s) (re-pushed under a new name)."
+sgreen "stacked: a commit that the -v2 of the lower branch dropped stays in the upper branch" \
+  "t1 s2 s1 start / start s1 s2 t1" feat/s-v2 feat/t
+expect "stacked: the file of the dropped commit is in the gated tree" s2 "$(git show train-feat/t:f-s2.txt)"
+sgate feat/t feat/s | grep -qxF 'NOTE feat/s replays no commits: it adds nothing to the train' &&
+  pass "stacked: the gate says when a branch replays no commits" || fail "stacked: no note for a branch without commits"
+
+# The upper branch has the lower one's entry and its own in one commit, so no commit only repeats an entry.
+sbranch feat/n origin/main n1
+git checkout -q -B feat/o origin/main && sadd n1 && sadd o1 && git commit -q -am "feat: o" && git push -q -u origin feat/o &&
+  git checkout -q main && snotes feat/o
+sbranch feat/p origin/main p1
+sstops "stacked: a repeated entry in a commit that also adds a new one stops the train" CHANGELOG.md feat/n feat/p feat/o
+echo "$out" | grep -qxF 'TRAIN double entry in CHANGELOG.md: - n1' && pass "stacked: the double entry is named" ||
+  fail "stacked: the double entry is not named: $out"
+
+# The driver alone: the entry is below a released heading on the base now, so the headings do not match.
+printf '## U\n\n- old\n' >"$swork/base" && printf '## U\n\n## 1.0\n\n- A\n  more\n- old\n' >"$swork/ours" &&
+  printf '## U\n\n- A\n  more\n- old\n' >"$swork/theirs"
+"$plugin/scripts/union-merge.sh" "$swork/base" "$swork/ours" "$swork/theirs" 2>/dev/null
+expect "stacked: the driver stops when the base already has the full entry of the branch" "1|1" \
+  "$?|$(grep -c '^- A$' "$swork/ours")"
+
+# The lower branch merged and was reverted, then its file came back with one equal line: its commits replay.
+sbranch feat/q origin/main q1
+sbranch feat/r origin/feat/q r1
+slanded feat/q
+git revert --no-edit HEAD >/dev/null && printf 'q1\nother\n' >f-q1.txt && git add . &&
+  git commit -q -m "feat: other q1" && git push -q origin main
+sstops "stacked: the commits of a reverted lower branch are never dropped silently" f-q1.txt feat/r
+export FAKE_GH_DIR="$work/gh"
+
 # 38. Parallel parts (#151): tests/run-parts.sh runs the suites in parts at the same time; it is red when a part
 # fails, dies or does not start and when a section ran in no part; all parts finish first. Here it runs a
 # copy of itself on fake suites.
@@ -7520,5 +7671,6 @@ parts 2
 expect "parts: an empty section list is red" 1 "$rc"
 parts 0
 expect "parts: a job number that is not positive is a usage error" 2 "$rc"
+
 cd "$work/project" || exit 1
 dl_suite_end smoke "$work" "$passed" "$failed"

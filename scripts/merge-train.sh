@@ -6,7 +6,8 @@
 #
 # Refuses unless the last gate-train.sh run was GREEN for these branches. For each branch: replay its own
 # commits onto the current <remote>/<base> (with merge.union_files, keeping both sides of a conflict in those
-# files where both sides only added lines, as the gate does) and verify the tree equals the gated
+# files where both sides only added lines, as the gate does; the commits come from the gated train-<branch>,
+# so a stacked branch replays the same own commits as in the gate) and verify the tree equals the gated
 # train-<branch> tree. When the branch already contains the base and has that tree, it merges as it is;
 # otherwise a merge commit with the gated tree and two parents (the branch head, the base) is pushed to the
 # branch as a plain fast-forward, never forced (the remote refuses it when the branch moved). Then: create the PR if missing

@@ -4,6 +4,13 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- A stacked branch does not add a log entry twice (#152).
+  - The rule applies with `merge.union_files`. The gate leaves out the commits that a branch shares with an
+    earlier branch of the same train. It prints their number and hashes.
+  - All other commits replay, also those of a lower branch that merged in an earlier train. When this makes a
+    double entry, the train stops with exit 3 and names the file. Rebase the branch with `git rebase --onto`.
+  - The gate prints `TRAIN double entry in <file>: <entry>` when it finds the double after the replay.
+  - The gate prints a note when a branch replays no commits.
 - The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
   gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
   skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.

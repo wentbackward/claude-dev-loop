@@ -10,7 +10,11 @@
 # both sides only added lines (the base side first, then the branch; any other conflict hunk stops; what git
 # merges cleanly stays git's own result; scripts/union-merge.sh, passed with a temporary core.attributesFile
 # for that command only, see dl_union_attributes); a conflict in any other file stops the train as before,
-# and a conflict names its files. Then it runs every check
+# and a conflict names its files. With "merge.union_files", a branch stacked on any earlier branch of this train
+# also replays only its own commits (lib/stack.sh); the commits of a branch that merged in another train replay.
+# An entry that is in a listed file more times after the replay than before it stops the train as a conflict in
+# that file ("TRAIN double entry in <file>: <entry>"). The gate prints the commits it leaves out of a branch, and
+# a note for a branch that replays no commits. Then it runs every check
 # of .dev-loop.json "checks" once on the top of the stack; heavy checks run through heavy.sh, so the
 # machine-wide slot limit and memory cap apply.
 #
@@ -60,12 +64,14 @@
 # DEV_LOOP_WORK_DIR_SETTLE_MINUTES (default 10) (lib/workdirs.sh: only a suite's own mktemp dir in TMPDIR,
 # owned by the user, never a symlink).
 #
-# Exit: 0 TRAIN GREEN (recorded for merge-train.sh), 1 TRAIN RED, 2 usage/config, 3 rebase conflict
+# Exit: 0 TRAIN GREEN (recorded for merge-train.sh), 1 TRAIN RED, 2 usage/config, 3 rebase conflict or double entry
 # (the output names the branch: drop it from the train, rebase it after the others merge).
 set -u
 scripts_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/common.sh
 . "$scripts_dir/lib/common.sh"
+# shellcheck source=lib/stack.sh
+. "$scripts_dir/lib/stack.sh"
 dl_branch_args "$0" "$@"
 
 [ $# -gt 0 ] || dl_die "usage: gate-train.sh <branch> [<branch> ...]"
@@ -109,15 +115,26 @@ done
 
 base_ref="$DL_REMOTE/$DL_BASE"
 previous=""
+stacked=()
 records=""
 
-# upstream_of BRANCH: the commit after which the branch's own commits start.
+# upstream_of BRANCH: the commit after which the branch's own commits start; only with merge.union_files does
+# it look below the previous branch (without it, a repeated commit conflicts or changes nothing).
 upstream_of() {
-  if [ -n "$previous" ] && git merge-base --is-ancestor "$DL_REMOTE/$previous" "$DL_REMOTE/$1"; then
+  if [ -n "$DL_UNION_ATTRIBUTES" ]; then
+    dl_own_start "$DL_REMOTE/$1" "$DL_REMOTE/$DL_BASE" ${stacked[@]+"${stacked[@]}"}
+  elif [ -n "$previous" ] && git merge-base --is-ancestor "$DL_REMOTE/$previous" "$DL_REMOTE/$1"; then
     git rev-parse "$DL_REMOTE/$previous"
   else
     git merge-base "$DL_REMOTE/$1" "$DL_REMOTE/$DL_BASE"
   fi
+}
+
+# stop_at BRANCH: leave the branch that cannot stack, name it and end the gate.
+stop_at() {
+  git checkout -q --detach "$DL_REMOTE/$DL_BASE"
+  echo "TRAIN rebase conflict at $1"
+  exit 3
 }
 
 for branch in "$@"; do
@@ -126,15 +143,19 @@ for branch in "$@"; do
   source_head=$(git rev-parse "$DL_REMOTE/$branch")
   git branch -q -f "train-$branch" "$source_head"
   git checkout -q "train-$branch"
-  if ! dl_git_union rebase -q --onto "$base_ref" "$(upstream_of "$branch")" >/dev/null 2>&1; then
+  start=$(upstream_of "$branch")
+  if ! dl_git_union rebase -q --onto "$base_ref" "$start" >/dev/null 2>&1; then
     dl_conflict_files "TRAIN"
     git rebase --abort >/dev/null 2>&1
-    git checkout -q --detach "$DL_REMOTE/$DL_BASE"
-    echo "TRAIN rebase conflict at $branch"
-    exit 3
+    stop_at "$branch"
   fi
+  if [ -n "$DL_UNION_ATTRIBUTES" ]; then
+    dl_report_doubles "TRAIN" "$base_ref" "$source_head" HEAD || stop_at "$branch"
+  fi
+  dl_report_replay "$branch" "$DL_REMOTE/$DL_BASE" "$start" "$base_ref" HEAD
   base_ref="train-$branch"
   previous=$branch
+  stacked+=("$DL_REMOTE/$branch")
   records+="$branch $source_head $(git rev-parse HEAD) pending"$'\n'
   echo "stacked $branch -> $(git rev-parse --short HEAD)"
 done

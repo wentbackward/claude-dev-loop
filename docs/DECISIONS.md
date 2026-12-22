@@ -1780,3 +1780,25 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 - **Alternatives:** one branch for each ticket (each merge would cause a rebase of the others); change the
   references in the skills to the new pages (other tickets own those files); an optional `make check` test for
   the table (#126).
+
+## 2026-12-21 — A stacked branch replays only its own commits; a double entry stops the train (#152)
+
+- **Decision:** with `merge.union_files`, the gate leaves out a commit only when it is reachable from the head of
+  an earlier branch of the same train (`scripts/lib/stack.sh`).
+  - All other commits replay, as before.
+  - A double entry stops the train. The merge driver stops when the base already has the full block that the
+    branch adds. After each replay, the gate also counts the entries in each listed file, below the same headings.
+    It does not find an entry that the base changed or moved below a different heading.
+  - The gate prints the commits that it leaves out, and a note for a branch that replays no commits.
+- **Reason:** the commits that the gate leaves out are in the stack, so no change can be lost. A stop costs one
+  rebase, but a lost change can merge with a green gate. The gated commits already contain the result, so the
+  replay of the merge needs no change.
+- **Alternatives:**
+  - To leave out also the commits of merged branches (from the merge ledger) and of the old versions of `-vN`
+    branches (from their notes). The first version did this, and the review found lost changes:
+    - The base can lose the changes of a merged branch in a revert. The check of the files gave a wrong answer
+      for one equal line, for a reverted deletion and for `merge.method: rebase`.
+    - A `-vN` branch can drop a commit that the upper branch still needs.
+  - To remove equal entries in the merge driver. It can join two different entries.
+  - To compare patch ids. They change when the lines around the change are different.
+  - The same rule without `merge.union_files`. This changes behaviour that the ticket does not ask to change.
