@@ -4,6 +4,30 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`
+  or `\U` without a digit after it (#153).
+  - Such text passes in a here-document with a quoted end word, when no shell or unknown program reads it.
+  - In all other places, the guard refuses it with a reason. It also refuses a `$'` with a later escape for a zero
+    byte, such as `\0`. Bash can end the string there, so `gi$'\0x't` is git. Before, such commands passed. The
+    full word `$'\0'` still passes, as in `read -d $'\0'`.
+  - `docs/permissions.md` shows harmless commands that are refused, and the plain form to use.
+  - The guard now checks the here-document of a git command that goes into a pipe. For example, it refuses
+    `git commit -F - <<'E' | sed ...` when the message names git, because `sed` may run text. Run the commit
+    without the pipe. A pipe to a program that only shows text, such as `tail`, passes.
+  - The guard also finds the name git in `gi$'t'` and `gi$"t"`.
+  - In identity mode, the role checks read `$"..."` as `"..."`. Before, `g$"h" pr merge` passed.
+  - The message after an internal error now says how to write the command. A NUL character has its own message.
+- Two gaps in the permission rules are closed (#135).
+  - A new ask rule, `Bash(git fetch *:**)`, asks before a fetch that writes a local ref, such as
+    `git fetch . feat/x:main`. The owner adds it to an existing project with `permissions.sh --apply`.
+  - The git guard refuses `--output` also for `git blame` and `git range-diff`. It already refused it for
+    `git diff`, `git log` and `git show`.
+- Two runs of `cleanup.sh --apply` in the same second no longer share an archive (#164).
+  - Before, one run could delete the worktree archive of the other run, or overwrite its branch bundle.
+  - The names now contain the process number: `worktrees-<time>-<pid>/` and `branches-<time>-<pid>.bundle` in
+    `~/.dev-loop/<repo>/archive/`. Archives with the old names stay, and you restore them as before.
+  - The cleanup report has the same change: `cleanup-<time>-<pid>.tsv` in the logs directory. Before, one run
+    could read its list of deletions from the report of the other run.
 - The loop keeps the PRD up to date (#140). This applies only with `docs.prd`.
   - When the user gives, changes or drops a requirement, the PRD changes first, then the tickets. Section 1c of the
     `dev-loop` skill has the rule. The loop writes only what the user asked for.

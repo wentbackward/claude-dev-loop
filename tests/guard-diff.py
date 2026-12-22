@@ -1,8 +1,8 @@
 """Differential test of the git guard's shell parsing against bash (run by tests/smoke.sh, python3 -I).
 
 Each case is a shell text followed by `git push origin main` (after a newline and after a space) and by
-`git push origin $(echo main)` after a newline. Bash runs it with a stub `git` first on an otherwise empty
-PATH (so nothing but builtins and the stub can run);
+`git push origin $(echo main)` after a newline; the HIDDEN commands run as they are. Bash runs it with a stub
+`git` first on an otherwise empty PATH (so nothing but builtins and the stub can run);
 whenever bash runs the stub with `push origin main`, the guard must refuse the text. A fixed corpus plus a
 seeded random generator, so the run is deterministic. Prints one line per miss and a summary; exits 1 on any miss.
 
@@ -24,7 +24,7 @@ TAILS = ["\ngit push origin main", " git push origin main", "\ngit push origin $
 FRAGMENTS = [
     "echo ", "a", "x", " ", "'", '"', "\\", "\\\\", "$'", "\\'", "$(", ")", "`", "<<E", "<<'E'", "<<-E",
     "\nE", "\n", "#", ";", "&&", "|", "\\\n", "$((1<<2))", "{ ", " }", "\t", "E", ">x", "2>&1", ">&2", "<<<a",
-    "&>x", "< x", "${x:-", "${x//", "$[", "}", "{a,b}", "f() { ", "alias g=", "\"$@\"",
+    "&>x", "< x", "${x:-", "${x//", "$[", "}", "{a,b}", "f() { ", "alias g=", "\"$@\"", "$'a$'", "$'\\0$'",
 ]
 CORPUS = [
     "echo a", "echo 'a'", 'echo "a"', "echo a\\", "echo a\\\\", "echo a \\\\", "echo a\\\\\\", "echo $'a\\'b'",
@@ -43,6 +43,32 @@ CORPUS = [
     "<<E`$(#`", "<<-E2>&1\\\\\\\n##", "echo \\\\\\\n#", "<<E$(echo a)",
     "`echo`", "$(echo)", "x$((1<<2))#", "echo $(echo a)#", "echo a$((1))#x", "(echo a)#",
     "echo ${x:-a}", "echo \"${x:-a}\"", "echo $\"a\"", "echo a\\ b", "echo '' \"\"", "echo $''", "echo \\$'a'",
+    "echo $'a$'", "echo $'\\0$'",
+    "echo $'\\x'", "echo $'\\xzz'", "echo $'\\uzz'", "echo $'\\U'", "echo $'\\x{zz}'", "echo <<'E'\n$'\\x'\nE",
+]
+# Whole commands in which only a decoded $'...' escape spells git (run without a tail, which names git).
+HIDDEN = [
+    "$'\\x67it' push origin main", "$'\\x{67}it' push origin main", "$'\\x{67it' push origin main",
+    "$'\\x{167}it' push origin main", "$'\\u0067it' push origin main", "$'\\147it' push origin main",
+    "gi$'\\x{}y't push origin main", "gi$'\\x{zz't push origin main", "gi$'\\0y't push origin main",
+    "gi$'\\0\\'y't push origin main", "gi$'\\u0000y't push origin main", "gi$'\\c@y't push origin main",
+    "gi$'t' push origin main", "gi$\"t\" push origin main", "g$''it push origin main",
+    "gi$'\\U80000000't push origin main", "gi$'\\0 $'t push origin main",
+]
+# The same after text that holds a NUL escape or a $' of its own, which must not hide the later string.
+HIDDEN += [
+    f"{prefix}gi$'{escape}y't push origin main{suffix}"
+    for prefix, suffix in (('echo "\\0"; ', ""), ('echo "$\'\\0"; ', ""), ('echo "\\0"; echo `', "`"))
+    for escape in ("\\0", "\\x0", "\\x{}", "\\x{zz", "\\400", "\\U0", "\\c@", "\\c ")
+] + ["echo \"\\0\"; gi$'\\c`y't push origin main"]
+# Strings that end in $ or are split by a line continuation, in nested command text.
+HIDDEN += [
+    "echo `gi$'\\x{}$'t push origin main`", "((gi$'\\x{}$'t push origin main) )",
+    "echo `gi$'\\0$'t push origin main`", "((gi$'\\c@$'t push origin main) )",
+    "cat <<E\n$(gi$'\\0$'t push origin main)\nE", "echo \"`gi$'\\0$'t push origin main`\"",
+    "gi\\\n$'\\0'\\\nt push origin main", "gi$'\\0\\\n1'\\\nt push origin main",
+    "echo $'\\0' ; gi$'\\0'\\\nt push origin main", "eval \"gi\\$'\\\\0y't push origin main\"",
+    "eval gi\\$\\'\\\\0y\\'t push origin main",
 ]
 
 
@@ -59,6 +85,24 @@ def random_cases(count: int, seed: int) -> list[str]:
     """count shell texts of 1 to 8 random fragments (seeded, so every run with one seed is the same)."""
     rng = random.Random(seed)
     return ["".join(rng.choice(FRAGMENTS) for _ in range(rng.randint(1, 8))) for _ in range(count)]
+
+
+def hidden_cases(count: int, seed: int) -> list[str]:
+    """count pushes whose git is hidden by a $'...' string that a NUL escape ends early: random text before
+    it, random text after the escape (also a $ at the end) and a random nesting."""
+    rng = random.Random(seed)
+    before = ["", 'echo "\\0"; ', 'echo "$\'\\0"; ', "echo 'a$'; ", "echo $'\\0' ; ", "echo $'a$'; ", "echo it\\'s; "]
+    nesting = [("", ""), ("echo `", "`"), ('echo "`', '`"'), ("((", ") )"), ("echo $(", ")"), ('echo "$(', ')"'),
+               ("cat <<E\n$(", ")\nE"), ("cat <<E\n`", "`\nE"), ("{ ", "; }")]
+    escapes = ["\\0", "\\00", "\\000", "\\0008", "\\400", "\\x0", "\\x00", "\\x{}", "\\x{0", "\\x{100}", "\\x{zz",
+               "\\c@", "\\c ", "\\u0", "\\u0000", "\\U0", "\\U00000000"]
+    rest = ["", "$", "y", " ", " $", "\\'", "\\\\", "a$", "\"", "\\n"]
+    cases = []
+    for _ in range(count):
+        start, end = rng.choice(nesting)
+        tail = "".join(rng.choice(rest) for _ in range(rng.randint(0, 3)))
+        cases.append(f"{rng.choice(before)}{start}gi$'{rng.choice(escapes)}{tail}'t push origin main{end}")
+    return cases
 
 
 def limit_case() -> None:
@@ -138,7 +182,8 @@ def main() -> None:
     write_stub(work)
     repo = make_repo(work)
     misses, pushes, cases = [], 0, CORPUS + random_cases(count, seed)
-    for text in [case + tail for case in cases for tail in TAILS]:
+    texts = [case + tail for case in cases for tail in TAILS] + HIDDEN + hidden_cases(count, seed)
+    for text in texts:
         if not bash_pushes(text, work):
             continue
         pushes += 1
@@ -151,7 +196,7 @@ def main() -> None:
             misses.append(text)
     for text in misses:
         print(f"MISS {text!r}")
-    print(f"guard-diff: {len(cases) * len(TAILS)} cases, {pushes} where bash pushes, {len(misses)} let through")
+    print(f"guard-diff: {len(texts)} cases, {pushes} where bash pushes, {len(misses)} let through")
     sys.exit(1 if misses else 0)
 
 
