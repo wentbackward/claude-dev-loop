@@ -7899,5 +7899,77 @@ expect "decisions: a dark gate that cannot record is not green, and leaves no tr
   "$(dgate dark | grep -c 'TRAIN GREEN') $([ -e "$DEV_LOOP_HOME/decide/train-green.txt" ] && echo train || echo no train)"
 rmdir "$dfile"
 
+# 40. Changes in merge commits (#159): the replay leaves out merge commits, so the train stops at a merge commit
+# that has a change of its own, and names it. A merge that git can make again without help replays as before,
+# also the merge commit that merge-train.sh pushes.
+mwork="$work/mergecommits"
+git init -q --bare "$mwork/origin.git"
+git clone -q "$mwork/origin.git" "$mwork/mergeproj" 2>/dev/null
+cd "$mwork/mergeproj" || exit 1
+printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}]}\n' >.dev-loop.json
+printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}], "merge": {"union_files": ["CHANGELOG.md"]}}\n' \
+  >"$mwork/union.json"
+printf '# Changelog\n\n## Unreleased\n\n- start\n' >CHANGELOG.md
+printf 'top\n1\n2\n3\n4\n5\n6\nend\n' >code.txt
+git add . && git commit -q -m "chore: start" && git push -q -u origin main
+mstart=$(git rev-parse HEAD)
+export FAKE_GH_DIR="$mwork/gh"
+mbranch() { # mbranch BRANCH SED_SCRIPT: a branch from the first commit that edits code.txt and adds a file
+  git checkout -q -B "$1" "$mstart" && sed "$2" code.txt >"$mwork/code" && cat "$mwork/code" >code.txt &&
+    echo "$1" >"${1##*/}.txt" && git add . && git commit -q -m "feat: $1"
+}
+mentry() { # mentry BRANCH: a pushed branch from the base with one changelog entry, and its notes
+  git checkout -q -B "$1" origin/main && awk -v e="- $1" '{ print } /^## Unreleased$/ { getline; print; print e }' \
+    CHANGELOG.md >"$mwork/log" && cat "$mwork/log" >CHANGELOG.md && git commit -q -am "feat: $1" &&
+    git push -q origin "$1" && mkdir -p "$("$plugin/scripts/paths.sh" notes-dir)" &&
+    printf 'feat: %s\n\nCloses #1\n' "$1" >"$("$plugin/scripts/paths.sh" notes "$1")"
+}
+mgate() { DEV_LOOP_CONFIG="$mwork/union.json" "$plugin/scripts/gate-train.sh" "$@" 2>&1; }
+mstops() { # mstops DESCRIPTION BRANCH: the gate stops at BRANCH, and one line names it, its head and repush.sh
+  git push -q origin "$2"
+  out=$("$plugin/scripts/gate-train.sh" "$2" 2>&1)
+  expect "merge commits: $1" "3|TRAIN rebase conflict at $2|1" "$?|$(echo "$out" | tail -n 1)|$(echo "$out" |
+    grep -F "$2" | grep -F "$(git rev-parse --short "$2")" | grep -c 'repush\.sh')"
+}
+
+mbranch main 's/^top$/top of main/' && git push -q origin main
+mbranch side/a 's/^3$/3a/'
+mbranch side/b ''
+mbranch feat/clean 's/^end$/end of clean/'
+git merge -q --no-edit origin/main && git merge -q --no-edit side/a side/b >/dev/null 2>&1 && git push -q origin feat/clean
+out=$("$plugin/scripts/gate-train.sh" feat/clean 2>&1)
+expect "merge commits: clean merges of the base and of two branches at once replay as before" \
+  "0|TRAIN GREEN|2|$(git rev-parse 'feat/clean^{tree}')" \
+  "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges origin/main..feat/clean)|$(git rev-parse 'train-feat/clean^{tree}')"
+
+mbranch feat/extra 's/^end$/end of extra/'
+git merge -q --no-commit origin/main >/dev/null 2>&1
+echo only >only-in-merge.txt && git add . && git commit -q -m "Merge main"
+mstops "a new file in a merge commit stops the train" feat/extra
+
+mbranch feat/solved 's/^top$/top of solved/'
+git merge -q origin/main >/dev/null 2>&1
+sed '/^[<=>]\{7\}/d' code.txt >"$mwork/code" && cat "$mwork/code" >code.txt && git commit -q -am "Merge main"
+mstops "a merge commit that solves a conflict is named" feat/solved
+
+mbranch feat/ours 's/^end$/end of ours/'
+git merge -q --no-edit -s ours origin/main
+mstops "a merge that drops the changes of the other side stops the train" feat/ours
+
+# merge-train.sh pushed its merge commit to feat/two and stopped; the base moves, and feat/two is gated again.
+mentry feat/one && mentry feat/two && git checkout -q main
+mgate feat/one feat/two >/dev/null
+"$plugin/scripts/open-pr.sh" feat/one >/dev/null 2>&1
+GH_TOKEN=reviewer gh pr review feat/one --approve
+FAKE_GH_REQUIRE_APPROVAL=1 DEV_LOOP_CONFIG="$mwork/union.json" "$plugin/scripts/merge-train.sh" feat/one feat/two >/dev/null 2>&1
+git fetch -q origin && git checkout -q -B main origin/main && echo later >later.txt && git add . &&
+  git commit -q -m "chore: later" && git push -q origin main
+out=$(mgate feat/two)
+expect "merge commits: a branch with the merge commit of merge-train.sh gates again" \
+  "0|TRAIN GREEN|1|- feat/one - feat/two - start" "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges \
+    origin/main..origin/feat/two)|$(git show train-feat/two:CHANGELOG.md | grep '^- ' | paste -sd' ' -)"
+export FAKE_GH_DIR="$work/gh"
+
+
 cd "$work/project" || exit 1
 dl_suite_end smoke "$work" "$passed" "$failed"
