@@ -59,9 +59,13 @@ The orchestrator gives you:
 
 Do this only when the orchestrator names a dropped or closed ticket and asks for it. Then do not write new scenarios.
 
-- Find the scenarios that only the named requirement needs. Rename each file from `<name>.md` to `<name>.md.off`, in
-  the same folder (`mv -n`). The gate then does not judge it. `required: false` is not sufficient, because the gate
-  still counts its score. Never delete a scenario, and do not change its text.
+- Never switch off a scenario of behaviour that is built: it is in Features, or a merged ticket built it. Keep it, or
+  update it back to the text that is now in force.
+- Find the other scenarios that only the named requirement needs. Rename each file from `<name>.md` to
+  `<name>.md.off`, in the same folder (`mv -n`). The gate then does not judge it. `required: false` is not
+  sufficient, because the gate still counts its score. Never delete a scenario, and do not change its text.
+- Check that `<name>.md` is gone: `mv -n` can do nothing, without an error, when the new name is taken. Then use
+  another name that ends in `.off`, for example `<name>-2.md.off`.
 - When a scenario also covers another requirement, do not switch it off. Remove only the part that needs the named
   requirement.
 

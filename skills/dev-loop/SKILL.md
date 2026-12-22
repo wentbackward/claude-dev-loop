@@ -224,8 +224,9 @@ makes goes to `docs/DECISIONS.md` (section 8), not to the PRD.
      - The user corrects the text: do steps 3 and 4 again.
      - The user says no: delete `## PRD change` from the ticket, and release the held tickets.
      - No answer yet: the held tickets wait.
-   - **`dark`:** do not ask. The user's new requirement replaces an earlier decision. Record the change with
-     `decisions.sh add prd`, so that the report at the stop contains it (section 8b).
+   - **`dark`:** do not ask. The user's new requirement replaces an earlier decision. Record the change once with
+     `decisions.sh add prd`, so that the report at the stop contains it (section 8b). When scenarios are switched off
+     (step 7), record it only after the writer reported, with their number in `what`.
    - A stop condition (section 8) goes to the user in every mode, for example a removal that deletes user data.
 5. Select the branch:
    - **The first commit of the ticket's branch**, when all of these are true: one ticket builds the full change,
@@ -250,13 +251,16 @@ makes goes to `docs/DECISIONS.md` (section 8), not to the PRD.
      | The PRD change is in the ticket's branch | After the agreement | That ticket |
      | A separate `docs/` branch | After it merged | The tickets that build the change |
      | The same, in `grey` or `dark`, and the store has no valid required scenario | After the agreement | The tickets that build the change. Stack them on the `docs/` branch, and gate all in one train. Without scenarios, that gate is red. |
-     | No ticket builds the drop, or a ticket closes as not planned | After the agreement, before the next gate | The dropped or closed ticket: switch off its scenarios |
+     | No ticket builds the drop, or a ticket closes as not planned | After the agreement, before the next gate | The dropped or closed ticket: switch off its scenarios of behaviour that is not built |
 
      - For a changed or dropped requirement that a ticket builds, give the writer the old and the new text. It updates
        the scenarios of the old behaviour to what the user must now see.
-     - **Switch off:** give the writer the ticket, the old text, and "switch off the scenarios that only this
-       requirement needs". It deletes nothing. Comment only the number of these scenarios on the ticket, and tell the
-       user this number: in `dark`, record the decision after the writer reported, with the number in `what`.
+     - **Switch off:** give the writer the ticket, the old text, the text that is now in force, and "switch off the
+       scenarios that only this requirement needs". It deletes nothing. Comment only the number of these scenarios on
+       the ticket, and tell the user this number.
+     - Never switch off a scenario of behaviour that is built: it is in Features, or a merged ticket built it. The
+       writer keeps it, or updates it back to the text that is now in force. Examples are a change that is reverted
+       before it is built, and a duplicate of a merged ticket.
      - The gate judges at least each required scenario of the store, on the top of each train. Thus, after an update,
        a train without the tickets that build the change can be red. Gate these tickets first, all in one train.
 
@@ -267,8 +271,8 @@ ticket that drops a full section, or removes its feature, has `PRD: export (drop
 does not have that section. A ticket without the line gets it before its implementer starts.
 
 **Before you close a ticket as not planned**, in every mode, look for its intent in the PRD on the base branch. A
-PRD change that is only in the ticket's branch goes away with that branch. When the ticket has scenarios
-and no other open ticket builds that behaviour, switch them off (step 7).
+PRD change that is only in the ticket's branch goes away with that branch. When the ticket has scenarios,
+the behaviour is not built, and no other open ticket builds it, switch them off (step 7).
 
 - The user dropped it: first remove it from the PRD, if it is there, with the steps above.
 - The PRD has the intent, or the ticket has `PRD: none`: close the ticket.
