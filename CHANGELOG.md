@@ -22,245 +22,353 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## 0.10.0 — 2026-11-22
 
-- Union merge keeps a heading both sides added once (#117). With `merge.union_files`, when both sides of a
-  conflict hunk only added lines and both begin with the same Markdown heading line (one starting with
-  `#`, such as the `## Unreleased` two branches add after a release), `scripts/union-merge.sh` keeps that
-  heading once, then the base side's entries, then the branch's, with the blank lines of a normal
-  changelog; before, the heading appeared twice. Insertions that begin with different lines are kept whole
-  as before, and every other conflict still stops the train. This repository's `CHANGELOG.md` had two
-  `## Unreleased` sections from that bug; they are one again.
-- Schedule windows and a daily overdue safety net (#114). `schedule.windows` names windows such as
-  `{"business": "Mon-Fri 09:30-16:00"}` (days `daily`, `Mon` to `Sun`, ranges and comma lists; an end
-  before the start runs past midnight; in `schedule.timezone`): `schedule.sh add` warns on stderr and
-  `schedule.sh check` warns under the item when a tagged item is outside its window or its window does
-  not parse; `doctor.sh` reports a malformed window and notes a tag that names no window. `schedule.sh
-  check --overdue` prints only the overdue items and exits 1 when there are any (else 0); `--issue` also
-  opens, or updates the body of, the one open issue labelled `scheduled-due` (creating the label when
-  missing), exits 2 when that filing fails, and touches GitHub not at all when nothing is overdue. The
-  README documents a daily systemd user timer and a launchd agent that run it; nothing installs them.
-  Without `schedule.windows` and without the timer nothing changes. `tests/fake-gh` gains `issue create`,
-  `issue edit`, `label create` and `issue list --label`.
-- This repository adopts the engineering standard (#113): `.claude/CLAUDE.md` carries it, worded for the
-  bash scripts and the smoke and identity suites, and `tests/smoke.sh` drops its source-shape checks (greps
-  of skill, agent, README, CHANGELOG, decisions and template text, and of script source). The plugin's own
-  suite only; projects that use the plugin are unaffected.
-- Engineering standard: pedantic about correctness, not form (#112). `templates/CLAUDE.md` carries a new
-  `## Engineering standard` section: tests verify behaviour through public interfaces and never read
-  source files, comments, file layout or other tests; grep and file-check acceptance criteria are verified
-  once at review and quoted, never pinned as permanent tests; every review finding states a failure
-  scenario (input or state -> wrong outcome); severity is likelihood x impact (MUST-FIX, SHOULD-FIX, NIT;
-  only MUST-FIX blocks); test economy (the minimum set that guards the likely regressions, each test
-  naming the regression it prevents); findings about tests, comments or docs alone go to the polish
-  backlog once, and a review of a polish-backlog ticket never creates another. The `code-reviewer`,
-  `implementer`, `test-engineer` and `architect` briefs and the `dev-loop` skill (ticket writing, the
-  implementer and reviewer prompts, the review loop) follow it. The reviewer's blocking rules stay
-  blocking (secrets and safety, data, the deeper safety checklist, false docs and cards, the gate's rules
-  loosened without the user's OK), each with the failure it prevents. The `VERDICT: APPROVE` and
-  `VERDICT: CHANGES REQUIRED` lines are unchanged. Setup adds the standard to a `CLAUDE.md` it writes or
-  completes, but a plugin update never rewrites an existing `CLAUDE.md`. For a project already on the
-  loop: update the plugin, merge the `## Engineering standard` section from `templates/CLAUDE.md` into
-  the project's own `CLAUDE.md` (and qualify its "Test first" step the same way), then raise one cleanup
-  ticket: "remove source-shape tests and redundant tests; keep or replace only those that guard real
-  behaviour; report suite size and run time before/after".
-- Durable schedule (#111): `scripts/schedule.sh add|done|list|check` keeps time-bound loop work in
-  `~/.dev-loop/<repo>/schedule.md` (`paths.sh schedule`), one line per item
-  (`- YYYY-MM-DD HH:MM | #ticket | window | what to do`) in `schedule.timezone`. With `schedule` in
-  `.dev-loop.json`, a new SessionStart hook prints the overdue, due and upcoming items into the session,
-  `status.sh` shows them (`schedule` in `--json`) and `doctor.sh` notes the overdue ones. The `dev-loop`
-  skill acts on due items at session start and adds a line, an in-session timer and a ticket comment when
-  it schedules work. Without the key nothing changes.
+- Union merge keeps a heading both sides added once (#117).
+  - The rule applies with `merge.union_files`, to a conflict hunk where both sides only added lines. Both
+    sides must begin with the same Markdown heading line. A heading line starts with `#`. An example is the
+    `## Unreleased` that two branches add after a release.
+  - `scripts/union-merge.sh` then keeps that heading once. The entries of the base side come next, then the
+    entries of the branch, with the blank lines of a normal changelog. Before, the heading appeared twice.
+  - Insertions that begin with different lines are kept whole, as before.
+  - Every other conflict still stops the train.
+  - The `CHANGELOG.md` of this repository had two `## Unreleased` sections from that bug. They are one section
+    again.
+- Schedule windows and a daily overdue safety net (#114).
+  - `schedule.windows` gives names to windows, such as `{"business": "Mon-Fri 09:30-16:00"}`. The days are
+    `daily`, `Mon` to `Sun`, ranges and comma lists. A window with an end before its start runs past midnight.
+    The times are in `schedule.timezone`.
+  - A tagged item can be outside its window, or its window can fail to parse. In both cases `schedule.sh add`
+    gives a warning on stderr, and `schedule.sh check` gives a warning under the item.
+  - `doctor.sh` reports a malformed window. It gives a note for a tag that names no window.
+  - `schedule.sh check --overdue` prints only the overdue items. It exits 1 when there are any, else 0.
+  - `--issue` also opens an issue with the label `scheduled-due`, or updates the body of the one that is
+    already open. It creates the label when the label is missing. It exits 2 when that filing fails. It does
+    not touch GitHub at all when nothing is overdue.
+  - The README documents a daily systemd user timer and a launchd agent that run the check. Nothing installs
+    them.
+  - Without `schedule.windows` and without the timer, nothing changes.
+  - `tests/fake-gh` gains `issue create`, `issue edit`, `label create` and `issue list --label`.
+- This repository adopts the engineering standard (#113).
+  - `.claude/CLAUDE.md` carries the standard. Its words fit the bash scripts and the smoke and identity
+    suites.
+  - `tests/smoke.sh` drops its source-shape checks. These were greps of script source, and greps of skill,
+    agent, README, CHANGELOG, decisions and template text.
+  - This changes only the plugin's own suite. It does not affect projects that use the plugin.
+- Engineering standard: pedantic about correctness, not form (#112).
+  - `templates/CLAUDE.md` carries a new `## Engineering standard` section, with these rules:
+    - Tests verify behaviour through public interfaces. They never read source files, comments, file layout or
+      other tests.
+    - Grep and file-check acceptance criteria are verified once at review and quoted. They are never pinned as
+      permanent tests.
+    - Every review finding states a failure scenario (input or state -> wrong outcome).
+    - Severity is likelihood x impact: MUST-FIX, SHOULD-FIX or NIT. Only MUST-FIX blocks.
+    - Test economy: use the minimum set that guards the likely regressions. Each test names the regression
+      that it prevents.
+    - Findings about tests, comments or docs alone go to the polish backlog once. A review of a polish-backlog
+      ticket never creates another.
+  - The `code-reviewer`, `implementer`, `test-engineer` and `architect` briefs follow the standard. The
+    `dev-loop` skill also follows it (ticket writing, the implementer and reviewer prompts, the review loop).
+  - The blocking rules of the reviewer stay blocking, each with the failure that it prevents. They are:
+    - secrets and safety;
+    - data;
+    - the deeper safety checklist;
+    - false docs and cards;
+    - the gate's rules loosened without the user's OK.
+  - The `VERDICT: APPROVE` and `VERDICT: CHANGES REQUIRED` lines are unchanged.
+  - Setup adds the standard to a `CLAUDE.md` that it writes or completes. A plugin update never rewrites an
+    existing `CLAUDE.md`.
+  - For a project that is already on the loop, do these steps:
+    1. Update the plugin.
+    2. Merge the `## Engineering standard` section from `templates/CLAUDE.md` into the project's own
+       `CLAUDE.md`. Qualify its "Test first" step the same way.
+    3. Raise one cleanup ticket: "remove source-shape tests and redundant tests; keep or replace only those
+       that guard real behaviour; report suite size and run time before/after".
+- Durable schedule (#111).
+  - `scripts/schedule.sh add|done|list|check` keeps time-bound loop work in `~/.dev-loop/<repo>/schedule.md`
+    (`paths.sh schedule`). Each item has one line (`- YYYY-MM-DD HH:MM | #ticket | window | what to do`). The
+    times are in `schedule.timezone`.
+  - With `schedule` in `.dev-loop.json`:
+    - A new SessionStart hook prints the overdue, due and upcoming items into the session.
+    - `status.sh` shows them (`schedule` in `--json`).
+    - `doctor.sh` gives a note for the overdue ones.
+  - The `dev-loop` skill acts on due items at session start. When it schedules work, it adds a line, an
+    in-session timer and a ticket comment.
+  - Without the key, nothing changes.
 
 ## 0.9.0 — 2026-11-09
 
-- Targeted refusal hints (#105): for a bundled short flag the guard's hint names the flag letter
-  (`pytest -vk -p` says `attach it, -k=...`; `pytest -vk` says `-vk needs a value for -k`), and a `go test`
-  or `go vet` word starting with `-` or `+` is refused as an option that is not on the safe list, not as an
-  import path. Only the texts change: the same commands are refused and pass.
-- Guard fails closed on any exception (#96): `hooks/guard-role.py` reads the hook event inside its error
-  handler, which now catches every exception but `SystemExit` (refusals and normal exits keep their
-  code). An interrupt (`KeyboardInterrupt`) or another error in a project with `.dev-loop.json` refuses
-  the call when the event read so far names git or a targeted runner, or when nothing was read yet;
-  stdin that cannot be read at all (closed, `<&-`) is refused there too (it used to exit 1). Without
-  `.dev-loop.json` it ends as before.
-- Remote protection (#88): `doctor.sh` reads, read only, the base branch's protection and rules and the
-  tag rulesets of a github.com remote (`gh api` GETs, lists at 100 a page, each call stopped by a watchdog
-  after `DEV_LOOP_GH_TIMEOUT` seconds, default 10; after one timeout no further call): one `ok` line when
-  the base branch requires a pull request (or is locked) and blocks force pushes and deletion, and active
-  tag rulesets on `v*` restrict creation, update and deletion, none of it bypassable by the current gh
-  login (classic protection counts only when it includes administrators; a ruleset whose bypass it
-  cannot read does not count); otherwise a note naming what is
-  missing and the owner step (the repository's rules settings page, or the `gh api` call). No `gh`, not
-  logged in, a refusal (403, 404), an answer that is not JSON, no answer, a remote elsewhere or a
-  `github.api_url` (GitHub Enterprise): a note that it could not be checked, never `MISSING`. The README's
-  Permission modes section says why: the guard and the permission rules are tripwires, the remote's
-  protection is the boundary. `tests/fake-gh` answers `gh api` from canned files.
-- Ask-rule follow-ups (#91): `dl_perm_rules` reads a permission list that is not an array (an object or a
-  string) as no rules under jq too, as python3 already did, so doctor no longer notes the values of an
-  object `ask` list. An ask rule that matches only `gate_setup`, `affected` or `format` is worded for them:
-  the gate and the format hook run these outside the Bash tool, so the rule stops only an agent that runs
-  the command itself through the Bash tool. The DECISIONS entry of #84 names the characters of the
-  short-word remark (letters, digits, `_`, `-`).
-- Union logs (#95): `merge.union_files` (off by default) lists the append-only logs every branch adds to,
-  as literal paths, e.g. `["CHANGELOG.md", "docs/DECISIONS.md"]`. The gate's stacking (`gate-train.sh`)
-  and the merge replay (`merge-train.sh`) merge those files with the plugin's merge driver
-  `scripts/union-merge.sh`. What git merges without a conflict is git's own result, as without the option
-  (the driver diffs with histogram, as git's own merge does; it needs git 2.43 or later, and an older git
-  makes the merge a conflict). Only conflict hunks where both sides only added lines are kept whole, the
-  base side's first, then the branch's, with no lines merged inside them (unlike git's `merge=union`, which
-  folds shared lines into one copy); anything else stops the train as today: a hunk where a side changed or
-  deleted existing lines (an amended entry next to a new one), an add/add (both sides creating the file), a
-  file with a line like a long conflict marker (32 or more `<`, `|`, `=` or `>`), or a failing driver. CRLF
-  files keep their CRs. Two branches that each add an entry gate together and merge in order without a
-  rebase or a `-vN` push; a base that gained an entry after the gate is a re-gate
-  (exit 4), not a replay conflict. The driver and a temporary attributes file (followed by the user's own
-  global attributes) are passed to that one rebase with `git -c`; no git config or `.gitattributes` is
-  changed, and a merge driver the repository or the user set for a listed file wins. A conflict in any
-  other file stops the train as before, and a conflict now names its files (`TRAIN conflict in: ...`,
-  `MERGE conflict in: ...`). Entries with spaces, wildcards or a backslash are skipped with a warning.
-- Targeted commands (#72): a new `.dev-loop.json` key `targeted` lists the command prefixes implementers
-  run while working (`"go test ./"`, `"pytest tests/"`, `"make test"`, `"npm run lint"`), so targeted tests
-  no longer prompt in auto mode. Each entry must start with an accepted runner form (`go test`, `go vet`,
-  `gofmt`, `pytest`, `python -m pytest`, `uv run pytest`, `npm test`, `npm run <script>`, `pnpm`/`yarn`
-  `test` and `run <script>`, `cargo test`, `cargo fmt`, `make <target>`, `ruff check`, `ruff format`);
-  `permissions.sh` writes one `Bash(<prefix> *)` allow rule per accepted entry and refuses the rest with the
-  reason (a path as the program, an interpreter, a shell, `npx`, git, a bare `make` or `npm run`, an
-  argument off the safe list, shell metacharacters). The role guard then checks the parsed arguments of
-  every command of those runners: each must be a plain path, package or pattern inside the project, or a
-  flag on that runner's safe list (with its value); anything else (`make --ev=...`, `go test -toolexec`,
-  `pytest -p`, `npm test --script-shell`, `cargo test --config`, `VAR=value`, `@file`, a second make
-  target, a variable exported or set by a builtin in the same line, `builtin`/`command`/`eval`/`exec`/
-  `source` anywhere in the line, `--` (except the test harness's own options after `cargo test --` and
-  `go test -args`), a flag value in its own word starting with `-` or `+` (`pytest -k -p evil`), a go
-  import path instead of a relative package (`go test std`), a path or `cd` outside the project, a write
-  outside it, a line that is not plain) is refused with the argument named and "ask the
-  owner". `doctor.sh` notes each wildcard allow rule for a runner, an interpreter or a git subcommand with
-  destructive options (`make *`, `go *`, `npm run *`, `npx *`, `python3 *`, `node *`, `uv run *`,
-  `pytest *`, `bash *`, `git stash *`, ...) and each refused entry. The setup skill infers `targeted` per
-  toolchain. A targeted test still runs the project's own test code. Without the key nothing changes.
-- Ask rules (#84): `doctor.sh` notes each ask rule of the project's `.claude/settings.json` and
-  `.claude/settings.local.json`, and of the user settings (only their `permissions.ask`), that matches a
-  command the loop runs or one `.dev-loop.json` configures (`fast_check`, `checks`, `affected`,
-  `gate_setup`, `format`): auto mode stops for confirmation on it every time, and ask beats allow. The
-  note names the file, the rule, the command and the fix (narrow it, e.g. to the paths it guards); a rule
-  such as `Bash(*go * -o*)` is also said to match inside other words. The template's ask rules match
-  nothing. Doctor stays read only.
-- Repush notes (#82): `repush.sh` keeps a CRLF notes file CRLF (the Supersedes line and its blank line
-  take CRLF when any line of the notes ends in CR, and a CR-only line before the footer counts as blank),
-  and notes without a final newline (also ones ending in a bare CR) still end without one; for notes
-  ending in a NUL byte no newline is added (BSD awk drops the NUL itself).
-  Besides the added Supersedes line, the blank lines before the footer become one and blank lines after it
-  are dropped; every other byte is kept.
-  `tests/smoke.sh --section` was already matching a section id before a title; a test now covers it.
-- Work dir removal (#86): `scripts/lib/workdirs.sh` refuses a work dir named by a relative path, and the
-  suites make a relative `TMPDIR` absolute (symlinks resolved) before `mktemp`, so their green dir is
-  still removed. With `TMPDIR=/` nothing is ever removed, on purpose (documented in the file's header).
-  Its `cd`s ignore an exported `CDPATH` and take a `TMPDIR` such as `-x` as a dir name, and a suite that
-  cannot make its work dir (`dl_make_work_dir`: an absolute path other than `/`) stops at once (`cannot make
-  a work dir`) instead of running with paths under `/`.
-- Test work dirs (#80): `tests/smoke.sh` and `tests/identity.sh` name their work dir on their first line
-  (`started smoke (work dir PATH)`, a form the summary patterns `^(smoke|identity): ` do not match) and
-  remove it at the end of a green run (the summary says `work dir removed`); a red run keeps it and names
-  it as before, and `DEV_LOOP_KEEP_WORK=1` always keeps it. Removal (`scripts/lib/workdirs.sh`) only
-  touches the suite's own `mktemp -d` dir: a real directory (not a symlink) owned by the user, directly in
-  `TMPDIR` on disk (no `.` or `..` in the path, symlinks resolved), named `dev-loop-smoke.XXXXXX` or
-  `dev-loop-identity.XXXXXX`. After the checks, `gate-train.sh` records the work dirs named
-  (`(work dir PATH)`) in the logs of the stages that ran in this run, so also a run that crashed or was
-  stopped before its summary, in `gate-work-dirs.txt` in the state directory,
-  and keeps only the newest recorded one of each suite, removing the older ones under the same rule unless
-  something in them changed in the last 10 minutes (`DEV_LOOP_WORK_DIR_SETTLE_MINUTES`); dirs those logs
-  never named are left alone. `doctor.sh` reports TMPDIR's free space (`df -P`) and free inodes (`df -i`,
-  skipped where it does not work) with the count of leftover test work dirs: a note under 10% free,
-  MISSING under 2%.
-- Owner steps (#73): `permissions.sh`'s dry run ends with the one command the owner runs to apply it,
-  `! <plugin>/scripts/permissions.sh --apply` (the plugin's absolute path); the setup and doctor skills show
-  the owner that line and wait, and never edit `.claude/settings*.json` themselves (an agent may not change
-  its own permissions). `doctor.sh` reports a deny rule in the project's `.claude/settings.json` or
-  `settings.local.json` that blocks a tag, a release or a tag push as MISSING, with the fix: move it to
-  `ask`. The forms tested: `git tag v1.2.3`, `git tag -a|-s|-m`, `gh release create v1.2.3`,
-  `git push <remote> v1.2.3|refs/tags/v1.2.3|tag v1.2.3|--tags|--follow-tags`, `git push --tags [<remote>]`
-  and `git push --follow-tags` (`<remote>` the configured remote, and `origin` when it differs); a deny that
-  also blocks a loop command is reported once, as blocking the loop, in either settings file. The printed
-  apply line shell-quotes the path, and doctor's permission notes name it. The setup skill makes a push to
-  another public repository the project depends on an owner step too.
+- Targeted refusal hints (#105).
+  - For a bundled short flag, the hint of the guard names the flag letter. `pytest -vk -p` says
+    `attach it, -k=...`. `pytest -vk` says `-vk needs a value for -k`.
+  - A `go test` or `go vet` word that starts with `-` or `+` is refused as an option that is not on the safe
+    list, not as an import path.
+  - Only the texts change. The same commands are refused and the same commands pass.
+- Guard fails closed on any exception (#96).
+  - `hooks/guard-role.py` reads the hook event inside its error handler. The handler now catches every
+    exception but `SystemExit`. Refusals and normal exits keep their code.
+  - In a project with `.dev-loop.json`, an interrupt (`KeyboardInterrupt`) or another error refuses the call
+    in two cases:
+    - The event read so far names git or a targeted runner.
+    - Nothing was read yet.
+  - Stdin that cannot be read at all (closed, `<&-`) is refused there too. Before, it exited 1.
+  - Without `.dev-loop.json`, the hook ends as before.
+- Remote protection (#88).
+  - `doctor.sh` reads the protection and rules of the base branch and the tag rulesets of a github.com remote.
+    It only reads.
+  - It uses `gh api` GETs, with lists at 100 a page. A watchdog stops each call after `DEV_LOOP_GH_TIMEOUT`
+    seconds (default 10). After one timeout it makes no further call.
+  - It prints one `ok` line when all these conditions are true:
+    - The base branch requires a pull request (or is locked), and blocks force pushes and deletion.
+    - Active tag rulesets on `v*` restrict creation, update and deletion.
+    - The current gh login can bypass none of it.
+  - Classic protection counts only when it includes administrators. A ruleset does not count when doctor
+    cannot read its bypass.
+  - Otherwise it prints a note. The note names what is missing and the owner step (the repository's rules
+    settings page, or the `gh api` call).
+  - In these cases it prints a note that it could not do the check, never `MISSING`:
+    - There is no `gh`, or `gh` is not logged in.
+    - GitHub refuses (403, 404), the answer is not JSON, or there is no answer.
+    - The remote is elsewhere, or there is a `github.api_url` (GitHub Enterprise).
+  - The Permission modes section of the README says why. The guard and the permission rules are tripwires. The
+    protection of the remote is the boundary.
+  - `tests/fake-gh` answers `gh api` from canned files.
+- Ask-rule follow-ups (#91).
+  - `dl_perm_rules` reads a permission list that is not an array (an object or a string) as no rules under jq
+    too. With python3 it already did so. Thus doctor no longer gives notes for the values of an object `ask`
+    list.
+  - An ask rule that matches only `gate_setup`, `affected` or `format` has its own wording. The gate and the
+    format hook run these commands outside the Bash tool. Thus the rule stops only an agent that runs the
+    command itself through the Bash tool.
+  - The DECISIONS entry of #84 names the characters of the short-word remark (letters, digits, `_`, `-`).
+- Union logs (#95).
+  - `merge.union_files` (off by default) lists the append-only logs that every branch adds to, as literal
+    paths. An example is `["CHANGELOG.md", "docs/DECISIONS.md"]`.
+  - The gate's stacking (`gate-train.sh`) and the merge replay (`merge-train.sh`) merge those files with the
+    merge driver of the plugin, `scripts/union-merge.sh`.
+  - What git merges without a conflict is git's own result, as without the option. The driver diffs with
+    histogram, as git's own merge does. It needs git 2.43 or later. An older git makes the merge a conflict.
+  - Only conflict hunks where both sides only added lines are kept whole. The lines of the base side come
+    first, then the lines of the branch. No lines are merged inside them. This is unlike git's `merge=union`,
+    which folds shared lines into one copy.
+  - Anything else stops the train as today:
+    - a hunk where a side changed or deleted existing lines (an amended entry next to a new one);
+    - an add/add (both sides create the file);
+    - a file with a line like a long conflict marker (32 or more `<`, `|`, `=` or `>`);
+    - a driver that fails.
+  - CRLF files keep their CRs.
+  - Two branches that each add an entry gate together and merge in order, without a rebase or a `-vN` push. A
+    base that gained an entry after the gate is a re-gate (exit 4), not a replay conflict.
+  - `git -c` passes the driver and a temporary attributes file to that one rebase. The user's own global
+    attributes follow in that file. No git config or `.gitattributes` is changed. A merge driver that the
+    repository or the user set for a listed file wins.
+  - A conflict in any other file stops the train as before. A conflict now names its files
+    (`TRAIN conflict in: ...`, `MERGE conflict in: ...`).
+  - Entries with spaces, wildcards or a backslash are skipped with a warning.
+- Targeted commands (#72).
+  - A new `.dev-loop.json` key `targeted` lists the command prefixes that implementers run while they work.
+    Examples are `"go test ./"`, `"pytest tests/"`, `"make test"` and `"npm run lint"`. Thus targeted tests no
+    longer prompt in auto mode.
+  - Each entry must start with an accepted runner form: `go test`, `go vet`, `gofmt`, `pytest`,
+    `python -m pytest`, `uv run pytest`, `npm test`, `npm run <script>`, `pnpm`/`yarn` `test` and
+    `run <script>`, `cargo test`, `cargo fmt`, `make <target>`, `ruff check` or `ruff format`.
+  - `permissions.sh` writes one `Bash(<prefix> *)` allow rule per accepted entry. It refuses the rest with the
+    reason: a path as the program, an interpreter, a shell, `npx`, git, a bare `make` or `npm run`, an
+    argument off the safe list, or shell metacharacters.
+  - The role guard then checks the parsed arguments of every command of those runners. Each argument must be
+    one of these:
+    - a plain path, package or pattern inside the project;
+    - a flag on the safe list of that runner (with its value).
+  - The guard refuses anything else. It names the argument and says "ask the owner". Examples of refused text
+    are:
+    - `make --ev=...`, `go test -toolexec`, `pytest -p`, `npm test --script-shell`, `cargo test --config`,
+      `VAR=value`, `@file` and a second make target;
+    - a variable that is exported or set by a builtin in the same line;
+    - `builtin`/`command`/`eval`/`exec`/`source` anywhere in the line;
+    - `--` (except the test harness's own options after `cargo test --` and `go test -args`);
+    - a flag value in its own word that starts with `-` or `+` (`pytest -k -p evil`);
+    - a go import path instead of a relative package (`go test std`);
+    - a path or `cd` outside the project, or a write outside it;
+    - a line that is not plain.
+  - `doctor.sh` gives a note for each refused entry. It also gives a note for each wildcard allow rule for a
+    runner, an interpreter or a git subcommand with destructive options (`make *`, `go *`, `npm run *`,
+    `npx *`, `python3 *`, `node *`, `uv run *`, `pytest *`, `bash *`, `git stash *`, ...).
+  - The setup skill infers `targeted` per toolchain.
+  - A targeted test still runs the project's own test code.
+  - Without the key, nothing changes.
+- Ask rules (#84).
+  - `doctor.sh` gives a note for each ask rule that matches a command that the loop runs, or a command that
+    `.dev-loop.json` configures (`fast_check`, `checks`, `affected`, `gate_setup`, `format`).
+  - It reads the ask rules of the project's `.claude/settings.json` and `.claude/settings.local.json`, and of
+    the user settings (only their `permissions.ask`).
+  - Auto mode stops for confirmation on such a rule every time, and ask beats allow.
+  - The note names the file, the rule, the command and the fix (make the rule narrower, e.g. only the paths
+    that it guards). For a rule such as `Bash(*go * -o*)`, the note also says that it matches inside other
+    words.
+  - The ask rules of the template match nothing.
+  - Doctor stays read only.
+- Repush notes (#82).
+  - `repush.sh` keeps a CRLF notes file CRLF. The Supersedes line and its blank line take CRLF when any line
+    of the notes ends in CR. A CR-only line before the footer counts as blank.
+  - Notes without a final newline still end without one, also notes that end in a bare CR. For notes that end
+    in a NUL byte, no newline is added (BSD awk drops the NUL itself).
+  - Besides the added Supersedes line, the blank lines before the footer become one, and blank lines after it
+    are dropped. Every other byte is kept.
+  - `tests/smoke.sh --section` already matched a section id before a title. A test now covers it.
+- Work dir removal (#86).
+  - `scripts/lib/workdirs.sh` refuses a work dir that has a relative path as its name.
+  - The suites make a relative `TMPDIR` absolute (symlinks resolved) before `mktemp`. Thus their green dir is
+    still removed.
+  - With `TMPDIR=/`, nothing is ever removed. This is on purpose (the header of the file documents it).
+  - Its `cd`s ignore an exported `CDPATH`. They take a `TMPDIR` such as `-x` as a dir name.
+  - A suite must make a work dir (`dl_make_work_dir`) with an absolute path other than `/`. A suite that
+    cannot do this stops at once (`cannot make a work dir`). It does not run with paths under `/`.
+- Test work dirs (#80).
+  - `tests/smoke.sh` and `tests/identity.sh` name their work dir on their first line
+    (`started smoke (work dir PATH)`). The summary patterns `^(smoke|identity): ` do not match this form.
+  - A green run removes its work dir at the end (the summary says `work dir removed`). A red run keeps it and
+    names it, as before. `DEV_LOOP_KEEP_WORK=1` always keeps it.
+  - Removal (`scripts/lib/workdirs.sh`) only touches the suite's own `mktemp -d` dir. All these conditions
+    apply:
+    - It is a real directory (not a symlink) that the user owns.
+    - It is directly in `TMPDIR` on disk (no `.` or `..` in the path, symlinks resolved).
+    - Its name is `dev-loop-smoke.XXXXXX` or `dev-loop-identity.XXXXXX`.
+  - After the checks, `gate-train.sh` records work dirs in `gate-work-dirs.txt` in the state directory. It
+    takes those that the logs of the stages that ran in this run name (`(work dir PATH)`). This includes a run
+    that crashed or was stopped before its summary.
+  - It keeps only the newest recorded work dir of each suite and removes the older ones under the same rule.
+    It does not remove one when something in it changed in the last 10 minutes
+    (`DEV_LOOP_WORK_DIR_SETTLE_MINUTES`). Dirs that those logs never named are left alone.
+  - `doctor.sh` reports the free space (`df -P`) and the free inodes of TMPDIR, with the count of leftover
+    test work dirs. It skips the inodes (`df -i`) where that command does not work. Under 10% free is a note.
+    Under 2% is MISSING.
+- Owner steps (#73).
+  - The dry run of `permissions.sh` ends with the one command that the owner runs to apply it,
+    `! <plugin>/scripts/permissions.sh --apply` (the absolute path of the plugin).
+  - The setup and doctor skills show the owner that line and wait. They never edit `.claude/settings*.json`
+    themselves (an agent may not change its own permissions).
+  - `doctor.sh` reports a deny rule in the project's `.claude/settings.json` or `settings.local.json` that
+    blocks a tag, a release or a tag push. It reports it as MISSING, with the fix: move it to `ask`.
+  - The forms tested are:
+    - `git tag v1.2.3` and `git tag -a|-s|-m`;
+    - `gh release create v1.2.3`;
+    - `git push <remote> v1.2.3|refs/tags/v1.2.3|tag v1.2.3|--tags|--follow-tags`;
+    - `git push --tags [<remote>]` and `git push --follow-tags`.
+  - `<remote>` is the configured remote, and also `origin` when it differs.
+  - A deny that also blocks a loop command is reported once, as blocking the loop, in either settings file.
+  - The printed apply line shell-quotes the path. The permission notes of doctor name that line.
+  - For the setup skill, a push to another public repository that the project depends on is also an owner
+    step.
 
-- Smoke sections in order (#85, developer-facing): a `# <n>. ` section header in `tests/smoke.sh` numbered
-  below the previous section's (two appended sections merged in the wrong order) is an error, not part of
-  the section before it: `--list`, `--section` and a full run print the header and its line and exit 2
-  before running anything. `make lint` runs `tests/smoke.sh --list`, so the Stop hook and the gate catch
-  it. The numbered list inside section 22 is indented (`#   1. `) so it is not a header.
-- Kept worktrees (#83): `cleanup.sh` lists the worktrees of merged branches (ledger or merged PR) that
-  `merge-train.sh` kept for their changes, with their modified and untracked files, each `remove` or
-  `keep` with the reason. `--apply --include worktrees` archives each `remove` one first (`changes.patch`
-  and `staged.patch` against `HEAD`, `untracked.tar` and `manifest.txt` with a restore line in a new
-  `~/.dev-loop/<repo>/archive/worktrees-<time>/<branch>/`, checked), checks that the worktree still
-  matches the archive, moves it aside and checks again, then removes it and deletes its branch at the
-  merged tip. Always kept: the main checkout and the gate worktree (real paths), locked worktrees, ones
-  with submodules, per-worktree refs (`refs/worktree/*`, `refs/bisect/*`), another worktree inside, a
-  merge, rebase, cherry-pick or revert in progress, assume-unchanged or skip-worktree files, ignored files
-  that are not build output or an unreadable folder, and ones changed in the last 10 minutes (mtime or
-  ctime; `DEV_LOOP_WORKTREE_SETTLE_MINUTES`). merge-train's "kept local ... has changes" line and the
-  dev-loop and merge skills name that command instead of `git worktree remove --force`.
-- Skipped worktrees (#93): a worktree that `cleanup.sh` skips because it does not match its listing (it has
-  another branch checked out, as when a path with a newline is cut and names another folder, or its real
-  path is not its top folder) gets a `note: skipped worktree <path> (<branch>): <reason>` line on stderr,
-  in the dry run and with `--apply`, instead of disappearing silently. What is listed, kept and removed
-  does not change.
-- Stop gate (#74): an untracked file blocks the stop only when its mtime is not older than the session's start (the
-  first timestamp in the session's transcript, else the hook's first run in the session, kept as a marker
-  in the git directory's `dev-loop-sessions/`); older untracked files (an owner's notes, another session's
-  file) are listed once per session as a note and do not block. Modified tracked files still block, a hook
-  input without a session id blocks on every untracked file as before, and
-  `stop_gate.require_clean_tree: false` still turns the tree check off.
-- Script help (#75): `-h` / `--help` as the first argument of any script under `scripts/` prints its
-  usage (the `# Usage:` block of its header) and exits 0, touching nothing; `gate-train.sh --help` no
-  longer takes `--help` as a branch. `gate-train.sh`, `merge-train.sh`, `repush.sh` and `open-pr.sh`
-  refuse any other argument starting with `-` (exit 2, with the usage) instead of looking for a branch
-  of that name.
-- Worktrees dir (#70): a new `.dev-loop.json` key `worktrees_dir` puts the implementer worktrees in
-  `<dir>/<n>` and the gate in `<dir>/gate` (an explicit `gate_worktree` still wins); without it nothing
-  changes (`../<repo>-<n>`, `../<repo>-gate`). `paths.sh worktree <n>` prints the worktree path in either
-  layout and `paths.sh worktrees` the directory; the dev-loop skill's launch step uses it.
-  `permissions.sh --apply` adds the absolute notes directory and, with the key, the worktrees dir (and a
-  gate outside it) to `permissions.additionalDirectories` in `.claude/settings.local.json`, so auto mode
-  and acceptEdits edit there without a prompt; it never adds the project's parent. `doctor.sh` reports an
-  uncovered notes dir, worktrees dir or sibling loop worktrees as MISSING and notes old-layout worktrees
-  (never moved). The setup skill writes `"worktrees_dir": "../<repo>-worktrees"` for new projects.
-- Review follow-ups (#76): the stop gate clamps the session start to the current time, so a transcript
-  whose first timestamp is in the future no longer lets every untracked file through. A bare `--` given to
-  `gate-train.sh`, `merge-train.sh`, `repush.sh` or `open-pr.sh` is refused with a message that branch
-  names never start with `-`. `repush.sh` puts its `Supersedes` line before the notes' closing
-  `Generated with` footer, so the PR body still ends with it. `tests/smoke.sh --section <id or name>`
-  (repeatable) runs the shared setup, that section and the earlier sections it needs, in a new work dir;
-  `--list` lists the sections. The implementer and code-reviewer briefs point at such selectors instead of
-  ad-hoc runners. Smoke sections 11 and 20 write and remove `.claude/` files only by absolute paths in
-  their throwaway projects.
-- Git guard (#71): the role guard hook now checks git commands in every project with `.dev-loop.json`
-  (not only with scenarios or identities); `"guard": false` turns it off. It fails closed: a Bash command
-  that names git (any case, `GIT_*`, a glob that may match git) passes only as a plain command line:
-  literal words joined by `&&`, `||`, `;`, `|` or newlines, plain redirections and here-documents that
-  expand nothing. `$` and backtick expansions, braces, subshells, functions, compound commands, `alias`,
-  `eval`, `sudo`, `xargs`, shells given a command string, `find -exec`, `rg --pre`, `man -H`, and git text
-  handed to an unknown program are refused with "write it plainly". On plain lines it follows `cd`,
-  `pushd`, `popd`, `env -C` and `git -C` (a `cd` that may fail keeps the old directory in the check),
-  skips assignments and wrappers (`env`, `nice`, `timeout`, `stdbuf`, `time`, `nohup`, `as-role.sh`,
-  `heavy.sh`), expands bundled short flags and resolves long-option prefixes for `fetch`, `pull`,
-  `rebase`, `diff`, `log`, `show`, `worktree remove` and `push`. It refuses `-c`/`--config-env`,
-  `--exec-path=`, `GIT_*`/`PATH`/`HOME` assignments, `git config` writes, `submodule foreach`,
-  `bisect run`, `filter-branch`, `--upload-pack`, `--receive-pack`, `rebase --exec`/`-x`, a rebase of the
-  base branch, `--output`, `worktree remove --force`, and a push that forces, deletes, tags (`tag <name>`
-  included), pushes everything (a glob refspec included), has more than 50 refspecs, runs with
-  `--git-dir`/`--work-tree`, or whose source or destination is the base branch
-  (`git push -u <remote> HEAD` from a checkout of the base included), with the reason and "ask the
-  owner". Text checks run before any git process, and git is asked once per directory. A crash of the
-  guard on a command naming git refuses it, and so does a Bash hook event it cannot read (truncated, not
-  UTF-8) whose text names git. A differential test (`tests/guard-diff.py`, in `make check`)
-  holds the guard to bash's reading of a fixed corpus and seeded random shell texts. The identity and
-  scenario checks split commands on newlines too, and refuse a command naming git that they cannot parse.
-  Commit messages go in as `git commit -F - <<'EOF'` (the implementer and test-engineer briefs say so).
-  The README calls the guard a tripwire (the remote's branch and tag protection is the boundary) and lists
-  its limits; the setup skill has the owner run `! git worktree remove --force --force <path>`. The
-  template's `git rebase *` allow becomes `git rebase --continue`, `--abort` and `--skip`, and
-  `permissions.sh` adds the exact `git rebase <remote>/<base>`; any other rebase asks.
+- Smoke sections in order (#85, developer-facing).
+  - A `# <n>. ` section header in `tests/smoke.sh` with a number below that of the previous section is now an
+    error (two appended sections merged in the wrong order). It is not part of the section before it.
+  - `--list`, `--section` and a full run print the header and its line, and exit 2 before they run anything.
+  - `make lint` runs `tests/smoke.sh --list`. Thus the Stop hook and the gate catch the error.
+  - The numbered list inside section 22 is indented (`#   1. `), so that it is not a header.
+- Kept worktrees (#83).
+  - `cleanup.sh` lists the worktrees of merged branches (ledger or merged PR) that `merge-train.sh` kept for
+    their changes. It shows their modified and untracked files. Each is `remove` or `keep`, with the reason.
+  - `--apply --include worktrees` does these steps for each `remove` one:
+    1. It archives the worktree first, in a new `~/.dev-loop/<repo>/archive/worktrees-<time>/<branch>/`, and
+       checks the archive. The files are `changes.patch` and `staged.patch` against `HEAD`, `untracked.tar`,
+       and `manifest.txt` with a restore line.
+    2. It checks that the worktree still matches the archive.
+    3. It moves the worktree aside and checks again.
+    4. It removes the worktree and deletes its branch at the merged tip.
+  - These are always kept:
+    - the main checkout and the gate worktree (real paths);
+    - locked worktrees, and ones with submodules;
+    - ones with per-worktree refs (`refs/worktree/*`, `refs/bisect/*`), or with another worktree inside;
+    - ones with a merge, rebase, cherry-pick or revert in progress;
+    - ones with assume-unchanged or skip-worktree files;
+    - ones with ignored files that are not build output, or with an unreadable folder;
+    - ones changed in the last 10 minutes (mtime or ctime; `DEV_LOOP_WORKTREE_SETTLE_MINUTES`).
+  - The "kept local ... has changes" line of merge-train and the dev-loop and merge skills name that command.
+    They no longer name `git worktree remove --force`.
+- Skipped worktrees (#93).
+  - `cleanup.sh` skips a worktree that does not match its listing. There are two causes. The worktree has
+    another branch checked out, as when a path with a newline is cut and names another folder. Or its real
+    path is not its top folder.
+  - Such a worktree now gets a `note: skipped worktree <path> (<branch>): <reason>` line on stderr, in the dry
+    run and with `--apply`. Before, it disappeared silently.
+  - What is listed, kept and removed does not change.
+- Stop gate (#74).
+  - An untracked file blocks the stop only when its mtime is not older than the start of the session. The
+    start is the first timestamp in the transcript of the session. Without it, the start is the first run of
+    the hook in the session, kept as a marker in `dev-loop-sessions/` in the git directory.
+  - Older untracked files (an owner's notes, a file of another session) are listed once per session as a note.
+    They do not block.
+  - Modified tracked files still block.
+  - A hook input without a session id blocks on every untracked file, as before.
+  - `stop_gate.require_clean_tree: false` still turns the tree check off.
+- Script help (#75).
+  - `-h` / `--help` as the first argument of any script under `scripts/` prints its usage (the `# Usage:`
+    block of its header) and exits 0. It touches nothing. `gate-train.sh --help` no longer takes `--help` as a
+    branch.
+  - `gate-train.sh`, `merge-train.sh`, `repush.sh` and `open-pr.sh` refuse any other argument that starts with
+    `-` (exit 2, with the usage). Before, they looked for a branch of that name.
+- Worktrees dir (#70).
+  - A new `.dev-loop.json` key `worktrees_dir` puts the implementer worktrees in `<dir>/<n>` and the gate in
+    `<dir>/gate`. An explicit `gate_worktree` still wins. Without the key, nothing changes (`../<repo>-<n>`,
+    `../<repo>-gate`).
+  - `paths.sh worktree <n>` prints the worktree path in either layout. `paths.sh worktrees` prints the
+    directory. The launch step of the dev-loop skill uses it.
+  - `permissions.sh --apply` adds the absolute notes directory to `permissions.additionalDirectories` in
+    `.claude/settings.local.json`. With the key, it also adds the worktrees dir (and a gate outside it). Thus
+    auto mode and acceptEdits edit there without a prompt. It never adds the parent of the project.
+  - `doctor.sh` reports an uncovered notes dir, worktrees dir or sibling loop worktrees as MISSING. It gives a
+    note for old-layout worktrees (never moved).
+  - The setup skill writes `"worktrees_dir": "../<repo>-worktrees"` for new projects.
+- Review follow-ups (#76).
+  - The stop gate clamps the session start to the current time. Thus a transcript with its first timestamp in
+    the future no longer lets every untracked file through.
+  - A bare `--` given to `gate-train.sh`, `merge-train.sh`, `repush.sh` or `open-pr.sh` is refused. The
+    message says that branch names never start with `-`.
+  - `repush.sh` puts its `Supersedes` line before the closing `Generated with` footer of the notes. Thus the
+    PR body still ends with the footer.
+  - `tests/smoke.sh --section <id or name>` (repeatable) runs the shared setup, that section and the earlier
+    sections that it needs, in a new work dir. `--list` lists the sections.
+  - The implementer and code-reviewer briefs point at such selectors instead of ad-hoc runners.
+  - Smoke sections 11 and 20 write and remove `.claude/` files only by absolute paths in their throwaway
+    projects.
+- Git guard (#71).
+  - The role guard hook now checks git commands in every project with `.dev-loop.json`, not only in those with
+    scenarios or identities. `"guard": false` turns it off.
+  - It fails closed. A Bash command that names git (any case, `GIT_*`, a glob that may match git) passes only
+    as a plain command line. A plain command line has literal words joined by `&&`, `||`, `;`, `|` or
+    newlines, plain redirections, and here-documents that expand nothing.
+  - These are refused with "write it plainly": `$` and backtick expansions, braces, subshells, functions,
+    compound commands, `alias`, `eval`, `sudo`, `xargs`, shells given a command string, `find -exec`,
+    `rg --pre`, `man -H`, and git text handed to an unknown program.
+  - On plain lines the guard does these things:
+    - It follows `cd`, `pushd`, `popd`, `env -C` and `git -C`. A `cd` that may fail keeps the old directory in
+      the check.
+    - It skips assignments and wrappers (`env`, `nice`, `timeout`, `stdbuf`, `time`, `nohup`, `as-role.sh`,
+      `heavy.sh`).
+    - It expands bundled short flags. It resolves long-option prefixes for `fetch`, `pull`, `rebase`, `diff`,
+      `log`, `show`, `worktree remove` and `push`.
+  - It refuses the commands below with the reason and "ask the owner":
+    - `-c`/`--config-env`, `--exec-path=`, `GIT_*`/`PATH`/`HOME` assignments and `git config` writes;
+    - `submodule foreach`, `bisect run`, `filter-branch`, `--upload-pack` and `--receive-pack`;
+    - `rebase --exec`/`-x`, and a rebase of the base branch;
+    - `--output` and `worktree remove --force`;
+    - a push that forces, deletes, tags (`tag <name>` included) or pushes everything (a glob refspec
+      included);
+    - a push that has more than 50 refspecs, or runs with `--git-dir`/`--work-tree`;
+    - a push whose source or destination is the base branch (`git push -u <remote> HEAD` from a checkout of
+      the base included).
+  - Text checks run before any git process. Git is asked once per directory.
+  - A crash of the guard on a command that names git refuses the command. A Bash hook event that the guard
+    cannot read (truncated, not UTF-8) is also refused when its text names git.
+  - A differential test (`tests/guard-diff.py`, in `make check`) holds the guard to bash's reading of a fixed
+    corpus and of seeded random shell texts.
+  - The identity and scenario checks split commands on newlines too. They refuse a command that names git and
+    that they cannot parse.
+  - Commit messages go in as `git commit -F - <<'EOF'` (the implementer and test-engineer briefs say so).
+  - The README calls the guard a tripwire and lists its limits. The branch and tag protection of the remote is
+    the boundary.
+  - The setup skill has the owner run `! git worktree remove --force --force <path>`.
+  - The `git rebase *` allow of the template becomes `git rebase --continue`, `--abort` and `--skip`.
+    `permissions.sh` adds the exact `git rebase <remote>/<base>`. Any other rebase asks.
 
 ## 0.8.2 — 2026-11-08
 
