@@ -26,6 +26,7 @@ session as the owner) or the rule to move, and wait; never edit those files your
 | line | fix |
 |------|-----|
 | `MISSING gh is not logged in` | the user runs `! gh auth login` (interactive; never run it for them) |
+| `MISSING a git repository` | run the doctor from inside the project; for a new project, create the repository and its GitHub remote, then run the `setup` skill |
 | `MISSING .dev-loop.json` or `CLAUDE.md` (neither `CLAUDE.md` nor `.claude/CLAUDE.md`) | the `setup` skill of this plugin |
 | `MISSING "checks"` | add the full checks to `.dev-loop.json` (see `templates/dev-loop.json`) |
 | `MISSING git remote <name>` | set `remote` in `.dev-loop.json`, or add the remote |

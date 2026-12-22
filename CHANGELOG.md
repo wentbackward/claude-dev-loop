@@ -4,6 +4,9 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
+  gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
+  skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
 - Short README, reference pages under `docs/` (#122, #123, #124, #125, #126, #127, #128, #130). The README and
   its new reference pages use Simplified Technical English.
   - The README keeps the overview. It has a new quick start, the project prerequisites, the spec and its
