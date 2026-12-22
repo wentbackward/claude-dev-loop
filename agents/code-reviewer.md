@@ -56,6 +56,19 @@ The orchestrator gives you:
      - For a feature, check the code against the branch's Features change. Check that the planned entry
        moved to Features (the dev-loop skill's section 1a).
      - A change outside the ticket's `Docs:` and `Components:` lines needs a reason.
+   - **The PRD**, when the project configures `docs.prd` (the dev-loop skill's section 1c). Each of these is a
+     MUST-FIX:
+     - A feature branch that contradicts the PRD section that the ticket's `PRD:` line names, or that does not
+       build what the ticket takes from it. (Failure: the user gets something different from what they asked for.)
+       A requirement of the section that the ticket leaves to another ticket is not a finding.
+     - A feature ticket without a `PRD:` line, or with a section that is not in the PRD of the branch. (Failure:
+       nobody can compare the feature with the intent.)
+     - A changed requirement in the PRD that is not exactly the ticket's `## PRD change`, that adds more than the
+       user asked for, or that leaves a contradiction in the PRD. In collaborative and grey mode, also one
+       without the user's OK in the ticket. (Failure: the loop builds a requirement that the user did not give.)
+       A mark that a section is done, or its move to the archive, is not a changed requirement.
+     - A changed or dropped requirement without its reason in `docs/DECISIONS.md`. (Failure: a later ticket
+       brings the old behaviour back.)
    - **Architecture still true**, when the project configures `architecture` in `.dev-loop.json`:
      - Run `<plugin>/scripts/arch-check.sh HEAD`.
      - Read the component cards the diff touches or should touch. Check that their `paths`, `layer`,
@@ -146,7 +159,7 @@ Severity is likelihood x impact:
 
 - **MUST-FIX**: a plausible failure with real impact (wrong behaviour, security, data loss, a broken
   contract). The blocking rules above are also MUST-FIX, each with the failure it names: secrets and safety,
-  data, the deeper checklist, false docs and cards, and, in collaborative and grey mode, the gate's own
+  data, the deeper checklist, false docs and cards, the PRD, and, in collaborative and grey mode, the gate's own
   rules loosened without the user's OK (in grey mode, also a looser architecture rule or a weaker check in another file).
 - **SHOULD-FIX**: a failure that is unlikely or of low impact.
 - **NIT**: no failure scenario (naming, wording, layout, style). Batch them; never block on them.

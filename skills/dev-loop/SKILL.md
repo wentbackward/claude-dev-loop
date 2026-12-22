@@ -109,6 +109,8 @@ only for work that is planned or scheduled.
 - **Components** (`architecture` in `.dev-loop.json`): each ticket names the components it changes (their
   cards in `architecture.cards`). A ticket that needs an upward dependency gets an interface that the lower
   component defines, not a baseline exception.
+- **PRD** (`docs.prd` in `.dev-loop.json`): each ticket has a `PRD:` line. A new, changed or dropped requirement
+  from the user changes the PRD before the tickets (section 1c).
 - Keep issues current. Comment progress at each step (started, in review, gated, merged, run result). Close
   them through `Closes #n` in the PR.
 
@@ -176,6 +178,75 @@ Report: per scenario the file, id, title, required, and new or changed; the open
   and does not fit the code to a scenario. Never describe a sealed scenario, only count it.
 - **Never put the store path** (`scenarios.dir`, the output of `paths.sh scenarios`) or a scenario's text in
   an implementer, test-engineer or code-reviewer prompt. Only the scenario agents get the store.
+
+## 1c. Requirements: the PRD changes first (`docs.prd` in `.dev-loop.json`)
+
+This section applies when `docs.prd` names a file. Without it, nothing changes: skip this section and each text
+that links to it.
+
+The PRD is the user's text. When the user gives a new requirement, changes one or drops one, update the PRD
+first. Then create or change the tickets. Write only what the user asked for.
+
+**What is a requirement:**
+
+- It comes from the user: in the chat, in an issue, or in an answer to a question of the loop. An issue or a
+  comment of another person is a proposal until the user agrees.
+- A choice that the loop makes is not a requirement, in every mode. It goes to `docs/DECISIONS.md` (section 8).
+- A bug report is a bug when the PRD, Features or a decision already requires the behaviour that it expects.
+  Otherwise, it is a new requirement.
+- To mark a PRD section as done, or to archive it (section 1a), is not a change of a requirement. It needs no
+  agreement.
+
+**What to do**, also while tickets are in work:
+
+1. Write the user's words in a ticket immediately, so that a context summary does not lose them. Step 5 says
+   which ticket.
+2. Compare the requirement with the PRD, `docs/DECISIONS.md`, the open tickets and the branches in work. Hold each
+   ticket that it contradicts: stop its implementer, and do not gate its branch. Other work continues.
+3. Write the exact change under `## PRD change` in the ticket: the file, the section, the old text and the new
+   text.
+   - The new text replaces the old text everywhere in the PRD. A dropped requirement goes away. Keep no old text
+     next to the new text.
+   - A section that is marked as done: change it there, and remove the mark until the change is built.
+   - An archived section: do not edit the archive. Add a section with the same name to a live file of `docs.prd`.
+     It contains only the new or changed requirement, a link to the archived section, and what it replaces there.
+4. Get the agreement:
+   - **`collaborative` and `grey`:** show the user the exact old and new text. If it contradicts an earlier
+     decision, also show that decision and its reason. The user agrees before the change merges. Write the OK and
+     its date under `## PRD change`. In `grey`, record the question first with `decisions.sh ask prd` (section 8b).
+   - **`dark`:** do not ask. The user's new requirement replaces an earlier decision. Record the change with
+     `decisions.sh add prd`, so that the report at the stop contains it (section 8b).
+   - A stop condition (section 8) goes to the user in every mode. Examples are a requirement with two readings
+     that change stored data, and a dropped feature whose removal deletes user data.
+5. Select the branch:
+   - **The first commit of the ticket's branch**, when all of these are true: one ticket builds the full change,
+     the PRD needs no new section, and no other open ticket or branch needs the new text. For a feature, the same
+     commit changes Features (section 1a).
+   - **Its own `docs/` ticket and branch**, in all other cases. Examples are a new feature, a change for several
+     tickets, a requirement for later, and a dropped requirement that is not built. The tickets that build the
+     change start after this branch merges.
+   - Two open branches never change the same PRD section. Put both changes in one branch, or let the second ticket
+     depend on the first. If the first merge changes the text that the second one replaces, do steps 3 and 4 again
+     for the second one.
+6. In the same branch, add an entry to `docs/DECISIONS.md` for a changed or dropped requirement: what it replaces,
+   and the user's reason. If the user gave no reason, say so. Do not invent one. Update `## Standing decisions`
+   when the entry replaces a decision there.
+7. Then create, change or close the tickets. Continue a held ticket with its new text, and review its branch again.
+   A dropped feature that is built needs a ticket that removes it. With scenarios
+   (section 1b), a changed or dropped requirement also needs the `scenario-writer`. Give it the old and the new
+   text. It updates the scenarios of the old behaviour to what the user must now see.
+
+**The `PRD:` line.** Each feature ticket names its section of the live PRD on a short line, for example
+`PRD: export`. Name the file too when `docs.prd` has more than one. Bug fixes, refactoring and maintenance have
+`PRD: none`, and do not change the PRD. A ticket without the line gets it before its implementer starts.
+
+**Before you close a ticket as not planned**, in every mode, look for its intent in the PRD on the base branch. A
+PRD change that is only in the ticket's branch goes away with that branch.
+
+- The PRD has the intent, or the ticket has `PRD: none`: close the ticket.
+- The user dropped it: first remove it from the PRD, if it is there, with the steps above.
+- The PRD does not have it, but the user asked for it: first add it to the PRD with the steps above.
+- Nobody asked for it: there is no intent to keep. Close the ticket, and do not change the PRD.
 
 ## 2. Scheduling: keep the queue full
 
@@ -267,6 +338,8 @@ Implement ticket #<n>: <title>.
   ## Test evidence (commands and pass counts).
 - Docs: <the ticket's Docs: line>. Update them in this branch. Describe only what is built.
   <Feature: the first commit changes Features; the planned entry moves to Features (the slicing rules).>
+- PRD: <the ticket's PRD: line; omit this item without docs.prd>. <The ticket has "## PRD change": the first
+  commit makes exactly that change. | Do not change the PRD.>
 - Components: <the ticket's Components: line>. Keep their cards true. The cards must allow each new dependency
   (arch-check.sh HEAD), or say why under ## Architecture in the notes.
 - Dependencies: <none | #m merged | stacked on <branch>>. Files other agents are editing now: <list>; avoid them.
@@ -313,7 +386,8 @@ When an implementer reports green:
 ```text
 Review branch <branch> (ticket #<n>: <title>) in <absolute worktree path>, against <remote>/<base>.
 Read CLAUDE.md, the ticket and the spec sections it cites. Its Docs: and Components: lines say what the
-branch may change. <This change touches <money|orders|auth|data deletion|...>: apply the deeper safety
+branch may change. <With docs.prd: compare the branch with the PRD section that its PRD: line names.>
+<This change touches <money|orders|auth|data deletion|...>: apply the deeper safety
 checklist.> Reproduce suspected bugs as throwaway tests, then delete them. Leave the tree clean.
 Run only the targeted tests and the fast check (<fast_check>).
 <Identity mode: submit your verdict on the PR as the reviewer:
@@ -417,7 +491,8 @@ After merging:
 
 A ticket closed without a merge (dropped, superseded): close its PR. Then delete its branch with
 `cleanup.sh --apply --include closed`, after the user's OK. In grey mode, ask with `decisions.sh ask cleanup`
-(section 8b), also before you close a planned ticket as not planned. With `factory` `dark`, a plain
+(section 8b), also before you close a planned ticket as not planned. Before that, in every mode, check that the
+PRD holds the intent (section 1c). With `factory` `dark`, a plain
 `cleanup.sh --apply` deletes it without asking (section 8a). Record that deletion (section 8b). Branches
 replaced by a merged `-vN` version are classified `superseded` and go with a plain `cleanup.sh --apply`.
 
@@ -457,6 +532,9 @@ Report: what you checked, the tickets you opened, the maintenance list, what you
 - After its report, record the audit:
   `date -u +%Y-%m-%dT%H:%M:%SZ >"$(${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh doc-audit)"`. Its tickets join the
   queue like any other.
+- With `docs.prd`, its report has a PRD list. Correct a missing or wrong `PRD:` line yourself. Ask the user about
+  the other items in one message: only the user decides the intent. The answer is a requirement (section 1c).
+  In dark mode, do not ask, and change neither the PRD nor the feature. Give the list in the last message.
 
 ### Docs maintenance
 
@@ -474,6 +552,7 @@ when the audit runs:
   - In collaborative and grey mode, do this with the user's OK. In grey mode, ask with
     `decisions.sh ask cleanup` (section 8b). In dark mode (section 8a), do it without asking and record it
     (section 8b). This is the same rule as cleanup's closed and stale branches.
+  - Before you close a ticket, check that the PRD holds the intent (section 1c).
   - The ticket's row goes in the maintenance branch.
   - When the user declines, the ticket stays open and its row stays. The next `doctor.sh` run notes it again.
 - **Journals over budget:** run `scripts/docs-archive.sh journal` (a dry run, then `--apply`). Then refresh
@@ -573,7 +652,7 @@ This is the only list of critical decisions. Other texts link to it. A decision 
    configuration, a CI file. A looser architecture rule is one too: a new baseline entry, a higher
    `max_lines` or budget, a `layer` change that permits more, a wider `depends_on`, or narrower `paths`.
 2. **`cleanup`**: the loop deletes a closed or stale branch, or closes a planned ticket as not planned.
-3. **`prd`**: the loop changes the PRD, or selects an answer to a PRD question that changes what users get.
+3. **`prd`**: the loop changes a requirement in the PRD (section 1c), or selects an answer to a PRD question that changes what users get.
 4. **`architecture`**: the loop selects an architecture option.
 
 `${CLAUDE_PLUGIN_ROOT}/scripts/decisions.sh` keeps the decisions and the questions on disk. A restart or a

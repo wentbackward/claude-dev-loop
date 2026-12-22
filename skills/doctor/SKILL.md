@@ -74,7 +74,7 @@ Common fixes:
 | `MISSING docs.planned_max_days: ...` | Set a whole number of days. Use `0` (or no key) to keep the age check off. |
 | `note planned row #<n>: ticket closed, move it to Features` | Move the entry to Features: it was built. |
 | `note planned row #<n>: ticket closed as not planned, remove the row` | Remove the row. The PRD keeps the intent. |
-| `note planned row #<n>: open <d> days with no branch ...` | Close the ticket as not planned and remove the row, or slice it now. |
+| `note planned row #<n>: open <d> days with no branch ...` | Close the ticket as not planned and remove the row, or slice it now. With `docs.prd`, first check that the PRD holds the intent (the `dev-loop` skill's section 1c). |
 | `note planned row #<n>: no such ticket` | Link the row's real ticket (an issue, not a PR). |
 | `note planned row at <file>:<line> has no ticket number` | Open its ticket and link it, or move the item to the PRD. |
 | `note planned rows not checked` | The user runs `gh auth login`. Then run the doctor again. |
