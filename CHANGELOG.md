@@ -50,6 +50,15 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     and offers more. It never removes a rule, and it installs nothing before the user agrees.
   - All other tools are off by default. `setup` asks one question about them.
   - `doctor.sh` prints a note when `fast_check` is not set. The exit status does not change.
+- The gate and the merge refuse a `gate_worktree` that is not the gate's own (#166).
+  - Before, a wrong path could end an unfinished merge or rebase of a person. Now both scripts stop with exit 2
+    before their first change. The message names the path and the cause.
+  - They refuse the main worktree, a worktree on a branch that is not `train-*` or `replay-*`, and a worktree with
+    unfinished work that the gate did not start.
+  - After a kill in the middle of a replay, `merge-train.sh` can run again immediately. Before, the next run ended
+    with a false replay conflict.
+- The hooks of the repository do not run in the temporary worktree where the gate checks merge commits (#166).
+  Before, a `post-checkout` hook that failed there ended the gate with exit 2, without the cause.
 
 ## 0.11.0 — 2026-12-22
 

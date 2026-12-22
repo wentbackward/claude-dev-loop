@@ -2024,3 +2024,36 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - A new key in `.dev-loop.json` for the tools. The existing `fast_check`, `checks` and `schedule` are sufficient.
   - `MISSING` for no `fast_check`. Projects that are ready now would become not ready.
   - One scanner for many languages. The user did not find it useful.
+
+## 2026-12-22 — How the gate knows its own worktree (#166)
+
+- **Decision:** `gate-train.sh` and `merge-train.sh` call one check, `dl_check_gate_worktree` in
+  `scripts/lib/common.sh`, before their first change. A worktree is the gate's own only when all of these are true:
+  - It is not the main worktree of the repository, also when the HEAD of the main worktree is detached.
+  - HEAD is detached, or on a `train-*` or `replay-*` branch.
+  - A rebase in progress is of a `train-*` or `replay-*` branch. HEAD is detached during a rebase, so the check reads
+    the branch from the state of the rebase. When the state has no branch, the check refuses.
+  - There is no unfinished merge, cherry-pick, revert or bisect. The gate never does these in its worktree.
+- Both scripts now rebase with `--merge`, also when the user set `rebase.backend=apply`. The apply backend records the
+  branch only when the rebase stops at a conflict. After a kill in the middle, the check could not know the gate's own
+  rebase.
+- `merge-train.sh` aborts a replay that a killed run left, as the gate does. Before, the next run ended with a false
+  replay conflict.
+- **Reason:** a false refusal costs one message. A false acceptance costs the work of a person.
+- **What stays:** a person can have a clean, detached worktree, or a branch with the name `train-...`. The check
+  accepts these, as the issue says. The gate then changes HEAD there, but it does not overwrite files with changes.
+  It aborts a rebase of such a branch.
+- **Alternatives:**
+  - A marker file that the gate writes when it makes its worktree. The worktrees of earlier versions have no marker,
+    so the check of the state is necessary anyway.
+  - To accept only the default path. `gate_worktree` is there to change the path.
+
+## 2026-12-22 — No hooks in the temporary worktree for merge commits (#166)
+
+- **Decision:** the git commands that make and use the temporary worktree run with `-c core.hooksPath=/dev/null`.
+  The hooks run as before in the gate worktree.
+- **Reason:** the gate uses this worktree only to make a merge again and compare the tree. A `post-checkout` hook is
+  for a checkout where a person or the checks work. It can fail without a message in a checkout that is not set up,
+  and it can be slow.
+- **Alternatives:** to print that a hook can be the cause. The gate would still end with exit 2, and the user would
+  need to change the hook for a worktree that only the gate uses.
