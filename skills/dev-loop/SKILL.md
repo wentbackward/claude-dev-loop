@@ -233,7 +233,8 @@ first. Then create or change the tickets. Write only what the user asked for.
    when the entry replaces a decision there.
 7. Then create, change or close the tickets. Continue a held ticket with its new text, and review its branch again.
    A dropped feature that is built needs a ticket that removes it. With scenarios (section 1b), a changed or
-   dropped requirement also needs the `scenario-writer`. Give it the old and the new text. It updates the scenarios of the old behaviour to what the user must now see.
+   dropped requirement also needs the `scenario-writer`. Give it the old and the new text. It updates the
+   scenarios of the old behaviour to what the user must now see.
 
 **The `PRD:` line.** Each feature ticket names its section of the live PRD on a short line, for example
 `PRD: export`. Name the file too when `docs.prd` has more than one. Bug fixes, refactoring and maintenance have
