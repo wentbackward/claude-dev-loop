@@ -2,6 +2,20 @@
 
 All notable changes to this plugin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- The git guard reads commands that contain `$'` and a `\x`, `\u` or `\U` without a digit after it (#153).
+  - Before, it refused such a command with "cannot check this tool call (ValueError)", also when the text was in
+    a here-document.
+  - It also finds the name git in `$'\x{67}it'`, in a `$'...'` string with a NUL escape, and in `gi$"t"`.
+    Before, the last two passed.
+  - The message after an internal error now says how to write the command. A NUL character has its own message.
+- Two gaps in the permission rules are closed (#135).
+  - A new ask rule, `Bash(git fetch *:**)`, asks before a fetch that writes a local ref, such as
+    `git fetch . feat/x:main`. The owner adds it to an existing project with `permissions.sh --apply`.
+  - The git guard refuses `--output` also for `git blame` and `git range-diff`. It already refused it for
+    `git diff`, `git log` and `git show`.
+
 ## 0.11.0 — 2026-12-22
 
 - The gate does not lose a change that is only in a merge commit of a branch (#159).
