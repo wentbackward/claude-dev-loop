@@ -5024,11 +5024,12 @@ done
 [ ! -e "$hstate" ] && pass "help: no script's --help writes state" || fail "help: a script's --help wrote $(ls "$hstate")"
 expect "help: no script's --help changes the repository" "$hrefs|" "$(git for-each-ref | git hash-object --stdin)|$(git status --porcelain)"
 # heavy.sh and as-role.sh pass -h / --help on to their command when it is not the first argument (#76).
+# The command is bash's printf builtin: the uutils /usr/bin/printf reads --help as its own option (#141).
 for hflag in -h --help; do
   expect "help: heavy.sh passes a later $hflag to its command" "$hflag" \
-    "$("$plugin/scripts/heavy.sh" printf '%s\n' "$hflag" 2>/dev/null)"
+    "$("$plugin/scripts/heavy.sh" bash -c 'printf "%s\n" "$1"' _ "$hflag" 2>/dev/null)"
   expect "help: as-role.sh passes a later $hflag to its command" "$hflag" \
-    "$("$plugin/scripts/as-role.sh" implementer printf '%s\n' "$hflag" 2>/dev/null)"
+    "$("$plugin/scripts/as-role.sh" implementer bash -c 'printf "%s\n" "$1"' _ "$hflag" 2>/dev/null)"
 done
 # tests/smoke.sh runs chosen sections (#76): the shared setup, the sections they need, in a new work dir.
 hsmoke="$plugin/tests/smoke.sh"
