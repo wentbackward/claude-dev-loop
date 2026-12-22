@@ -16,10 +16,12 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     `docs/architecture.md`, `docs/scenarios.md` and `docs/identities.md`.
   - Commands for a terminal use `<plugin>`, the folder of the installed plugin. `${CLAUDE_PLUGIN_ROOT}` is
     empty in a terminal.
-- The heavy-job queue no longer needs bash 4.1 (#137). `scripts/heavy.sh` opened its slot lock with
-  `exec {fd}>`, which bash 3.2 (the stock macOS bash) does not know, so the queue could fail on macOS when
-  `flock` was installed. The lock now uses the fixed descriptor 9. Slots, waiting and release are the same.
+- The heavy-job queue no longer needs bash 4.1 (#137; not run on bash 3.2). `scripts/heavy.sh` opened its
+  slot lock with `exec {fd}>`, which bash 3.2 (the stock macOS bash) does not know, so the queue could fail
+  on macOS when `flock` was installed. The lock now uses the fixed descriptor 9. Slots, waiting and release
+  are the same.
   Descriptor 9 is reserved: a command run through `heavy.sh` no longer inherits a descriptor 9 of its caller.
+  Without `flock`, a lock directory that is not writable is now an error; before, `heavy.sh` waited forever.
 
 ## 0.10.0 — 2026-11-22
 

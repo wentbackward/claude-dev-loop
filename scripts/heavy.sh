@@ -123,7 +123,7 @@ release_on_signal() {
 try_slot_flock() {
   local slot=$1 rc=0
   shift
-  exec 9>"$lock_dir/slot$slot.lock"
+  exec 9>"$lock_dir/slot$slot.lock" || dl_die "cannot open $lock_dir/slot$slot.lock"
   if flock -n 9; then
     ran=yes
     release_on_signal "flock -u 9"
@@ -151,6 +151,8 @@ try_slot_mkdir() {
     rc=$?
     rm -rf -- "$slot_dir"
     trap - EXIT TERM INT HUP
+  elif [ ! -w "$lock_dir" ]; then
+    dl_die "cannot write to $lock_dir"
   fi
   return "$rc"
 }
