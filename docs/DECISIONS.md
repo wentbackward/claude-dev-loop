@@ -571,322 +571,413 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 
 ## 2026-11-07 — Planned-list hygiene in doctor (#45): what a row is, one gh call, 0 is off
 
-- **Decision:** a planned row is a Markdown list item or a table body row (not the header, not inside a
-  fenced code block, not a thematic break such as `* * *`); its ticket is the first `#n` that is not part of a word, a path, an HTML entity or
-  an anchor such as `#2-scope`. In a file with a heading whose text starts with the word "Planned" (not
-  "Unplanned things", not "Planned-list hygiene"), only that section's rows count, so a planned list kept at the end of the Features file (`templates/FEATURES.md`) does not judge
-  the Features entries. The tickets come from one `gh issue list --state all --json
-  number,state,stateReason,createdAt` call, made only when a row has a number. Only `NOT_PLANNED` reads
-  as "not planned"; every other closed reason reads as completed. A number GitHub does not list as an issue
-  gets a `no such ticket` note. `docs.planned_max_days` of `0` or empty is off (the template ships `0`), any
-  other non-number is MISSING. Days are counted from the ticket's creation date to today in UTC with an awk
-  civil-day formula (no `date -d`).
-- **Reason:** one call costs the same for any number of rows; the Features template keeps its planned list
-  in the same file; `0` lets the template list the key without turning the check on.
-- **Alternatives:** one `gh issue view` per row (N calls); treating `DUPLICATE` as not planned (the issue
-  names only "not planned"); counting from the ticket's last update (an edit would hide an idle ticket).
+- **Decision:** a planned row is a Markdown list item or a table body row. The header, a line inside a fenced
+  code block, and a thematic break such as `* * *` are not rows.
+  - The ticket of a row is the first `#n` that is not part of a word, a path, an HTML entity or an anchor such
+    as `#2-scope`.
+  - Some files have a heading whose text starts with the word "Planned" (not "Unplanned things", not
+    "Planned-list hygiene"). In such a file, only that section's rows count. Thus a planned list kept at the
+    end of the Features file (`templates/FEATURES.md`) does not judge the Features entries.
+  - The tickets come from one `gh issue list --state all --json number,state,stateReason,createdAt` call. The
+    call is made only when a row has a number.
+  - Only `NOT_PLANNED` reads as "not planned". Every other closed reason reads as completed.
+  - A number that GitHub does not list as an issue gets a `no such ticket` note.
+  - `docs.planned_max_days` of `0` or empty is off (the template ships `0`). Any other non-number is MISSING.
+  - Days are counted from the ticket's creation date to today in UTC, with an awk civil-day formula (no
+    `date -d`).
+- **Reason:** one call costs the same for any number of rows. The Features template keeps its planned list in
+  the same file. `0` lets the template list the key without turning the check on.
+- **Alternatives:**
+  - One `gh issue view` per row (N calls).
+  - To treat `DUPLICATE` as not planned (the issue names only "not planned").
+  - To count from the ticket's last update (an edit would hide an idle ticket).
 
 ## 2026-11-07 — docs-archive.sh (#44): dates, archive names, links and the verification
 
-- **Decision:** an entry is a line starting `## ` outside a CommonMark code fence (at most 3 spaces of
-  indent, 3 or more of one character, closed only by the same character at least as long; the link rule of
-  `docs-check.sh` uses the same fences, shared in `scripts/lib/docs.sh`). A journal must be newest last:
-  one whose first dated entry is newer than its last is refused, and the newest entry never moves.
-  its date is the `YYYY-MM-DD` right after `## `, and the archive is named from the first and last moved
-  entries that have one (`undated` when none has). Only the contiguous run of entries before the
-  `## Standing decisions` section (or after it, when it comes first) moves, oldest first, until the live
-  file is within budget; a run that cannot reach the budget moves whole and the script says so. A taken
-  archive name gets `-2`, `-3`, ...; an archive file is created with noclobber and never edited. The
-  archive holds the moved bytes only (no header), so the check is exact: the live file with the archive
-  put back after the kept prefix equals the original (`cmp`), with the expected line counts; the archive is
-  written first, then the live file, so a failure in between loses nothing. Moved text with a relative
-  link that would not resolve from the archive folder is refused with the link named, never rewritten.
-  Paths are from the top of the current worktree (the branch that commits the move); the archive folder
-  is fixed at `docs/archive/`. Without `docs` the script is a config error (exit 2), like `docs-check.sh`.
-  The dangerous direction is tested through `DEV_LOOP_ARCHIVE_TEST_CORRUPT`, a test-only hook that changes
-  the temporary archive copy before the check; it fails safe (set by mistake, the run only refuses and
-  writes nothing). Config paths are normalized (`./docs/f.md` is `docs/f.md`) before `spec` compares
-  them, and a failed `spec` removes only the folders that run created. The link helpers of `docs-check.sh` moved to `scripts/lib/docs.sh` so both
-  scripts use one link rule. `doctor.sh` counts a last line without a newline as a line for journals.
-- **Reason:** byte-exact moves and a byte-exact check are the simplest way to prove nothing is lost; a
+- **Decision:** an entry is a line that starts with `## ` outside a CommonMark code fence.
+  - A fence has at most 3 spaces of indent and 3 or more of one character. Only the same character, at least
+    as long, closes it. The link rule of `docs-check.sh` uses the same fences, shared in
+    `scripts/lib/docs.sh`.
+  - A journal must be newest last. A journal whose first dated entry is newer than its last is refused. The
+    newest entry never moves.
+  - The date of an entry is the `YYYY-MM-DD` right after `## `. The archive is named from the first and last
+    moved entries that have a date (`undated` when none has).
+  - Only the contiguous run of entries before the `## Standing decisions` section moves (or after it, when it
+    comes first). The oldest entries move first, until the live file is within budget. A run that cannot reach
+    the budget moves whole, and the script says so.
+  - A taken archive name gets `-2`, `-3`, .... An archive file is created with noclobber and never edited.
+  - The archive holds the moved bytes only (no header), so the check is exact. The live file, with the archive
+    put back after the kept prefix, equals the original (`cmp`), with the expected line counts.
+  - The archive is written first, then the live file. Thus a failure in between loses nothing.
+  - Moved text with a relative link that would not resolve from the archive folder is refused with the link
+    named, never rewritten.
+  - Paths are from the top of the current worktree (the branch that commits the move). The archive folder is
+    fixed at `docs/archive/`.
+  - Without `docs`, the script is a config error (exit 2), like `docs-check.sh`.
+  - The dangerous direction is tested through `DEV_LOOP_ARCHIVE_TEST_CORRUPT`. This is a test-only hook that
+    changes the temporary archive copy before the check. It fails safe: when it is set by mistake, the run
+    only refuses and writes nothing.
+  - Config paths are normalized (`./docs/f.md` is `docs/f.md`) before `spec` compares them. A failed `spec`
+    removes only the folders that the run created.
+  - The link helpers of `docs-check.sh` moved to `scripts/lib/docs.sh`, so both scripts use one link rule.
+  - `doctor.sh` counts a last line without a newline as a line for journals.
+- **Reason:** byte-exact moves and a byte-exact check are the simplest way to prove that nothing is lost. A
   rewrite of links would change the moved bytes and make the check approximate. A contiguous run keeps the
   check a single insertion point.
-- **Alternatives:** rewriting relative links (verbatim no more, the check would need a model of the
-  rewrite); a header in each archive file (the check would have to strip it); a `docs.archive` key for the
-  folder (no need yet); moving entries from both sides of a standing section placed in the middle (two
-  insertion points to verify).
+- **Alternatives:**
+  - To rewrite relative links (no longer verbatim, and the check would need a model of the rewrite).
+  - A header in each archive file (the check would have to strip it).
+  - A `docs.archive` key for the folder (no need yet).
+  - To move entries from both sides of a standing section in the middle (two insertion points to verify).
 
 ## 2026-11-07 — Docs maintenance (#47): a subsection of the doc audit, closing stale tickets before it starts
 
-- **Decision:** "Docs maintenance" is a `###` subsection at the end of the `dev-loop` skill's section 7a
-  (the doc audit), not a new numbered section, so the references to sections 7b and 7c (the doctor skill's
-  note table among them) stay true. The orchestrator closes stale planned tickets itself before the
-  maintenance ticket starts (on the user's OK in collaborative mode, without asking in dark mode); the
-  implementer only removes their rows, so closing issues stays an orchestrator action. An oversized doc
-  is one over `docs.max_lines`, the budget `doctor.sh` already notes.
-- **Reason:** one cadence and one place to read; implementers never change other tickets' state.
-- **Alternatives:** renumbering 7b and 7c (breaks cross-references in files another ticket edits); a new
-  `docs.maintenance_every` key (no need: the audit's cadence is what the ticket asks for); letting the
-  implementer close stale tickets (an issue write outside its own ticket).
+- **Decision:** "Docs maintenance" is a `###` subsection at the end of the `dev-loop` skill's section 7a (the
+  doc audit), not a new numbered section. Thus the references to sections 7b and 7c stay true (the doctor
+  skill's note table among them).
+  - The orchestrator itself closes stale planned tickets before the maintenance ticket starts. In
+    collaborative mode it does so on the user's OK, in dark mode without asking.
+  - The implementer only removes their rows. Thus to close issues stays an orchestrator action.
+  - An oversized doc is one over `docs.max_lines`, the budget that `doctor.sh` already notes.
+- **Reason:** there is one cadence and one place to read. Implementers never change other tickets' state.
+- **Alternatives:**
+  - To renumber 7b and 7c (it breaks cross-references in files that another ticket edits).
+  - A new `docs.maintenance_every` key (no need: the audit's cadence is what the ticket asks for).
+  - To let the implementer close stale tickets (an issue write outside its own ticket).
 
 ## 2026-11-07 — Docs adoption (#46): the docs-off note and the gradual path
 
 - **Decision:** without `docs` (no aspects), `doctor.sh` prints one note in place of the docs lines:
-  `current-state docs off: no docs check, no doc audit, no planned list; adopt them with the setup skill's
-  step 3b`. It is a note, so `doctor: ready` and the problem count are unchanged. The gradual adoption
-  path is a new item 6 of setup step 3b, next to the one-time rebuild (item 5), not a replacement of it:
-  a small project can still rebuild at once. The planned-row parser (`dl_docs_planned_rows`) uses the
-  shared CommonMark fence helper `DL_DOCS_FENCE_AWK`, so the planned list, the link rule and the journal
-  compaction read fences the same way. Existing smoke tests that counted `docs ` or `doc audit` lines in a
-  docs-off doctor run now drop the note line first; what they assert (no docs lines without docs) holds.
-- **Reason:** a project without docs had no hint that the feature exists; a note costs nothing and never
-  blocks the loop. Large hand-written docs cannot be rebuilt in one session, so each adoption step must
-  leave the gate green on its own. One fence rule avoids rows counted from inside a `~~~` block that
-  holds a backtick fence line.
-- **Alternatives:** a MISSING line (would block every project that chose to stay without docs); printing
-  the note only when a `docs` folder exists (a guess about the project); replacing the one-time rebuild
-  with the gradual path (more steps than a small project needs).
+  `current-state docs off: no docs check, no doc audit, no planned list; adopt them with the setup skill's step 3b`.
+  It is a note, so `doctor: ready` and the problem count are unchanged.
+  - The gradual adoption path is a new item 6 of setup step 3b, next to the one-time rebuild (item 5). It does
+    not replace the rebuild: a small project can still rebuild at once.
+  - The planned-row parser (`dl_docs_planned_rows`) uses the shared CommonMark fence helper
+    `DL_DOCS_FENCE_AWK`. Thus the planned list, the link rule and the journal compaction read fences the same
+    way.
+  - Existing smoke tests that counted `docs ` or `doc audit` lines in a docs-off doctor run now drop the note
+    line first. What they assert (no docs lines without docs) holds.
+- **Reason:** a project without docs had no hint that the feature exists. A note costs nothing and never
+  blocks the loop.
+  - Large hand-written docs cannot be rebuilt in one session. Thus each adoption step must leave the gate
+    green on its own.
+  - With one fence rule, rows are not counted from inside a `~~~` block that holds a backtick fence line.
+- **Alternatives:**
+  - A MISSING line (it would block every project that chose to stay without docs).
+  - To print the note only when a `docs` folder exists (a guess about the project).
+  - To replace the one-time rebuild with the gradual path (more steps than a small project needs).
 
 ## 2026-11-07 — Permissions (#54): the permission rule syntax, and where the plugin-script rules live
 
-- **Decision:** the loop's rules use the Claude Code permission rule syntax as documented at
-  code.claude.com/docs/en/permissions, permission-modes and settings (read on 2026-11-07, Claude Code
-  2.1.x): `Bash(<command>)`, where `*` may stand anywhere and matches any text, spaces and slashes
-  included; a trailing `:*` equals a trailing ` *`; a trailing ` *` that is the only wildcard also matches
-  the bare command and keeps a word boundary (`Bash(ls *)` matches `ls` and `ls -la`, not `lsof`). A
-  compound command (`&&`, `||`, `;`, `|`, `&`) is checked per part: every part needs an allow, a deny or
-  ask on any part applies, so `permissions.sh` writes one exact rule per part of `fast_check` and of each
-  check. Rules are checked deny, then ask, then allow, across all settings files merged; a deny anywhere
-  wins. Deny rules block and ask rules ask in every mode, `bypassPermissions` included; allow rules have no
-  effect in bypass mode. `${CLAUDE_PLUGIN_ROOT}` is not expanded in permission rules (the docs list where it
-  is substituted, and permission rules are not among them; it is not exported to Bash tool commands), and
-  `~` is documented only for Read and Edit rules. So `permissions.sh` resolves the plugin's path when it
-  runs and writes the script rules with the version directory as a wildcard
-  (`<cache>/<marketplace>/dev-loop/*/scripts/<script>.sh` and the same with ` *`), outside the plugin cache
-  the plain path. Those rules hold a machine path, so they go to `.claude/settings.local.json`, which the
-  script adds to `.gitignore`; everything else goes to the shared `.claude/settings.json`. `doctor.sh`
-  matches rules with the same semantics (`scripts/lib/permissions.sh`).
-- **Reason:** a literal `${CLAUDE_PLUGIN_ROOT}` rule would match nothing; a path with the version in it
-  goes stale on every plugin update; a rule with a leading `*` (`Bash(*/scripts/gate-train.sh *)`) would
-  also allow any command that merely names the script (`rm ... /x/scripts/gate-train.sh`). A machine path
-  in a committed file would leak the user's home directory into a public repository.
+- **Decision:** the loop's rules use the Claude Code permission rule syntax. It is documented at
+  code.claude.com/docs/en/permissions, permission-modes and settings (read on 2026-11-07, Claude Code 2.1.x).
+  - The form is `Bash(<command>)`:
+    - `*` may stand anywhere and matches any text, spaces and slashes included.
+    - A trailing `:*` equals a trailing ` *`.
+    - A trailing ` *` that is the only wildcard also matches the bare command and keeps a word boundary.
+      `Bash(ls *)` matches `ls` and `ls -la`, not `lsof`.
+  - A compound command (`&&`, `||`, `;`, `|`, `&`) is checked per part. Every part needs an allow, and a deny
+    or ask on any part applies. Thus `permissions.sh` writes one exact rule per part of `fast_check` and of
+    each check.
+  - Rules are checked deny, then ask, then allow, across all settings files merged. A deny anywhere wins.
+  - Deny rules block and ask rules ask in every mode, `bypassPermissions` included. Allow rules have no effect
+    in bypass mode.
+  - `${CLAUDE_PLUGIN_ROOT}` is not expanded in permission rules. The docs list where it is substituted, and
+    permission rules are not among them. It is not exported to Bash tool commands. `~` is documented only for
+    Read and Edit rules.
+  - So `permissions.sh` resolves the plugin's path when it runs. It writes the script rules with the version
+    directory as a wildcard (`<cache>/<marketplace>/dev-loop/*/scripts/<script>.sh` and the same with ` *`).
+    Outside the plugin cache, it writes the plain path.
+  - Those rules hold a machine path. Thus they go to `.claude/settings.local.json`, which the script adds to
+    `.gitignore`. Everything else goes to the shared `.claude/settings.json`.
+  - `doctor.sh` matches rules with the same semantics (`scripts/lib/permissions.sh`).
+- **Reason:** a literal `${CLAUDE_PLUGIN_ROOT}` rule would match nothing. A path with the version in it goes
+  stale on every plugin update.
+  - A rule with a leading `*` (`Bash(*/scripts/gate-train.sh *)`) would also allow any command that merely
+    names the script (`rm ... /x/scripts/gate-train.sh`).
+  - A machine path in a committed file would leak the user's home directory into a public repository.
 - **Wildcards cannot exclude arguments:** `Bash(git push -u origin feat/*)` would also match
-  `git push -u origin feat/x:refs/heads/main`, `... --force` or `... :feat/b` (a delete). So the only push
-  allowed is the exact `git push -u <remote> HEAD`, and the implementer brief and the `dev-loop` skill push
-  in that form (an exact rule carries no extra argument; `repush.sh` and `merge-train.sh` push inside
-  scripts, where rules do not apply). As a second line, the template denies force pushes and asks for
-  tag, `refs/`, mirror, all, delete and base-branch pushes with patterns that match anywhere and between
-  `git` and `push` (`Bash(*git*push*--force*)` also catches `git -c a=b push --force` and
-  `git -C . push -f`). A colon refspec cannot be matched in general: a rule ending in `:*` is read as a
-  trailing ` *`, so `Bash(*git*push*:*)` would ask for every push; the script names the colon forms it
-  needs instead (`:<base>`, `:<base> *`, `:<branch pattern>`, and `refs/`). `heavy.sh` and `as-role.sh`
-  run any command they are given, so they get exact rules for the loop's uses only (`heavy.sh <project
-  command>`, `as-role.sh implementer git push -u <remote> HEAD`); other uses ask in the default mode. A deny
-  on `*git*push*--force*` or `*gh pr merge*--admin*` also refuses a command that merely contains those
-  strings (a commit message or PR body quoting one); the agent writes the message without the literal flag
-  or passes it in a file (`git commit -F`, `gh pr create --body-file`). Options that make git run a
-  command of its own ask, matched anywhere: `git rebase --exec`/`-x`, `git fetch`/`git pull`
-  `--upload-pack`, and `git -c <key>=<value>` before `fetch` or `pull`. The project's commands become
-  exact allow rules as written, so a `*` in one is a wildcard in its rule and a trailing `:*` a prefix; the
-  project's commands are trusted, and the README says so. `git diff`, `git log` and
-  `git show` with `--output=<file>`, and `git fetch +<ref>:<ref>`, stay allowed: they write only inside the
-  repository. The `Read`/`Edit` deny rules on `.env` do not stop `cat .env` through Bash; a Bash ask rule
-  on `*.env*` would also ask for `.env.example` and every path with `.env` in it, so the README states the
-  limit and `CLAUDE.md`'s rule stays the guard. Releases, tags and tag pushes ask in every mode; other
-  commands outside the repository are in no allow rule, so they ask in the default mode, the classifier
-  judges them in auto mode, and in bypass mode only the stop conditions hold them back (the issue's "still
-  ask in every mode" holds for what the rules can name).
-- **Other choices:** the merge is a script (`permissions.sh`, dry run by default) instead of a jq line in
-  the setup skill, so it is tested and doctor shares its rule list. It appends missing rules after the
-  existing ones in each list and never removes or reorders one; an invalid settings file is left untouched
-  (exit 2). The allow list adds `git add`, `git commit`, `gh issue close`, `gh pr diff` and `gh pr checks`
-  to the issue's list (the loop runs them) and leaves out `git branch`, `git checkout` and `gh pr merge`
-  (they delete or discard; merges happen inside `merge-train.sh`). `cleanup.sh` is allowed, `cleanup.sh
-  --apply` asks. `scenario-stage.sh` is not listed: the gate runs it, not the Bash tool. Doctor's checks
-  are exact-string: a broader rule the user wrote does not count as covering a loop rule (a note, never a
-  problem). Doctor tests each deny rule against a fixed set of sample loop commands plus the project's
-  commands.
-- **Alternatives:** a PreToolUse hook that approves the plugin's scripts (hook commands do expand
-  `${CLAUDE_PLUGIN_ROOT}`): more moving parts, and a hook's allow is still overridden by deny rules, so the
-  doctor check would be the same; rules on `bash <script>` (would change every command the skills print);
-  `Bash(*/scripts/*.sh *)` (allows any command that names such a path).
+  `git push -u origin feat/x:refs/heads/main`, `... --force` or `... :feat/b` (a delete).
+  - So the only push allowed is the exact `git push -u <remote> HEAD`. The implementer brief and the
+    `dev-loop` skill push in that form. An exact rule carries no extra argument. `repush.sh` and
+    `merge-train.sh` push inside scripts, where rules do not apply.
+  - As a second line, the template denies force pushes. It asks for tag, `refs/`, mirror, all, delete and
+    base-branch pushes. The patterns match anywhere and between `git` and `push`. `Bash(*git*push*--force*)`
+    also catches `git -c a=b push --force` and `git -C . push -f`.
+  - A colon refspec cannot be matched in general. A rule that ends in `:*` is read as a trailing ` *`, so
+    `Bash(*git*push*:*)` would ask for every push. The script names the colon forms that it needs instead
+    (`:<base>`, `:<base> *`, `:<branch pattern>`, and `refs/`).
+  - `heavy.sh` and `as-role.sh` run any command that they are given. Thus they get exact rules for the loop's
+    uses only (`heavy.sh <project command>`, `as-role.sh implementer git push -u <remote> HEAD`). Other uses
+    ask in the default mode.
+  - A deny on `*git*push*--force*` or `*gh pr merge*--admin*` also refuses a command that merely contains
+    those strings (a commit message or PR body that quotes one). The agent writes the message without the
+    literal flag or passes it in a file (`git commit -F`, `gh pr create --body-file`).
+  - Options that make git run a command of its own ask, matched anywhere: `git rebase --exec`/`-x`,
+    `git fetch`/`git pull` `--upload-pack`, and `git -c <key>=<value>` before `fetch` or `pull`.
+  - The project's commands become exact allow rules as written. Thus a `*` in one is a wildcard in its rule,
+    and a trailing `:*` is a prefix. The project's commands are trusted, and the README says so.
+  - `git diff`, `git log` and `git show` with `--output=<file>`, and `git fetch +<ref>:<ref>`, stay allowed.
+    They write only inside the repository.
+  - The `Read`/`Edit` deny rules on `.env` do not stop `cat .env` through Bash. A Bash ask rule on `*.env*`
+    would also ask for `.env.example` and every path with `.env` in it. Thus the README states the limit, and
+    `CLAUDE.md`'s rule stays the guard.
+  - Releases, tags and tag pushes ask in every mode.
+  - Other commands outside the repository are in no allow rule. They ask in the default mode, and the
+    classifier judges them in auto mode. In bypass mode, only the stop conditions hold them back. The issue's
+    "still ask in every mode" holds for what the rules can name.
+- **Other choices:** the merge is a script (`permissions.sh`, dry run by default) instead of a jq line in the
+  setup skill. Thus it is tested, and doctor shares its rule list.
+  - It appends missing rules after the existing ones in each list and never removes or reorders one. An
+    invalid settings file is left untouched (exit 2).
+  - The allow list adds `git add`, `git commit`, `gh issue close`, `gh pr diff` and `gh pr checks` to the
+    issue's list (the loop runs them). It leaves out `git branch`, `git checkout` and `gh pr merge` (they
+    delete or discard; merges happen inside `merge-train.sh`).
+  - `cleanup.sh` is allowed, `cleanup.sh --apply` asks.
+  - `scenario-stage.sh` is not listed: the gate runs it, not the Bash tool.
+  - Doctor's checks are exact-string. A broader rule that the user wrote does not count as covering a loop
+    rule (a note, never a problem).
+  - Doctor tests each deny rule against a fixed set of sample loop commands plus the project's commands.
+- **Alternatives:**
+  - A PreToolUse hook that approves the plugin's scripts (hook commands do expand `${CLAUDE_PLUGIN_ROOT}`).
+    This has more moving parts. Deny rules still override a hook's allow, so the doctor check would be the
+    same.
+  - Rules on `bash <script>` (it would change every command that the skills print).
+  - `Bash(*/scripts/*.sh *)` (it allows any command that names such a path).
 
 ## 2026-11-07 — Never force-push: a rebased branch is re-pushed as `<branch>-vN` (#53)
 
-- **Decision:** `scripts/repush.sh [<branch>]` (default: the checked-out branch) publishes a rebased
-  branch as `<root>-vN`, where `<root>` is the name without a trailing `-v<digits>` and N is the first
-  number above the branch's own version (1 for an unsuffixed name) that is free on the remote, locally and
-  as a notes file, so nothing of an earlier attempt is overwritten. It switches the worktree that has the
-  branch checked out to the new name (the implementer keeps working there), refuses a worktree with any
-  `git status --porcelain` output (untracked files too) and the base or a long-lived branch, and undoes
-  only what it created when the push fails (exit 3). The notes file is copied with a trailing line
-  ``Supersedes `<old>` at <local tip> [<remote tip>] ...`` (the old branch's tips at the re-push); a missing notes file is a warning, not a refusal, since the push is what
-  must not be lost. `open-pr.sh` closes the open PRs of `<root>`, `<root>-v2`, ... below N, as the
-  implementer (it opened them), with a comment naming the new PR, but only those the new branch
-  supersedes: its notes name them on a `Supersedes` line (repush.sh writes one per re-push, and the copy
-  keeps the earlier ones), or their PR head is an ancestor of its head. Without the new PR's number it
-  closes nothing. A failure there is a warning. A failed notes copy in repush.sh is a visible warning,
-  not a failure: the push already happened.
-  `cleanup.sh` classifies a loop branch `superseded` when a later version of the same root is in the
-  ledger or has a merged PR and the notes of a merged later version (live, or archived in
-  `notes/merged/`) record this branch at exactly its current tip, each ref (local, remote) checked on
-  its own; ancestry cannot be used after a rebase. Without a record (a same-name branch of other work)
-  or at another tip (commits after the re-push) the branch is kept with that reason, unless the base
-  contains it, when the older rules decide as before; the check runs after the open-PR and merged checks (an open PR keeps the
-  branch) and before the closed-PR check, so a branch whose PR `open-pr.sh` closed is deleted without
-  `--include closed`. It is deleted with `--apply` like `merged`, with the same bundle archive first, and
-  its notes file moves to `notes/merged/` once the branch is gone. A slug that itself ends in `-v<n>`
-  (`feat/12-api-v2`) is read as version n of `feat/12-api`; both names carry the same ticket number, so
-  the only effect on cleanup is on branches of that same ticket, and `open-pr.sh` leaves the PR of an
-  unrelated `feat/12-api` open.
-- **Reason:** deny rules, Claude Code's auto mode and GitHub rulesets refuse force pushes, and the old
-  branch is evidence until the new one merges. Deriving the predecessors from the name needs no extra
-  state; the `Supersedes` line documents it in the PR body.
-- **Alternatives:** reading the predecessor from the `Supersedes` line only (breaks when the notes file
-  is missing or edited); deleting the old branch right after the re-push (loses it if the new one never
-  merges); `-rN` or date suffixes (`-vN` is what was already used by hand). `merge-train.sh`'s own replay
-  push kept its `--force-with-lease` on the gated head at the time (superseded by #57: the merge now
-  pushes a fast-forward merge commit, never forced).
+- **Decision:** `scripts/repush.sh [<branch>]` (default: the checked-out branch) publishes a rebased branch as
+  `<root>-vN`.
+  - `<root>` is the name without a trailing `-v<digits>`. N is the first number above the branch's own version
+    (1 for an unsuffixed name) that is free on the remote, locally and as a notes file. Thus nothing of an
+    earlier attempt is overwritten.
+  - It switches the worktree that has the branch checked out to the new name (the implementer keeps working
+    there).
+  - It refuses a worktree with any `git status --porcelain` output (untracked files too), and the base or a
+    long-lived branch.
+  - When the push fails (exit 3), it undoes only what it created.
+  - The notes file is copied with a trailing line ``Supersedes `<old>` at <local tip> [<remote tip>] ...``
+    (the old branch's tips at the re-push). A missing notes file is a warning, not a refusal, since the push
+    is what must not be lost. A failed notes copy is a visible warning, not a failure: the push already
+    happened.
+  - `open-pr.sh` closes the open PRs of `<root>`, `<root>-v2`, ... below N, as the implementer (it opened
+    them), with a comment that names the new PR.
+    - It closes only those that the new branch supersedes. There are two cases:
+      - Its notes name them on a `Supersedes` line (repush.sh writes one per re-push, and the copy keeps the
+        earlier ones).
+      - Their PR head is an ancestor of its head.
+    - Without the new PR's number it closes nothing. A failure there is a warning.
+  - `cleanup.sh` classifies a loop branch as `superseded` when both of these are true:
+    - A later version of the same root is in the ledger or has a merged PR.
+    - The notes of a merged later version (live, or archived in `notes/merged/`) record this branch at exactly
+      its current tip. Each ref (local, remote) is checked on its own. Ancestry cannot be used after a rebase.
+  - More rules for `superseded`:
+    - The branch is kept with that reason without a record (a same-name branch of other work) or at another
+      tip (commits after the re-push). The exception is a branch that the base contains: then the older rules
+      decide as before.
+    - The check runs after the open-PR and merged checks (an open PR keeps the branch) and before the
+      closed-PR check. Thus a branch whose PR `open-pr.sh` closed is deleted without `--include closed`.
+    - It is deleted with `--apply` like `merged`, with the same bundle archive first. Its notes file moves to
+      `notes/merged/` once the branch is gone.
+    - A slug that itself ends in `-v<n>` (`feat/12-api-v2`) is read as version n of `feat/12-api`. Both names
+      carry the same ticket number, so the only effect on cleanup is on branches of that same ticket.
+      `open-pr.sh` leaves the PR of an unrelated `feat/12-api` open.
+- **Reason:** deny rules, Claude Code's auto mode and GitHub rulesets refuse force pushes, and the old branch
+  is evidence until the new one merges. To derive the predecessors from the name needs no extra state. The
+  `Supersedes` line documents it in the PR body.
+- **Alternatives:**
+  - To read the predecessor from the `Supersedes` line only (it breaks when the notes file is missing or
+    edited).
+  - To delete the old branch right after the re-push (it is lost if the new one never merges).
+  - `-rN` or date suffixes (`-vN` is what was already used by hand).
+  - `merge-train.sh`'s own replay push kept its `--force-with-lease` on the gated head at the time. #57
+    superseded this: the merge now pushes a fast-forward merge commit, never forced.
 
 ## 2026-11-07 — Status and the event log (#55)
 
-- **Decision:** every event value is a JSON string (`rc`, `pid` and `ticket` too), so the line format is
-  one rule and `event.sh` needs no types. The log rotates at a fixed 1 MiB (`DEV_LOOP_EVENTS_MAX_BYTES`
-  for tests, no config key) with one old file, by a `mv` before the append; two writers rotating at once
-  can at worst drop the older `.1`. Heavy slot holders come from the `slot-acquired` events without a
-  `slot-released` of every repository's event log under `~/.dev-loop` (the slots are machine-wide) and a
-  live pid (`ps -p`): probing the flock would take the lock, and `heavy.sh` outside a repository writes
-  no events, so such a job is not listed. "Seconds since the log last grew" is the log's modification
-  age (python3, else perl), not a sample over time, so `status.sh` returns at once. The gate's running
-  stages are those its last `train-started` (same pid) started and did not end; a gate without events (an
-  older version) shows its newest stage log. The verdict counts as evidence this repository's events,
-  the running stage logs, `train-running.txt` and the commits and notes files of loop worktrees whose
-  branch is not in the ledger; it is `idle` when nothing runs or waits, no unmerged loop worktree exists
-  and the orchestrator's last event is older than the threshold. While the gate runs, only gate-side
-  evidence counts (stage logs, `train-running.txt`, this repository's gate events; the gate's own heavy
-  jobs show in their stage logs), so an implementer's commits or heavy jobs never hide a frozen stage; other repositories' heavy events never count as this
-  repository's activity. A gate job queued in `heavy.sh` behind a busy machine writes nothing while it
-  waits, so it is linked to the gate deterministically: `gate-train.sh` exports its pid as `DL_GATE_PID`
-  to its stages, `heavy.sh` records it as `gate_pid` in its `queued` and `slot-acquired` events, and a
-  live queued job whose `gate_pid` equals the running gate's pid gives `waiting on heavy slot (queued)`,
-  never a stall; a queued job without it (an implementer's) or with another pid counts for nothing.
-  Walking `ps` parent chains from the heavy job to the gate was rejected: it differs between Linux and
-  macOS and breaks when a process in between exits or re-parents. A stage silent for longer than
-  `watchdog.stall_minutes` still reads as possibly stalled; a slow silent suite needs a higher value,
-  and a watchdog confirms before acting. A dead gate pid in `train-running.txt` (a killed gate) is said in the idle
-  verdict and flagged in `--json` (`verdict.gate_died`, `gate.stale`). The orchestrator's `waiting` events name
-  what it waits on (`detail`, else the rest of the event name). `status.sh` does not fetch (a fetch
-  writes refs), so pushed and ahead/behind use the local remote-tracking refs.
-- **Reason:** the smallest contracts that let a later watchdog (#56) read the verdict and the event log,
-  with no write, signal or lock from the reader and no slowdown or failure for the writers.
-- **Alternatives:** typed values (numbers for `rc`, `pid`; one more rule per key); a holder file per slot
-  written by `heavy.sh` (more state in the lock directory, a larger change to `heavy.sh`); sampling the
-  log size over 20 s (slow, and the modification time says the same); `stat` (its options differ between
-  Linux and macOS).
+- **Decision:** every event value is a JSON string (`rc`, `pid` and `ticket` too). Thus the line format is one
+  rule, and `event.sh` needs no types.
+  - The log rotates at a fixed 1 MiB (`DEV_LOOP_EVENTS_MAX_BYTES` for tests, no config key) with one old file,
+    by a `mv` before the append. Two writers that rotate at once can at worst drop the older `.1`.
+  - Heavy slot holders come from the `slot-acquired` events without a `slot-released`, and a live pid
+    (`ps -p`). The events are those of every repository's event log under `~/.dev-loop` (the slots are
+    machine-wide). To probe the flock would take the lock. `heavy.sh` outside a repository writes no events,
+    so such a job is not listed.
+  - "Seconds since the log last grew" is the log's modification age (python3, else perl), not a sample over
+    time. Thus `status.sh` returns at once.
+  - The gate's running stages are those that its last `train-started` (same pid) started and did not end. A
+    gate without events (an older version) shows its newest stage log.
+  - The verdict counts these as evidence: this repository's events, the running stage logs,
+    `train-running.txt`, and the commits and notes files of loop worktrees whose branch is not in the ledger.
+  - The verdict is `idle` when all these are true: nothing runs or waits, no unmerged loop worktree exists,
+    and the orchestrator's last event is older than the threshold.
+  - While the gate runs, only gate-side evidence counts (stage logs, `train-running.txt`, this repository's
+    gate events; the gate's own heavy jobs show in their stage logs). Thus an implementer's commits or heavy
+    jobs never hide a frozen stage.
+  - Other repositories' heavy events never count as this repository's activity.
+  - A gate job queued in `heavy.sh` behind a busy machine writes nothing while it waits. Thus it is linked to
+    the gate deterministically:
+    - `gate-train.sh` exports its pid as `DL_GATE_PID` to its stages. `heavy.sh` records it as `gate_pid` in
+      its `queued` and `slot-acquired` events.
+    - A live queued job whose `gate_pid` equals the running gate's pid gives `waiting on heavy slot (queued)`,
+      never a stall.
+    - A queued job without it (an implementer's) or with another pid counts for nothing.
+    - To walk `ps` parent chains from the heavy job to the gate was rejected. It differs between Linux and
+      macOS and breaks when a process in between exits or re-parents.
+  - A stage that is silent for longer than `watchdog.stall_minutes` still reads as possibly stalled. A slow
+    silent suite needs a higher value, and a watchdog confirms before it acts.
+  - A dead gate pid in `train-running.txt` (a killed gate) is said in the idle verdict and flagged in `--json`
+    (`verdict.gate_died`, `gate.stale`).
+  - The orchestrator's `waiting` events name what it waits on (`detail`, else the rest of the event name).
+  - `status.sh` does not fetch (a fetch writes refs). Thus pushed and ahead/behind use the local
+    remote-tracking refs.
+- **Reason:** these are the smallest contracts that let a later watchdog (#56) read the verdict and the event
+  log. The reader makes no write, signal or lock. The writers have no slowdown or failure.
+- **Alternatives:**
+  - Typed values (numbers for `rc`, `pid`; one more rule per key).
+  - A holder file per slot that `heavy.sh` writes (more state in the lock directory, a larger change to
+    `heavy.sh`).
+  - To sample the log size over 20 s (slow, and the modification time says the same).
+  - `stat` (its options differ between Linux and macOS).
 
 ## 2026-11-07 — Merge without a force push: a fast-forward merge commit with the gated tree (#57)
 
-- **Decision:** `merge-train.sh` still replays each branch onto the current base and checks the replayed
-  tree against the gated one (exits 3 and 4 unchanged). When the branch already contains the base and has
-  the gated tree, it merges as it is, with no push. Otherwise it creates a merge commit whose tree is the
-  gated tree and whose parents are the gated head and the base (`git commit-tree`), and pushes it to the
-  same branch with a plain push: a fast-forward, which the remote refuses when the branch moved (exit 6,
-  as before). The squash merge of a head that contains the base is that head's tree, so the merged tree is
-  the gated tree. The train file gets a fifth field, the gated head, once the branch moved, so a re-run
-  (after exit 9 or 7) finds the pushed head up to date and merges it without another push, and the
-  ledger's `source_head` and the local-branch deletion keep using the gated head. A sixth field records
-  the merge commit before its push; a re-run adopts the remote branch's head as the pushed one only when it
-  equals that recorded commit (otherwise the branch changed since the gate: exit 6).
-- **Reason:** the smallest change that never force-pushes: the PR, its number, its review thread and the
-  notes stay; no new branch names, no superseded PR to close, nothing extra for `cleanup.sh`. The ledger
-  accepts both the gated head and the pushed one, so the original branch is classified `merged`. In
-  identity mode the status is posted on the pushed head and the approval is needed on it, as with the
-  former force push (the ruleset dismisses stale approvals either way). The squash itself is still a
-  3-way merge against the base at merge time: if the base moves between the push and the merge, the
-  result can differ from the gated tree, the same exposure as before (`--match-head-commit` pins the
-  head, the ruleset's strict status check requires the head to be up to date with the base).
-- **Alternatives:** push the replay as `<branch>-vN` and open a new PR from the carried notes (a new PR
-  per merge of a branch behind the base, a closed PR per merge, a Supersedes record and a cleanup pass for
-  every one); push the squash commit to the base directly (needs a ruleset bypass; not by default); merge
-  the PR as is and accept a 3-way merge result (the merged tree would no longer be guaranteed to equal the
-  gated one).
+- **Decision:** `merge-train.sh` still replays each branch onto the current base and checks the replayed tree
+  against the gated one (exits 3 and 4 unchanged).
+  - When the branch already contains the base and has the gated tree, it merges as it is, with no push.
+  - Otherwise the script creates a merge commit whose tree is the gated tree and whose parents are the gated
+    head and the base (`git commit-tree`). It pushes the commit to the same branch with a plain push. This is
+    a fast-forward, which the remote refuses when the branch moved (exit 6, as before).
+  - The squash merge of a head that contains the base is that head's tree. Thus the merged tree is the gated
+    tree.
+  - The train file gets a fifth field, the gated head, once the branch moved. Thus a re-run (after exit 9 or 7)
+    finds the pushed head up to date and merges it without another push. The ledger's `source_head` and the
+    local-branch deletion keep using the gated head.
+  - A sixth field records the merge commit before its push. A re-run adopts the remote branch's head as the
+    pushed one only when it equals that recorded commit. Otherwise the branch changed since the gate (exit 6).
+- **Reason:** this is the smallest change that never force-pushes. The PR, its number, its review thread and
+  the notes stay. There are no new branch names, no superseded PR to close, and nothing extra for
+  `cleanup.sh`.
+  - The ledger accepts both the gated head and the pushed one. Thus the original branch is classified
+    `merged`.
+  - In identity mode, the status is posted on the pushed head and the approval is needed on it, as with the
+    former force push (the ruleset dismisses stale approvals either way).
+  - The squash itself is still a 3-way merge against the base at merge time. If the base moves between the
+    push and the merge, the result can differ from the gated tree. This is the same exposure as before.
+    `--match-head-commit` pins the head, and the ruleset's strict status check requires the head to be up to
+    date with the base.
+- **Alternatives:**
+  - To push the replay as `<branch>-vN` and open a new PR from the carried notes. This means a new PR per
+    merge of a branch behind the base, a closed PR per merge, and a Supersedes record and a cleanup pass for
+    every one.
+  - To push the squash commit to the base directly (it needs a ruleset bypass; not by default).
+  - To merge the PR as is and accept a 3-way merge result. The merged tree would no longer be guaranteed to
+    equal the gated one.
 
 ## 2026-11-07 — Stall watchdog: the gate's stall timeout and the heartbeat (#56)
 
-- **Decision:** `stall_minutes` is per stage (a check entry, `affected`, `scenarios`), a positive whole
-  number of minutes; anything else is off with a warning, so a typo never stops a healthy check. A stage
-  with it always runs in its own process group (also in sequential mode, through the parallel runner for
-  that one stage), since only a group can be stopped with everything it started; stages without it run as
-  before. "Has not grown" is the log's byte count, sampled every half second by the gate's own poll loop
-  (no background process). A heavy stage counts as started only once its log has `heavy.sh`'s `slot ...
-  acquired` line, so time queued for a slot never counts. A stall counts as a failure for `fail_fast`.
-  The unit is overridable with `DEV_LOOP_STALL_UNIT_SECONDS` (environment only, for tests), like
-  `DEV_LOOP_STOP_GRACE_SECONDS`. The heartbeat is skill text, not a script: the orchestrator schedules a
-  fallback wake-up with whatever scheduling tool the session has (else a background command that waits
-  and exits), reads `status.sh --json`, and confirms a stall (CPU time of the stage's processes growing,
-  worktree changes) before acting; it may stop only the gate's own stage processes and the heavy jobs its
-  gate started. `"watchdog": false` turns the heartbeat off; `status.sh` keeps its default threshold.
-- **Reason:** the stall timeout bounds silence, not run time, so long healthy suites that print are never
-  killed, and it reuses the `fail_fast` stop path. A scheduling tool differs between sessions, so the
-  skill names the behaviour, not one tool; confirming before acting keeps a slow silent suite from being
-  killed on `status.sh`'s "possibly".
-- **Alternatives:** a total timeout per check (kills slow but healthy suites); a separate watchdog daemon
-  (a process outside the session that would need its own lifecycle and permissions); the log's
-  modification time instead of its size (the same signal, but needs python3 or perl per poll); acting on
-  `possibly stalled` without confirming.
+- **Decision:** `stall_minutes` is per stage (a check entry, `affected`, `scenarios`), a positive whole number
+  of minutes. Anything else is off with a warning, so a typo never stops a healthy check.
+  - A stage with it always runs in its own process group, since only a group can be stopped with everything
+    that it started. This is also true in sequential mode, through the parallel runner for that one stage.
+    Stages without it run as before.
+  - "Has not grown" is the log's byte count, sampled every half second by the gate's own poll loop (no
+    background process).
+  - A heavy stage counts as started only once its log has `heavy.sh`'s `slot ... acquired` line. Thus time
+    queued for a slot never counts.
+  - A stall counts as a failure for `fail_fast`.
+  - `DEV_LOOP_STALL_UNIT_SECONDS` overrides the unit (environment only, for tests), like
+    `DEV_LOOP_STOP_GRACE_SECONDS`.
+  - The heartbeat is skill text, not a script:
+    - The orchestrator schedules a fallback wake-up with whatever scheduling tool the session has (else a
+      background command that waits and exits).
+    - It reads `status.sh --json`. It confirms a stall before it acts (CPU time of the stage's processes
+      growing, worktree changes).
+    - It may stop only the gate's own stage processes and the heavy jobs that its gate started.
+  - `"watchdog": false` turns the heartbeat off. `status.sh` keeps its default threshold.
+- **Reason:** the stall timeout bounds silence, not run time. Thus long healthy suites that print are never
+  killed. It reuses the `fail_fast` stop path.
+  - A scheduling tool differs between sessions, so the skill names the behaviour, not one tool.
+  - Because the orchestrator confirms before it acts, a slow silent suite is not killed on `status.sh`'s
+    "possibly".
+- **Alternatives:**
+  - A total timeout per check (it kills slow but healthy suites).
+  - A separate watchdog daemon (a process outside the session that would need its own lifecycle and
+    permissions).
+  - The log's modification time instead of its size (the same signal, but it needs python3 or perl per poll).
+  - To act on `possibly stalled` without confirming.
 
 ## 2026-11-07 — doctor checks the marketplace pin without the network (#64)
 
-- **Decision:** `doctor.sh` reads the `extraKnownMarketplaces.<marketplace>.source` entries of the user
-  settings (`$DEV_LOOP_CLAUDE_DIR/settings.json`, default `CLAUDE_CONFIG_DIR`, else `~/.claude`), the managed
-  settings (`/etc/claude-code/managed-settings.json` on Linux, `/Library/Application
-  Support/ClaudeCode/managed-settings.json` on macOS, or `DEV_LOOP_MANAGED_SETTINGS`) and the project's
-  `.claude/settings.json` and `settings.local.json`, and compares each with the marketplace in
-  `plugins/known_marketplaces.json` (source kind, repo or url or path, and ref, all exact). A mismatch is
-  MISSING (the state in which `marketplace add` fails); an entry with no configured marketplace is a note
-  with the add command, since Claude Code may still add it itself when the folder is trusted. The installed
-  version is the highest in `plugins/installed_plugins.json` at user scope or for this project; a pin older
-  than it is a note, once per ref. The add argument is `owner/repo@ref` for GitHub (the form that worked
-  in the reported case) and `url#ref` for a git URL. The latest release is not looked up: doctor makes no
-  network call.
-- **Reason:** the error comes from a mismatch between the settings entry and the configured marketplace,
-  which both files show without the network; a `gh release view` can hang offline and has no portable
-  timeout (no GNU `timeout` on macOS), and the installed version already shows a pin that was not moved.
-- **Alternatives:** `gh release view` for the latest tag (slow or failing offline); MISSING for an entry
-  not added yet (a fresh machine with copied settings is not broken); comparing the repo case-insensitively
-  (Claude Code compares the entry as written).
-- **Decision (release step):** the README's install tag names the current release, and the smoke tests
-  hold it equal to the version in `.claude-plugin/plugin.json`, so a release bumps the README's tag with
-  the version in the release commit. This is a step of this repository's release only: the `dev-loop`
-  skill's "Before a release" is generic for every project, so it does not name this README. Values doctor prints from the settings are
-  stripped of tabs and newlines, and unreadable files are skipped without an error.
+- **Decision:** `doctor.sh` reads the `extraKnownMarketplaces.<marketplace>.source` entries and compares each
+  with the marketplace in `plugins/known_marketplaces.json` (source kind, repo or url or path, and ref, all
+  exact).
+  - It reads the entries of these files:
+    - the user settings (`$DEV_LOOP_CLAUDE_DIR/settings.json`, default `CLAUDE_CONFIG_DIR`, else `~/.claude`);
+    - the managed settings (`/etc/claude-code/managed-settings.json` on Linux,
+      `/Library/Application Support/ClaudeCode/managed-settings.json` on macOS, or
+      `DEV_LOOP_MANAGED_SETTINGS`);
+    - the project's `.claude/settings.json` and `settings.local.json`.
+  - A mismatch is MISSING (the state in which `marketplace add` fails).
+  - An entry with no configured marketplace is a note with the add command, since Claude Code may still add it
+    itself when the folder is trusted.
+  - The installed version is the highest in `plugins/installed_plugins.json` at user scope or for this
+    project. A pin older than it is a note, once per ref.
+  - The add argument is `owner/repo@ref` for GitHub (the form that worked in the reported case) and `url#ref`
+    for a git URL.
+  - The latest release is not looked up: doctor makes no network call.
+- **Reason:** the error comes from a mismatch between the settings entry and the configured marketplace. Both
+  files show this without the network. A `gh release view` can hang offline and has no portable timeout (no
+  GNU `timeout` on macOS). The installed version already shows a pin that was not moved.
+- **Alternatives:**
+  - `gh release view` for the latest tag (slow or failing offline).
+  - MISSING for an entry not added yet (a fresh machine with copied settings is not broken).
+  - To compare the repo case-insensitively (Claude Code compares the entry as written).
+- **Decision (release step):** the README's install tag names the current release. The smoke tests hold it
+  equal to the version in `.claude-plugin/plugin.json`. Thus a release bumps the README's tag with the version
+  in the release commit.
+  - This is a step of this repository's release only. The `dev-loop` skill's "Before a release" is generic for
+    every project, so it does not name this README.
+  - Values that doctor prints from the settings are stripped of tabs and newlines. Unreadable files are
+    skipped without an error.
 
 ## 2026-11-08 — The status verdict follows what is moving (#67)
 
-- **Decision:** a `waiting` event (the orchestrator's last event) names the branches in its `branch` key
-  and the words of its `detail` that contain a `/`, with quotes, brackets and trailing punctuation
-  stripped; a word with `://` (a URL) or whose last segment ends in `.<letters>` (a file name such as
-  `docs/DECISIONS.md`) is not a branch, so when unsure the wait holds. The ledger also ends an agent in
-  flight when it records the agent's ticket or branch merged at or after its start (an `agent-reported`
-  never recorded must not read as stalled once the work merged). With the gate not running, it is over once, after it,
-  a `train-ended` of a train (its `train-started` branches) with one of them, or a `merged` event of one,
-  is in the event log, or a ledger entry of one has a `merged_at` at or after the wait's time. A wait that
-  names no branch (`agents for #11 #12`, `waiting-review`) holds until the orchestrator's next event, which
-  replaces it as the last event anyway. An agent is in flight from `agent-started` (or `watchdog-resumed`)
-  with a ticket (else a branch) until `agent-reported` of the same ticket or branch, a `merged` event of it,
-  or an `idle` event, which ends them all. `idle` also leaves out of the verdict the loop worktrees whose
-  last commit and notes are older than it. The verdict is `idle` when nothing runs, no wait holds, no loop
-  worktree counts and no agent is in flight, whatever the age of the last event; otherwise the stall
-  threshold and the old order apply, so `stalled` is unchanged (an agent that never reports and a worktree
-  that stopped moving become possibly stalled after `watchdog.stall_minutes`). `--json` adds
-  `verdict.wait_ended` and `verdict.agents`.
-- **Reason:** every piece of evidence is already read by `status.sh` (gate events, merge events, the
-  ledger), so the verdict needs no new writer; position in the log orders events without clock
-  comparisons, and the ledger covers merges whose event was not written. Branches are the names a gate and
-  a merge record, so they are the reliable link; ticket numbers in a wait's text are left to the next event.
-- **Alternatives:** ending a wait after a fixed age (hides a real long gate); matching tickets named in a
-  wait's detail against reports (a partial report would end a wait on several agents); a separate
-  "nothing in flight" flag file (a second writer and state to clean up).
+- **Decision:** a `waiting` event (the orchestrator's last event) names its branches in its `branch` key and
+  in the words of its `detail` that contain a `/`. Quotes, brackets and trailing punctuation are stripped.
+  - A word with `://` (a URL) is not a branch. A word whose last segment ends in `.<letters>` (a file name
+    such as `docs/DECISIONS.md`) is not a branch. Thus when unsure, the wait holds.
+  - With the gate not running, the wait is over once one of these comes after it:
+    - a `train-ended` in the event log, of a train (its `train-started` branches) with one of the branches;
+    - a `merged` event of one of them in the event log;
+    - a ledger entry of one of them with a `merged_at` at or after the wait's time.
+  - A wait that names no branch (`agents for #11 #12`, `waiting-review`) holds until the orchestrator's next
+    event. That event replaces it as the last event anyway.
+  - An agent is in flight from `agent-started` (or `watchdog-resumed`) with a ticket (else a branch). It is in
+    flight until one of these:
+    - `agent-reported` of the same ticket or branch;
+    - a `merged` event of it;
+    - an `idle` event, which ends them all.
+  - The ledger also ends an agent in flight when it records the agent's ticket or branch merged at or after
+    its start. An `agent-reported` that was never recorded must not read as stalled once the work merged.
+  - `idle` also leaves out of the verdict the loop worktrees whose last commit and notes are older than it.
+  - The verdict is `idle` when nothing runs, no wait holds, no loop worktree counts and no agent is in flight,
+    whatever the age of the last event.
+  - Otherwise the stall threshold and the old order apply, so `stalled` is unchanged. An agent that never
+    reports and a worktree that stopped moving become possibly stalled after `watchdog.stall_minutes`.
+  - `--json` adds `verdict.wait_ended` and `verdict.agents`.
+- **Reason:** `status.sh` already reads every piece of evidence (gate events, merge events, the ledger), so
+  the verdict needs no new writer.
+  - Position in the log orders events without clock comparisons. The ledger covers merges whose event was not
+    written.
+  - Branches are the names that a gate and a merge record, so they are the reliable link. Ticket numbers in a
+    wait's text are left to the next event.
+- **Alternatives:**
+  - To end a wait after a fixed age (it hides a real long gate).
+  - To match tickets named in a wait's detail against reports (a partial report would end a wait on several
+    agents).
+  - A separate "nothing in flight" flag file (a second writer and state to clean up).
 
 ## 2026-11-08 — The stop gate's session start (#74)
 
