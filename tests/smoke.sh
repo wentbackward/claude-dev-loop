@@ -7901,30 +7901,24 @@ rmdir "$dfile"
 
 # 40. Changes in merge commits (#159): the replay leaves out merge commits, so the train stops at a merge commit
 # that has a change of its own, and names it. A merge that git can make again without help replays as before,
-# also the merge commit that merge-train.sh pushes.
+# also a merge commit that merge-train.sh recorded. The gate never touches the work in the main checkout, and a
+# file in the way of a checkout is an error, not a conflict and not a green train.
 mwork="$work/mergecommits"
 git init -q --bare "$mwork/origin.git"
 git clone -q "$mwork/origin.git" "$mwork/mergeproj" 2>/dev/null
 cd "$mwork/mergeproj" || exit 1
 printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}]}\n' >.dev-loop.json
-printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}], "merge": {"union_files": ["CHANGELOG.md"]}}\n' \
-  >"$mwork/union.json"
-printf '# Changelog\n\n## Unreleased\n\n- start\n' >CHANGELOG.md
 printf 'top\n1\n2\n3\n4\n5\n6\nend\n' >code.txt
 git add . && git commit -q -m "chore: start" && git push -q -u origin main
 mstart=$(git rev-parse HEAD)
 export FAKE_GH_DIR="$mwork/gh"
-mbranch() { # mbranch BRANCH SED_SCRIPT: a branch from the first commit that edits code.txt and adds a file
-  git checkout -q -B "$1" "$mstart" && sed "$2" code.txt >"$mwork/code" && cat "$mwork/code" >code.txt &&
-    echo "$1" >"${1##*/}.txt" && git add . && git commit -q -m "feat: $1"
-}
-mentry() { # mentry BRANCH: a pushed branch from the base with one changelog entry, and its notes
-  git checkout -q -B "$1" origin/main && awk -v e="- $1" '{ print } /^## Unreleased$/ { getline; print; print e }' \
-    CHANGELOG.md >"$mwork/log" && cat "$mwork/log" >CHANGELOG.md && git commit -q -am "feat: $1" &&
-    git push -q origin "$1" && mkdir -p "$("$plugin/scripts/paths.sh" notes-dir)" &&
+mcommit() { # mcommit BRANCH SED_SCRIPT: commit an edit of code.txt and a new file, with notes for BRANCH
+  sed "$2" code.txt >"$mwork/code" && cat "$mwork/code" >code.txt &&
+    echo "$1" >"${1##*/}.txt" && git add . && git commit -q -m "feat: $1" &&
+    mkdir -p "$("$plugin/scripts/paths.sh" notes-dir)" &&
     printf 'feat: %s\n\nCloses #1\n' "$1" >"$("$plugin/scripts/paths.sh" notes "$1")"
 }
-mgate() { DEV_LOOP_CONFIG="$mwork/union.json" "$plugin/scripts/gate-train.sh" "$@" 2>&1; }
+mbranch() { git checkout -q -B "$1" "$mstart" && mcommit "$@"; } # mbranch BRANCH SED_SCRIPT: from the first commit
 mstops() { # mstops DESCRIPTION BRANCH: the gate stops at BRANCH, and one line names it, its head and repush.sh
   git push -q origin "$2"
   out=$("$plugin/scripts/gate-train.sh" "$2" 2>&1)
@@ -7937,14 +7931,17 @@ mbranch side/a 's/^3$/3a/'
 mbranch side/b ''
 mbranch feat/clean 's/^end$/end of clean/'
 git merge -q --no-edit origin/main && git merge -q --no-edit side/a side/b >/dev/null 2>&1 && git push -q origin feat/clean
+git config merge.verifySignatures true
 out=$("$plugin/scripts/gate-train.sh" feat/clean 2>&1)
-expect "merge commits: clean merges of the base and of two branches at once replay as before" \
+expect "merge commits: clean merges of the base and of two branches at once replay, also with merge.verifySignatures" \
   "0|TRAIN GREEN|2|$(git rev-parse 'feat/clean^{tree}')" \
   "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges origin/main..feat/clean)|$(git rev-parse 'train-feat/clean^{tree}')"
+git config --unset merge.verifySignatures
 
+# The subject is the one of merge-train.sh, but merge-train.sh did not record this commit.
 mbranch feat/extra 's/^end$/end of extra/'
 git merge -q --no-commit origin/main >/dev/null 2>&1
-echo only >only-in-merge.txt && git add . && git commit -q -m "Merge main"
+echo only >only-in-merge.txt && git add . && git commit -q -m "Merge main into feat/extra"
 mstops "a new file in a merge commit stops the train" feat/extra
 
 mbranch feat/solved 's/^top$/top of solved/'
@@ -7956,18 +7953,45 @@ mbranch feat/ours 's/^end$/end of ours/'
 git merge -q --no-edit -s ours origin/main
 mstops "a merge that drops the changes of the other side stops the train" feat/ours
 
-# merge-train.sh pushed its merge commit to feat/two and stopped; the base moves, and feat/two is gated again.
-mentry feat/one && mentry feat/two && git checkout -q main
-mgate feat/one feat/two >/dev/null
-"$plugin/scripts/open-pr.sh" feat/one >/dev/null 2>&1
-GH_TOKEN=reviewer gh pr review feat/one --approve
-FAKE_GH_REQUIRE_APPROVAL=1 DEV_LOOP_CONFIG="$mwork/union.json" "$plugin/scripts/merge-train.sh" feat/one feat/two >/dev/null 2>&1
+# A file that git does not track is in the way in the gate worktree: a.txt is in side/a, not on the base.
+mgatedir=$("$plugin/scripts/paths.sh" gate)
+echo mine >"$mgatedir/a.txt"
+git push -q origin side/a:refs/heads/feat/a
+for branch in feat/a feat/clean; do
+  out=$("$plugin/scripts/gate-train.sh" "$branch" 2>&1)
+  expect "merge commits: a file in the way of $branch stops the gate with the cause, without the rebase advice" \
+    "2|yes|0|mine" "$?|$(echo "$out" | grep -qw 'a\.txt' && echo yes)|$(echo "$out" |
+      grep -cE 'repush\.sh|TRAIN GREEN|rebase conflict')|$(cat "$mgatedir/a.txt")"
+done
+rm "$mgatedir/a.txt"
+
+# merge-train.sh pushed its merge commit to the upper branch and stopped; the base moves, and the gate runs again.
+mbranch feat/lower 's/^6$/lower/' && git push -q origin feat/lower
+git checkout -q -B feat/upper && mcommit feat/upper 's/^lower$/upper/' && git push -q origin feat/upper && git checkout -q main
+"$plugin/scripts/gate-train.sh" feat/lower feat/upper >/dev/null 2>&1
+"$plugin/scripts/open-pr.sh" feat/lower >/dev/null 2>&1
+GH_TOKEN=reviewer gh pr review feat/lower --approve
+FAKE_GH_REQUIRE_APPROVAL=1 "$plugin/scripts/merge-train.sh" feat/lower feat/upper >/dev/null 2>&1
 git fetch -q origin && git checkout -q -B main origin/main && echo later >later.txt && git add . &&
   git commit -q -m "chore: later" && git push -q origin main
-out=$(mgate feat/two)
-expect "merge commits: a branch with the merge commit of merge-train.sh gates again" \
-  "0|TRAIN GREEN|1|- feat/one - feat/two - start" "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges \
-    origin/main..origin/feat/two)|$(git show train-feat/two:CHANGELOG.md | grep '^- ' | paste -sd' ' -)"
+out=$("$plugin/scripts/gate-train.sh" feat/upper 2>&1)
+expect "merge commits: a stacked branch with the merge commit of merge-train.sh gates again" \
+  "0|TRAIN GREEN|1|upper" "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges \
+    origin/main..origin/feat/upper)|$(git show train-feat/upper:code.txt | sed -n 7p)"
+
+# gate_worktree names the main checkout or a directory in it, where a merge and an edit are not committed.
+mkdir inner && git merge -q --no-commit side/b >/dev/null 2>&1
+echo "my work" >>code.txt
+mstate() { git status --porcelain && git rev-parse MERGE_HEAD HEAD && git symbolic-ref HEAD && cat code.txt; }
+before=$(mstate)
+for dir in inner .; do
+  printf '{"base_branch": "main", "checks": ["true"], "gate_worktree": "%s"}\n' "$dir" >"$mwork/inside.json"
+  for script in gate-train merge-train; do
+    out=$(DEV_LOOP_CONFIG="$mwork/inside.json" "$plugin/scripts/$script.sh" feat/upper 2>&1)
+    expect "merge commits: $script.sh refuses the gate path '$dir' in the main checkout, and the work stays" "2|yes|$before" \
+      "$?|$(echo "$out" | grep -q 'gate_worktree' && echo yes)|$(mstate)"
+  done
+done
 export FAKE_GH_DIR="$work/gh"
 
 
