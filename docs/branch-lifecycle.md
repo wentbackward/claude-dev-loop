@@ -64,7 +64,8 @@ branches:
 - Each deletion occurs only when the tip is still the classified tip. The script uses `update-ref` with the
   old value, and a push lease on the remote.
 - Before a deletion, the script saves each tip that the base does not contain to a bundle (a git archive file)
-  in `~/.dev-loop/<repo>/archive/`. It makes sure that the bundle contains each of these tips.
+  named `~/.dev-loop/<repo>/archive/branches-<time>-<pid>.bundle`. It makes sure that the bundle contains each
+  of these tips.
 - The count that it prints comes from the result.
 - It writes the full classification to the logs directory, with the reason for each branch that it keeps.
 
@@ -137,8 +138,9 @@ The list does not lock the index (`git --no-optional-locks`).
 
 For each `remove` worktree, the script does these steps:
 
-1. It writes an archive to a new `~/.dev-loop/<repo>/archive/worktrees-<time>/<branch>/`. If two branch names
-   give the same folder, it adds `-2`, `-3`. The archive contains:
+1. It writes an archive to a new `~/.dev-loop/<repo>/archive/worktrees-<time>-<pid>/<branch>/`. The process
+   number `<pid>` gives each run its own folder. If two branch names give the same folder, it adds `-2`, `-3`.
+   The archive contains:
    - `changes.patch` and `staged.patch`: the worktree and the index against `HEAD`, in binary format. The diff
      configuration of the user has no effect.
    - `untracked.tar`: the untracked files.

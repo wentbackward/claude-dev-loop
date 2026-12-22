@@ -2,6 +2,13 @@
 
 All notable changes to this plugin. Versions follow [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+- Two runs of `cleanup.sh --apply` in the same second no longer share an archive (#164).
+  - Before, one run could delete the worktree archive of the other run, or overwrite its branch bundle.
+  - The names now contain the process number: `worktrees-<time>-<pid>/` and `branches-<time>-<pid>.bundle` in
+    `~/.dev-loop/<repo>/archive/`. Archives with the old names stay, and you restore them as before.
+
 ## 0.11.0 — 2026-12-22
 
 - The gate does not lose a change that is only in a merge commit of a branch (#159).
