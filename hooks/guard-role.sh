@@ -25,6 +25,20 @@ may_name_git() {
     printf '%s' "$1" | sed 's/\\\\\\n//g' | tr -d "\\\\\"'{},\$" | grep -qi git
 }
 
+# bash_command EVENT: the command member of the event as written in the JSON; nothing when it cannot be found.
+bash_command() {
+  printf '%s' "$1" | LC_ALL=C grep -oE '"command"[[:space:]]*:[[:space:]]*"([^"\\]|\\.)*"'
+}
+
+# unchecked_may_run_git EVENT: true for a Bash call that may run git. Only its command counts, not a path such as
+# cwd; a call without a readable command counts too.
+unchecked_may_run_git() {
+  local command
+  is_bash "$1" || return 1
+  command=$(bash_command "$1") || return 0
+  may_name_git "$command"
+}
+
 # check_call CONFIG EVENT [OPTION]: exit with the answer of guard-role.py. Any status but 0 and 2 means that it did
 # not check the call (such as a python3 that is too old), and Claude Code would let the call run.
 check_call() {
@@ -32,7 +46,7 @@ check_call() {
   printf '%s' "$2" | python3 -I "$guard" ${3:+"$3"}
   status=$?
   case $status in 0 | 2) exit "$status" ;; esac
-  if [ -f "$1" ] && ! grep -qsE '"guard"[[:space:]]*:[[:space:]]*false' "$1" && is_bash "$2" && may_name_git "$2"; then
+  if [ -f "$1" ] && ! grep -qsE '"guard"[[:space:]]*:[[:space:]]*false' "$1" && unchecked_may_run_git "$2"; then
     echo "dev-loop guard: python3 cannot run the guard (exit $status), so it cannot check this git command; it needs Python 3.9 or later. Ask the owner to correct python3, or to run the command" >&2
     exit 2
   fi
