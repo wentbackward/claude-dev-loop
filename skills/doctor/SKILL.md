@@ -109,5 +109,5 @@ Common fixes:
 | `note jq`, `flock` or `systemd` | Optional: install it, or accept the fallback that the note names. |
 | `note TMPDIR ...` or `MISSING TMPDIR ...` | The filesystem of TMPDIR (default `/tmp`) has under 10% (note) or 2% (MISSING) free space or inodes. Agents stop when it is full. Free some space. Leftover `dev-loop-smoke.*` / `dev-loop-identity.*` dirs of red test runs can go once no test runs. |
 
-Fix only what the user asks you to fix. Get the user's OK before you do anything that deletes files,
-worktrees or memories. After a fix, run the doctor again and report the new verdict.
+Fix only what the user asks you to fix. Get the user's OK before you do anything that deletes files, worktrees
+or memories. After a fix, run the doctor again and report the new verdict.

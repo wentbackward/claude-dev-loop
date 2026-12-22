@@ -13,13 +13,13 @@ ${CLAUDE_PLUGIN_ROOT}/scripts/merge-train.sh <branch-1> <branch-2> ...    # same
 
 For each branch, the script does these steps:
 
-1. It replays the branch's own commits onto the current base. It checks that the tree is exactly the tree
-   that the gate tested.
+1. It replays the branch's own commits onto the current base. It checks that the tree is exactly the tree that
+   the gate tested.
 2. A branch that already contains the base with that tree merges as it is. A branch behind the base gets a
-   merge commit with the gated tree (parents: the gated head and the base). The script pushes that commit as
-   a plain fast-forward of the branch, never forced, so the PR stays the same.
-3. It opens the PR if there is none. The title is the first line of the notes file, without a leading `#`.
-   The body is the rest.
+   merge commit with the gated tree (parents: the gated head and the base). The script pushes that commit as a
+   plain fast-forward of the branch, never forced, so the PR stays the same.
+3. It opens the PR if there is none. The title is the first line of the notes file, without a leading `#`. The
+   body is the rest.
 4. It squash-merges exactly that head (its squash is the gated tree). It confirms that the PR is MERGED and
    deletes the branch.
 5. It records the merge in the ledger (the log of merges).
@@ -59,7 +59,7 @@ exit 3 only in these cases:
 Otherwise (both sides only added lines) the script keeps both hunks, as the gate does. A base that gained an
 entry there is exit 4.
 
-## Rules
+**Rules:**
 
 - Never merge by hand around a failure, and never with `--admin`.
 - Never merge a branch that the gate did not prove green.

@@ -55,8 +55,8 @@ By default the checks run one after the other, and all of them run, even after a
 **`fail_fast`** acts after the first failure (`affected` or a check).
 
 - Checks that have not started print as `<name> skipped`.
-- Running checks are stopped. The gate sends SIGTERM to their whole process group: `heavy.sh`, the command, and
-  the servers it started in that group. It sends SIGKILL after 10 s (`DEV_LOOP_STOP_GRACE_SECONDS`).
+- Running checks are stopped. The gate sends SIGTERM to their whole process group: `heavy.sh`, the command,
+  and the servers it started in that group. It sends SIGKILL after 10 s (`DEV_LOOP_STOP_GRACE_SECONDS`).
 - Stopped checks print as `<name> stopped (log: ...)`. A check that had already ended with 0 prints its
   `rc=0`.
 - `heavy.sh` frees its slot as soon as its command has ended.
@@ -67,22 +67,22 @@ By default the checks run one after the other, and all of them run, even after a
 Every stage needs its own name, because the name is its log file. Two checks with the same name, or a check
 named `affected`, are a configuration error (`doctor.sh` reports them).
 
-A stopped or skipped check is not a result. After you fix the failure, the new run must pass every check before
-the train is green.
+A stopped or skipped check is not a result. After you fix the failure, the new run must pass every check
+before the train is green.
 
 ## Stall timeout (opt-in)
 
-A check that hangs (a test that waits forever, a server that never stops) keeps the train running until someone
-notices. `stall_minutes` in a check entry (and in `affected` or `scenarios`) limits the silence, not the run
-time:
+A check that hangs (a test that waits forever, a server that never stops) keeps the train running until
+someone notices. `stall_minutes` in a check entry (and in `affected` or `scenarios`) limits the silence, not
+the run time:
 
 ```json
 {"name": "e2e", "command": "make e2e", "stall_minutes": 20}
 ```
 
 - The stage then runs in its own process group, also without `parallel`.
-- When its log has not grown for that many minutes, the gate stops the group as `fail_fast` does: SIGTERM, then
-  SIGKILL after the grace period.
+- When its log has not grown for that many minutes, the gate stops the group as `fail_fast` does: SIGTERM,
+  then SIGKILL after the grace period.
 - The gate prints `<name> stalled: no output for <n> min (log: ...)`, and the train is `TRAIN RED`. With
   `fail_fast`, the checks that have not started are skipped.
 - A check whose log keeps growing is never stopped, however long it runs.
@@ -95,28 +95,29 @@ time:
 
 ## The gate's own rules
 
-The gate reads its settings from the main checkout's `.dev-loop.json`. Thus a branch's edits to them would apply
-unchecked once it merges. So the gate judges these edits right after stacking.
+The gate reads its settings from the main checkout's `.dev-loop.json`. Thus a branch's edits to them would
+apply unchecked once it merges. So the gate judges these edits right after stacking.
 
 - A branch that changes any top-level key of its `.dev-loop.json` is red unless its notes say why under
   `## Config`.
 - The gate prints `config-check red for <branch>: it changes .dev-loop.json (<keys>) ...`. The train ends
   `TRAIN RED` before the docs stage and the checks.
-- The gate compares the file with the train ref below it, as JSON with sorted keys. A reformatting is no change.
-  A deleted file changes every key.
+- The gate compares the file with the train ref below it, as JSON with sorted keys. A reformatting is no
+  change. A deleted file changes every key.
 - There is no list of harmless keys: each key runs, routes or deletes something.
 - The placeholder rules are those of `## Architecture` (see "Architecture ratchet" below).
 - `architecture` is judged only by its own rule.
-- A branch that adds the first `.dev-loop.json` on a base (setup) is not judged: the user reviews the setup. The
-  gate prints `first .dev-loop.json on <base>, not judged: the user reviews it (<branch>)`.
+- A branch that adds the first `.dev-loop.json` on a base (setup) is not judged: the user reviews the setup.
+  The gate prints `first .dev-loop.json on <base>, not judged: the user reviews it (<branch>)`.
 - A key that is not a plain name (`""`, a newline in it) is named as its JSON string. Two different files that
   are not one JSON document each are named `.dev-loop.json`.
 
 ## Current-state docs (opt-in)
 
 With `docs` configured in `.dev-loop.json` (at least one aspect), the gate runs
-`${CLAUDE_PLUGIN_ROOT}/scripts/docs-check.sh` for each branch right after stacking. The check reads the branch's
-notes file and only that branch's own commits: from the train ref below it, or the base, to `train-<branch>`.
+`${CLAUDE_PLUGIN_ROOT}/scripts/docs-check.sh` for each branch right after stacking. The check reads the
+branch's notes file and only that branch's own commits: from the train ref below it, or the base, to
+`train-<branch>`.
 
 A branch is red in these two cases:
 
@@ -130,8 +131,9 @@ cannot change the rules of its own check. Without `docs` this stage does not run
 
 ## Architecture ratchet (opt-in)
 
-With `architecture.check` configured in `.dev-loop.json`, the gate checks the architecture. This stage runs after
-`gate_setup`, so the project's dependency tool can use what `gate_setup` installs. It runs before the checks.
+With `architecture.check` configured in `.dev-loop.json`, the gate checks the architecture. This stage runs
+after `gate_setup`, so the project's dependency tool can use what `gate_setup` installs. It runs before the
+checks.
 
 **Changes that need a reason.** A branch is red for each of these, unless its notes have an `## Architecture`
 section that says why:
@@ -140,16 +142,16 @@ section that says why:
   gate prints `arch-check red for <branch>: it adds baseline entries ...`, with the entries.
 - **Its card header edits make violations disappear:** a name added to `depends_on`, a higher `max_lines` or
   `layer`, narrower `paths`, or a new composition root. The gate prints
-  `arch-check red for <branch>: its card header edits hide violations ...`, with what they hide. The evidence is
-  `arch-check.sh --loosened <train ref below> <train ref>`: the branch's code, judged by the cards below it. The
-  violations of a renamed or removed component show there under its old name.
-- **It changes the `architecture` block of its `.dev-loop.json`.** The gate reads the main checkout's block, so
-  the change would apply unchecked once merged. The gate prints
-  `arch-check red for <branch>: it changes "architecture" in .dev-loop.json ...`, with both blocks. Both blocks
-  compare as JSON with sorted keys.
+  `arch-check red for <branch>: its card header edits hide violations ...`, with what they hide. The evidence
+  is `arch-check.sh --loosened <train ref below> <train ref>`: the branch's code, judged by the cards below
+  it. The violations of a renamed or removed component show there under its old name.
+- **It changes the `architecture` block of its `.dev-loop.json`.** The gate reads the main checkout's block,
+  so the change would apply unchecked once merged. The gate prints
+  `arch-check red for <branch>: it changes "architecture" in .dev-loop.json ...`, with both blocks. Both
+  blocks compare as JSON with sorted keys.
 
-**A placeholder is not a reason.** Placeholders are words such as `none`, `n/a`, `TODO`, `-`, `not applicable`,
-`nope` and `no reason`. They stay placeholders in these forms:
+**A placeholder is not a reason.** Placeholders are words such as `none`, `n/a`, `TODO`, `-`,
+`not applicable`, `nope` and `no reason`. They stay placeholders in these forms:
 
 - repeated, as in `none none`;
 - followed by filler, as in `none yet` or `not needed for now`;
@@ -164,15 +166,15 @@ stops lazy placeholders. The reviewer reads every reason.
   glob), or a failing `architecture.check`. The gate then checks each branch's train ref in order.
   `arch-check red for <branch> (<sha>):` lists the new lines that the branch brings.
 - A baseline entry that occurred at the base, and that the top reports as fixed, is red too.
-  `arch-check red for <branch>: it fixes baseline entries but keeps them ...` names the first branch that fixes
-  it. That branch removes the entry from the baseline.
+  `arch-check red for <branch>: it fixes baseline entries but keeps them ...` names the first branch that
+  fixes it. That branch removes the entry from the baseline.
 - Entries that were already stale at the base print as `arch-check: fixed ... (remove it from the baseline)`.
   They keep the train green. When the base cannot be checked to judge them, the gate ends with exit 2
   (`arch-check error on the base`).
 
-Red ends `TRAIN RED` before the checks. A config error (exit 2 of `arch-check.sh`) ends the gate with exit 2. The
-config comes from the main checkout. The cards and the baseline come from the branch. Without `architecture` this
-stage does not run.
+Red ends `TRAIN RED` before the checks. A config error (exit 2 of `arch-check.sh`) ends the gate with exit 2.
+The config comes from the main checkout. The cards and the baseline come from the branch. Without
+`architecture` this stage does not run.
 
 ## Holdout scenarios (opt-in)
 
@@ -182,37 +184,38 @@ With `scenarios` in `.dev-loop.json`, the gate adds the stage `scenarios`
 
 How the stage works:
 
-1. It starts `scenarios.run` in the gate worktree on the train's top. The first line that this command prints is
-   the address of the system.
+1. It starts `scenarios.run` in the gate worktree on the train's top. The first line that this command prints
+   is the address of the system.
 2. It runs the judge once per scenario (`scenarios.judge`, default the `scenario-judge` agent on
    `models.scenario-judge`).
-3. A scenario below `scenarios.pass`, or with invalid judge output, is judged once more. Its better run counts.
-   A judge run longer than `scenarios.judge_seconds` (default 600) is stopped and counts as invalid.
-4. The script decides, not the agent. Green needs every required scenario at `>= scenarios.pass` and the mean at
-   `>= scenarios.min_satisfaction`.
+3. A scenario below `scenarios.pass`, or with invalid judge output, is judged once more. Its better run
+   counts. A judge run longer than `scenarios.judge_seconds` (default 600) is stopped and counts as invalid.
+4. The script decides, not the agent. Green needs every required scenario at `>= scenarios.pass` and the mean
+   at `>= scenarios.min_satisfaction`.
 
-With `affected`, only the scenarios whose `spec` or `tags` occur in a changed path run, plus every required one.
+With `affected`, only the scenarios whose `spec` or `tags` occur in a changed path run, plus every required
+one.
 
 A red stage prints these lines:
 
 - `scenario <id> unsatisfied (<score>, required|scored): <missing>` for each unsatisfied scenario that is not
   sealed;
-- `scenarios sealed: <n> judged, <k> unsatisfied` for the sealed share (`scenarios.sealed`, chosen by id, never
-  named);
+- `scenarios sealed: <n> judged, <k> unsatisfied` for the sealed share (`scenarios.sealed`, chosen by id,
+  never named);
 - `scenarios red: ...` with the mean.
 
-Send the implementer only the `missing` line of its scenarios. Never send the scenario file, the judge's evidence
-or anything from `train-scenario-results.jsonl`, `train-scenario-judge/` or `train-scenarios-run.log`. Those hold
-the evidence, the sealed ids and their results, for the human. Never point an implementer, test-engineer or
-reviewer at the logs directory.
+Send the implementer only the `missing` line of its scenarios. Never send the scenario file, the judge's
+evidence or anything from `train-scenario-results.jsonl`, `train-scenario-judge/` or
+`train-scenarios-run.log`. Those hold the evidence, the sealed ids and their results, for the human. Never
+point an implementer, test-engineer or reviewer at the logs directory.
 
-Bisect a red scenario stage like a red check. With `scenarios` on, a check may not be named `scenarios`. Without
-`scenarios` this stage does not exist and the gate's output is unchanged.
+Bisect a red scenario stage like a red check. With `scenarios` on, a check may not be named `scenarios`.
+Without `scenarios` this stage does not exist and the gate's output is unchanged.
 
 ## Read the result (last line)
 
-**`TRAIN GREEN` (exit 0)**: recorded for the merge. Run the `merge` skill right away, with the same branches in
-the same order.
+**`TRAIN GREEN` (exit 0)**: recorded for the merge. Run the `merge` skill right away, with the same branches
+in the same order.
 
 **`TRAIN RED` (exit 1)**: **never merge a red train**, even if it looks like a flake (a test that fails at
 random).
@@ -224,8 +227,8 @@ random).
 4. Send the failing output to the culprit's implementer. Gate and merge the rest without that branch.
 5. Open an issue for a test that is genuinely flaky.
 
-**`TRAIN rebase conflict at <branch>` (exit 3)**, after a `TRAIN conflict in: <files>` line. A conflict in a file
-that is not in `merge.union_files` always gets here. With `merge.union_files` set (e.g.
+**`TRAIN rebase conflict at <branch>` (exit 3)**, after a `TRAIN conflict in: <files>` line. A conflict in a
+file that is not in `merge.union_files` always gets here. With `merge.union_files` set (e.g.
 `["CHANGELOG.md", "docs/DECISIONS.md"]`), a conflict in those files gets here in these cases:
 
 - A conflict hunk changes or deletes existing lines (an amended entry next to a new one).
@@ -234,8 +237,8 @@ that is not in `merge.union_files` always gets here. With `merge.union_files` se
 - The merge driver fails (git older than 2.43 too).
 - A merge driver set in the repository's or the user's attributes wins.
 
-Otherwise (both sides only added lines) the stacking keeps both conflicting hunks whole, the base first, then the
-branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
+Otherwise (both sides only added lines) the stacking keeps both conflicting hunks whole, the base first, then
+the branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
 
 What to do:
 
@@ -249,6 +252,6 @@ What to do:
 
 **Exit 2**: a configuration problem. The message names it (often: no `checks` in `.dev-loop.json`).
 
-The gate runs in its own worktree (`gate_worktree`, default `<worktrees_dir>/gate` or `../<repo>-gate`), detached.
-It never touches the main checkout or the implementers' worktrees. It rebases branches only locally, as
-`train-<branch>`. The gate pushes nothing.
+The gate runs in its own worktree (`gate_worktree`, default `<worktrees_dir>/gate` or `../<repo>-gate`),
+detached. It never touches the main checkout or the implementers' worktrees. It rebases branches only locally,
+as `train-<branch>`. The gate pushes nothing.

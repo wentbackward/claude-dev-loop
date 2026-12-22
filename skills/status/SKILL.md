@@ -51,5 +51,5 @@ pid has ended but the gate still shows in `train-running.txt`, the gate was kill
 again.
 
 The loop has its own heartbeat (the `dev-loop` skill, section 2a). When its fallback wake-up fires, it reads
-the same verdict with `--json`. It confirms a stall before it stops anything of the loop's own. The gate itself
-stops a check with `stall_minutes`, which shows as `<name> stalled: no output for <n> min`.
+the same verdict with `--json`. It confirms a stall before it stops anything of the loop's own. The gate
+itself stops a check with `stall_minutes`, which shows as `<name> stalled: no output for <n> min`.

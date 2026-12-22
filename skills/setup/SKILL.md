@@ -5,8 +5,8 @@ description: Bootstrap a project for the dev loop. It writes CLAUDE.md from the 
 
 # Set up a project for the dev loop
 
-The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`. Never overwrite an existing file wholesale. Merge into
-it and show the user what changed.
+The templates are in `${CLAUDE_PLUGIN_ROOT}/templates/`. Never overwrite an existing file wholesale. Merge
+into it and show the user what changed.
 
 ## 1. Inspect (do not ask what you can find out)
 
@@ -19,10 +19,10 @@ it and show the user what changed.
   - a `Makefile`, `.pre-commit-config.yaml`, and CI workflows (they show the real check commands).
 - The spec: `docs/*SPEC*.md`, `SPEC.md`, `docs/spec/`, or a design doc that the README links.
 - An existing `CLAUDE.md`, `.claude/settings.json`, `.dev-loop.json`, `docs/DECISIONS.md`.
-- Leftovers of a hand-built loop: the project ran its own loop before the plugin, or started from an early copy
-  of it. See step 3a. Look for these:
-  - `.claude/agents/` files named `implementer`, `code-reviewer`, `test-engineer` or `verifier`: they shadow the
-    plugin's agents. Also agents that do the same job under another name (a data or QA auditor is an early
+- Leftovers of a hand-built loop: the project ran its own loop before the plugin, or started from an early
+  copy of it. See step 3a. Look for these:
+  - `.claude/agents/` files named `implementer`, `code-reviewer`, `test-engineer` or `verifier`: they shadow
+    the plugin's agents. Also agents that do the same job under another name (a data or QA auditor is an early
     `verifier`).
   - Hooks in `.claude/settings.json` and scripts in `.claude/hooks/` that format on edit or gate the Stop. The
     plugin brings its own, so both would run.
@@ -30,21 +30,21 @@ it and show the user what changed.
     outside the repository, and the notes and logs they keep.
   - `CLAUDE.md` workflow sections that describe their own gate or merge (full checks per branch, a merge with
     `gh pr merge` by hand, a private script path).
-  - The project's Claude memories (`~/.claude/projects/<project path with / as ->/memory/`) that tell the session
-    to use that tooling.
+  - The project's Claude memories (`~/.claude/projects/<project path with / as ->/memory/`) that tell the
+    session to use that tooling.
   - Worktrees: `git worktree list`, `.claude/worktrees/` and `../<repo>-*` directories of merged work.
 
 ## 2. Ask once, only for what is still unknown
 
-Ask in one question round (AskUserQuestion if available). Give your inferred answer as the default option. Skip
-any question whose answer you already have. Ask for:
+Ask in one question round (AskUserQuestion if available). Give your inferred answer as the default option.
+Skip any question whose answer you already have. Ask for:
 
 - the language or toolchain, if it is ambiguous;
 - the fast check and the full check commands, if no Makefile or CI shows them;
 - the spec location, if you found none;
 - the cost cap and the project-specific dangers, for the stop conditions;
-- the operating mode, once, default `collaborative`, in one line: "collaborative: you may read every PR; dark: you
-  review scenarios and outcomes, not code, and the gate also judges the running system against holdout
+- the operating mode, once, default `collaborative`, in one line: "collaborative: you may read every PR; dark:
+  you review scenarios and outcomes, not code, and the gate also judges the running system against holdout
   scenarios".
 
 ## 3. Write
@@ -54,24 +54,24 @@ any question whose answer you already have. Ask for:
      `cargo fmt --check && cargo clippy -q`, `gofmt -l . | (! grep .) && go vet ./...`).
    - `format`: it formats one file, and `{file}` is the path (`uv run ruff format {file}`,
      `npx prettier --write {file}`, `rustfmt {file}`, `gofmt -w {file}`). Set `format_extensions` with it.
-   - `checks`: the full checks in order (`make check`, `make e2e`, ...). Give quick ones `"heavy": false`. Give
-     each a `summary` regex that picks the result lines from the log.
+   - `checks`: the full checks in order (`make check`, `make e2e`, ...). Give quick ones `"heavy": false`.
+     Give each a `summary` regex that picks the result lines from the log.
    - `affected`, `parallel`, `fail_fast`: off unless the user wants faster red trains (see the `gate` skill).
      `affected` needs a project command that maps the changed files (`$DL_CHANGED_FILES`) to the tests they
      touch. `parallel` needs `heavy.slots` and `memory_max` that fit all the checks at once.
-   - `heavy`: set `slots` to 2 and `memory_max` to about half the machine's RAM (`free -g`). Set `port_env` if e2e
-     servers read their port from an environment variable.
+   - `heavy`: set `slots` to 2 and `memory_max` to about half the machine's RAM (`free -g`). Set `port_env` if
+     e2e servers read their port from an environment variable.
    - `models`: keep the template's choice per agent unless the user named models. `inherit` means the main
      session's model.
-   - `docs`: the layout and map of the current-state docs, see step 3b. Leave `aspects` empty (docs off) until the
-     user agrees on a layout.
-   - `architecture`: the component cards and the dependency check, see step 3c. Leave `check` empty (off) until
-     the user confirms the component map.
-   - `schedule`: keep the template's block (the machine's time zone, 7 days ahead). Then every session starts with
-     the due and upcoming items of the durable schedule. Set `timezone` when the project's times follow another
-     zone (a market's or a service's). Remove the block for a project with no time-bound work.
-   - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `dark`, do step 3d before the
-     first gate.
+   - `docs`: the layout and map of the current-state docs, see step 3b. Leave `aspects` empty (docs off) until
+     the user agrees on a layout.
+   - `architecture`: the component cards and the dependency check, see step 3c. Leave `check` empty (off)
+     until the user confirms the component map.
+   - `schedule`: keep the template's block (the machine's time zone, 7 days ahead). Then every session starts
+     with the due and upcoming items of the durable schedule. Set `timezone` when the project's times follow
+     another zone (a market's or a service's). Remove the block for a project with no time-bound work.
+   - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `dark`, do step 3d
+     before the first gate.
    - `"worktrees_dir": "../<repo>-worktrees"` for a new project, with the repository's name for `<repo>`. The
      implementer worktrees go to `<dir>/<n>` and the gate to `<dir>/gate`. Step 4 lists this one directory in
      `permissions.additionalDirectories`, so auto mode edits there without a prompt. For an existing project,
@@ -87,41 +87,41 @@ any question whose answer you already have. Ask for:
      | rust | `"cargo test"`, `"cargo fmt --check"` |
      | make | the test and format targets the Makefile has, each its own entry: `"make test"`, `"make fmt"` |
 
-     - The template's `targeted` list is an example, not a default. Confirm the entries with the user before you
-       write them. Leave the key out when the user does not want it: nothing changes then.
-     - Each entry must start with an accepted runner form (README: Targeted commands). It becomes one allow rule
-       `Bash(<prefix> *)`.
-     - The guard then checks every argument after the runner. It accepts plain paths, packages and patterns inside
-       the project, and flags on that runner's safe list. It refuses the rest.
+     - The template's `targeted` list is an example, not a default. Confirm the entries with the user before
+       you write them. Leave the key out when the user does not want it: nothing changes then.
+     - Each entry must start with an accepted runner form (README: Targeted commands). It becomes one allow
+       rule `Bash(<prefix> *)`.
+     - The guard then checks every argument after the runner. It accepts plain paths, packages and patterns
+       inside the project, and flags on that runner's safe list. It refuses the rest.
      - Never list a runner wildcard, an interpreter, a shell, `npx` or git. `make`, `go`, `npm run`, `python`,
        `npx` or `bash -c` alone would run anything. `permissions.sh` refuses those entries with the reason.
-     - Tell the user plainly: a targeted test still runs the project's own test code (a test, a Makefile recipe,
-       an npm script). The guard keeps out other programs and paths, not what the project's code does.
-   - Remove keys that you do not need (`gate_setup`, `deploy`, `identities`, ...). Leave `notes_dir` empty: the
-     notes then live in `~/.dev-loop/<repo>/notes`, outside git and shared by all worktrees.
+     - Tell the user plainly: a targeted test still runs the project's own test code (a test, a Makefile
+       recipe, an npm script). The guard keeps out other programs and paths, not what the project's code does.
+   - Remove keys that you do not need (`gate_setup`, `deploy`, `identities`, ...). Leave `notes_dir` empty:
+     the notes then live in `~/.dev-loop/<repo>/notes`, outside git and shared by all worktrees.
 2. **`CLAUDE.md`** from `templates/CLAUDE.md`: fill every `{{...}}` placeholder from what you found and the
-   answers. Delete lines that do not apply. With an existing CLAUDE.md, add only the missing sections and keep the
-   project's own rules. The sections are: operating mode and stop conditions, workflow loop, parallel work, the
-   engineering standard, secrets and safety. The engineering standard goes in verbatim.
+   answers. Delete lines that do not apply. With an existing CLAUDE.md, add only the missing sections and keep
+   the project's own rules. The sections are: operating mode and stop conditions, workflow loop, parallel
+   work, the engineering standard, secrets and safety. The engineering standard goes in verbatim.
 3. **`docs/DECISIONS.md`** from `templates/DECISIONS.md` if it is missing. Add a first entry that records the
    setup choices you made without asking.
 4. **Permissions** (`.claude/settings.json` and `.claude/settings.local.json`), after `.dev-loop.json`:
    1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh`. It is a dry run that lists the missing rules.
    2. Show the owner the list and the dry run's last line, the one command
-      `! ${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh --apply` (with the plugin's absolute path). The `!` prefix
-      runs it in the session as the owner.
+      `! ${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh --apply` (with the plugin's absolute path). The `!`
+      prefix runs it in the session as the owner.
    3. Wait until the owner has run it.
 
-   To apply the rules is the owner's step: the agent may not change its own permissions (auto mode refuses it).
-   Never edit `.claude/settings.json` or `.claude/settings.local.json` yourself, and never run `--apply`.
+   To apply the rules is the owner's step: the agent may not change its own permissions (auto mode refuses
+   it). Never edit `.claude/settings.json` or `.claude/settings.local.json` yourself, and never run `--apply`.
 
    `permissions.sh` only adds rules:
-   - Into `.claude/settings.json`: the allow, ask and deny rules of `templates/settings.json`, the loop's one push
-     (`git push -u <remote> HEAD`) and rebase (`git rebase <remote>/<base>`), one exact rule per `fast_check` and
-     `checks` command, and one `Bash(<prefix> *)` per accepted `targeted` entry.
+   - Into `.claude/settings.json`: the allow, ask and deny rules of `templates/settings.json`, the loop's one
+     push (`git push -u <remote> HEAD`) and rebase (`git rebase <remote>/<base>`), one exact rule per
+     `fast_check` and `checks` command, and one `Bash(<prefix> *)` per accepted `targeted` entry.
    - Into `.claude/settings.local.json` (added to `.gitignore`): the plugin's scripts at this machine's plugin
-     path. Its `permissions.additionalDirectories` gets the absolute notes directory and `worktrees_dir` (and a
-     gate worktree outside it).
+     path. Its `permissions.additionalDirectories` gets the absolute notes directory and `worktrees_dir` (and
+     a gate worktree outside it).
 
    Run it again whenever `fast_check`, `checks` or `targeted` change (`doctor.sh` notes a stale list).
 
@@ -129,14 +129,14 @@ any question whose answer you already have. Ask for:
    `Bash(python3 *)`, `Bash(git stash *)`, ...). `doctor.sh` notes each with the reason. Propose `targeted`
    entries instead, and let the owner remove the wildcards (setup never removes a rule).
 
-   The README section "Permission modes" says what each rule is for. The plugin's hooks come with the plugin: do
-   not copy them into the project. A push to another public repository that the project depends on (a fork, a
-   shared library) is an owner step too. Show the owner the command and wait. Never push there yourself.
+   The README section "Permission modes" says what each rule is for. The plugin's hooks come with the plugin:
+   do not copy them into the project. A push to another public repository that the project depends on (a fork,
+   a shared library) is an owner step too. Show the owner the command and wait. Never push there yourself.
 5. **Makefile targets**: add only the missing ones, as thin wrappers around the toolchain: `setup`, `fmt`,
    `fmt-check`, `lint`, `typecheck`, `test`, `cov`, `check`, `e2e`. For example (Python with uv):
-   `fmt-check: ; uv run ruff format --check .`, `check: fmt-check lint typecheck cov`. Skip this step for projects
-   whose scripts (npm scripts, cargo aliases) already cover the commands. Point `.dev-loop.json` at those
-   instead.
+   `fmt-check: ; uv run ruff format --check .`, `check: fmt-check lint typecheck cov`. Skip this step for
+   projects whose scripts (npm scripts, cargo aliases) already cover the commands. Point `.dev-loop.json` at
+   those instead.
 6. Add `.dev-loop/` to `.gitignore` when `notes_dir` or `logs_dir` point inside the repository.
 
 ## 3a. Migrate a hand-built loop (only when step 1 found leftovers)
@@ -144,16 +144,16 @@ any question whose answer you already have. Ask for:
 The plugin replaces the copies. The project-specific knowledge in them stays.
 
 1. Before you delete a copy, move what is specific to this project into `CLAUDE.md` (a "Process specifics"
-   section): extra tests to run before every push, reserved ports, browser or environment quirks, the verification
-   commands and spot checks of an old QA agent, the deploy procedure. Put the settings of the old gate (checks,
-   slots, memory cap, port variable, temp cleanup, setup commands) into `.dev-loop.json`.
+   section): extra tests to run before every push, reserved ports, browser or environment quirks, the
+   verification commands and spot checks of an old QA agent, the deploy procedure. Put the settings of the old
+   gate (checks, slots, memory cap, port variable, temp cleanup, setup commands) into `.dev-loop.json`.
 2. Inside the repository, on the setup branch:
    - Delete the shadowing agents.
    - Delete the duplicate hooks and their `hooks` entries in `.claude/settings.json`.
    - Delete stale `.gitignore` lines for their state files.
    - Replace the `CLAUDE.md` workflow sections with the template's.
-   - Tell the session in `CLAUDE.md` to work through the `dev-loop` skill, and not to write gate, merge, queue or
-     worktree tooling of its own.
+   - Tell the session in `CLAUDE.md` to work through the `dev-loop` skill, and not to write gate, merge, queue
+     or worktree tooling of its own.
 3. Outside the repository, show the user the list and ask before you change anything:
    - Old scripts, notes and logs: move them to an archive directory; do not delete them. Keep files that a
      procedure still reads (for example a deploy log used as a `find -newer` marker).
@@ -161,34 +161,34 @@ The plugin replaces the copies. The project-specific knowledge in them stays.
    - Worktrees: only when no agent is running.
      1. Save the uncommitted changes of each one (`git diff HEAD` and the untracked files) to the archive.
      2. Keep every branch.
-     3. Ask the user to run `! git worktree remove --force --force <path>` for each one (locked ones included).
-        The `!` prefix runs it in the session as the owner. The git guard refuses a forced worktree removal from
-        the agent.
+     3. Ask the user to run `! git worktree remove --force --force <path>` for each one (locked ones
+        included). The `!` prefix runs it in the session as the owner. The git guard refuses a forced worktree
+        removal from the agent.
      4. Run `git worktree prune`.
-   - Branches: run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run). Show the user the counts and the closed
-     and stale lists. Then run it with `--apply` (with `--include closed` / `--include stale` as they agree). It
-     saves every deleted tip to a bundle first.
+   - Branches: run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run). Show the user the counts and the
+     closed and stale lists. Then run it with `--apply` (with `--include closed` / `--include stale` as they
+     agree). It saves every deleted tip to a bundle first.
 4. Record the migration in `docs/DECISIONS.md`: what was retired, and where the project specifics went.
 
 ## 3b. Current-state docs (propose; the user decides)
 
 The current-state docs say what the system does now. There is one source of truth per aspect, and every merge
-keeps it true. Specs and the PRD (the product requirements document) are proposals. `docs/DECISIONS.md` stays the
-only history (why).
+keeps it true. Specs and the PRD (the product requirements document) are proposals. `docs/DECISIONS.md` stays
+the only history (why).
 
 1. **Propose the layout** from what the repository already has: one file or folder per aspect, e.g. `features`
-   (`docs/features/`, from `templates/FEATURES.md`), `architecture`, `design`, `security`, `operations`, and `user`
-   docs if the project has them. A folder holds an index and one file per area, each under `docs.max_lines`
-   (default 1000).
-2. **Propose the `map`**: rules `{"paths": [globs], "docs": [aspect names]}` that say which docs describe which
-   code (`"src/api/*"` -> `features`, `architecture`; `"deploy/*"` -> `operations`). Globs are shell globs on the
-   whole path, where `*` also matches `/`.
+   (`docs/features/`, from `templates/FEATURES.md`), `architecture`, `design`, `security`, `operations`, and
+   `user` docs if the project has them. A folder holds an index and one file per area, each under
+   `docs.max_lines` (default 1000).
+2. **Propose the `map`**: rules `{"paths": [globs], "docs": [aspect names]}` that say which docs describe
+   which code (`"src/api/*"` -> `features`, `architecture`; `"deploy/*"` -> `operations`). Globs are shell
+   globs on the whole path, where `*` also matches `/`.
 3. **Propose the planned list** (`docs.planned`, e.g. `docs/planned.md`): planned work, one line per item that
-   links its ticket, kept apart from the built state. Name the PRD or spec files in `docs.prd` (optional, one or
-   several): the intent that the loop slices into tickets. `docs.audit_every` (default 10) sets how many merges
-   pass between doc audits.
-4. Write the agreed block into `.dev-loop.json` `docs`. Add the "Documentation" section of `templates/CLAUDE.md` to
-   `CLAUDE.md`. With `docs` configured, the gate runs `docs-check.sh` per branch.
+   links its ticket, kept apart from the built state. Name the PRD or spec files in `docs.prd` (optional, one
+   or several): the intent that the loop slices into tickets. `docs.audit_every` (default 10) sets how many
+   merges pass between doc audits.
+4. Write the agreed block into `.dev-loop.json` `docs`. Add the "Documentation" section of
+   `templates/CLAUDE.md` to `CLAUDE.md`. With `docs` configured, the gate runs `docs-check.sh` per branch.
 5. **Existing project: a one-time rebuild of the current-state docs**, one aspect at a time (Features first).
    1. Write the aspect from the specs, the merged tickets and the code. Describe only what is built.
    2. Move what is planned to the planned list.
@@ -196,24 +196,24 @@ only history (why).
    4. Commit each aspect on the setup branch (or a `docs/` branch per aspect).
    5. Archive specs whose work has all merged (`docs-archive.sh spec <file>`, a dry run, then `--apply`).
 
-   `doctor.sh` must then report no MISSING aspect. Its notes name files over the budget and map rules that match
-   nothing.
+   `doctor.sh` must then report no MISSING aspect. Its notes name files over the budget and map rules that
+   match nothing.
 6. **Gradual adoption**, instead of a rebuild of everything at once, so the loop never stalls. It is for an
-   existing project with large hand-written docs: many files, some over `docs.max_lines`, specs mixed with built
-   state. Each step is its own reviewed change. The loop keeps running between them.
-   1. Create the Features file first (from `templates/FEATURES.md`, or point at the existing features file), so the
-      aspect's path exists. Then start with `docs` that holds only the Features aspect and an empty `map`
-      (`"docs": {"aspects": {"features": "docs/features.md"}, "map": []}`). Nothing turns red, and files over the
-      budget are only notes.
-   2. Split a mixed "built + planned" features file. Built items go into Features. Unbuilt items go into the PRD
-      named in `docs.prd` (the intent). An unbuilt item goes into the planned list only when it is sliced into a
-      ticket.
+   existing project with large hand-written docs: many files, some over `docs.max_lines`, specs mixed with
+   built state. Each step is its own reviewed change. The loop keeps running between them.
+   1. Create the Features file first (from `templates/FEATURES.md`, or point at the existing features file),
+      so the aspect's path exists. Then start with `docs` that holds only the Features aspect and an empty
+      `map` (`"docs": {"aspects": {"features": "docs/features.md"}, "map": []}`). Nothing turns red, and files
+      over the budget are only notes.
+   2. Split a mixed "built + planned" features file. Built items go into Features. Unbuilt items go into the
+      PRD named in `docs.prd` (the intent). An unbuilt item goes into the planned list only when it is sliced
+      into a ticket.
    3. Archive finished specs (`docs-archive.sh spec <file>`) and compact the journal once
       (`docs-archive.sh journal`): a dry run first, then `--apply`. Then write the journal's
       `## Standing decisions` section (the decisions still in force, one line each, linking their entries).
    4. Add `map` rules one aspect at a time, each with its doc, so a rule turns on only for a doc that is true.
-   5. Leave oversized docs to docs maintenance tickets (the `dev-loop` skill's Docs maintenance): one split per
-      ticket.
+   5. Leave oversized docs to docs maintenance tickets (the `dev-loop` skill's Docs maintenance): one split
+      per ticket.
 
    Without `docs`, `doctor.sh` prints one note (`current-state docs off: ...`) and stays ready.
 
@@ -223,26 +223,28 @@ One card per component says what it owns, its layer and what it may depend on. T
 dependency inside those rules. The known violations only shrink: this is the ratchet.
 
 1. **Draft the component map from the code.**
-   - Take the top-level packages or directories, and the edges between them from the project's own dependency tool
-     (import-linter or an `ast` scan for Python, dependency-cruiser or madge for JavaScript, `go list -deps`,
-     `cargo metadata`...).
-   - Propose the components, and a layer for each (0 at the bottom: storage, domain types; higher: services, UI).
-   - Propose the composition roots (entry points, the CLI, the job runner, app wiring: `kind: composition-root`).
+   - Take the top-level packages or directories, and the edges between them from the project's own dependency
+     tool (import-linter or an `ast` scan for Python, dependency-cruiser or madge for JavaScript,
+     `go list -deps`, `cargo metadata`...).
+   - Propose the components, and a layer for each (0 at the bottom: storage, domain types; higher: services,
+     UI).
+   - Propose the composition roots (entry points, the CLI, the job runner, app wiring:
+     `kind: composition-root`).
    - Propose the healthy core (high fan-in, low fan-out: many components use it, and it uses few).
    - The run-time map (services, jobs and the protocols between them) is a separate picture. Do not draw code
      boundaries from it.
 2. **Ask the user to confirm the boundaries and the layers.** Then write one card per component in
-   `docs/architecture/` from `templates/COMPONENT.md`: `paths`, `layer`, `kind`, `depends_on` where the allowed
-   dependencies are known, and `max_lines` where the default budget does not fit.
-3. **Write the check command** (`architecture.check`), which runs at the repository root. It prints one edge per
-   line, `<from> <to>`, as repository paths (`src/app/ui/view.py src/app/storage/db.py`) or component names, only
-   between the project's own files. A small script over the project's tool is enough. Set `architecture.budget` (the
-   default `max_lines` per component) if the user wants one.
+   `docs/architecture/` from `templates/COMPONENT.md`: `paths`, `layer`, `kind`, `depends_on` where the
+   allowed dependencies are known, and `max_lines` where the default budget does not fit.
+3. **Write the check command** (`architecture.check`), which runs at the repository root. It prints one edge
+   per line, `<from> <to>`, as repository paths (`src/app/ui/view.py src/app/storage/db.py`) or component
+   names, only between the project's own files. A small script over the project's tool is enough. Set
+   `architecture.budget` (the default `max_lines` per component) if the user wants one.
 4. **Record the baseline:** run `${CLAUDE_PLUGIN_ROOT}/scripts/arch-check.sh --baseline`, and commit
-   `docs/architecture/baseline.txt` with the cards. Every violation it lists is a known exception. Open a ticket per
-   group of them: move misplaced shared code down, invert an upward dependency through an interface that the lower
-   layer defines, or split a composition root per layer. `doctor.sh` then prints the component map with sizes and
-   budgets.
+   `docs/architecture/baseline.txt` with the cards. Every violation it lists is a known exception. Open a
+   ticket per group of them: move misplaced shared code down, invert an upward dependency through an interface
+   that the lower layer defines, or split a composition root per layer. `doctor.sh` then prints the component
+   map with sizes and budgets.
 
 ## 3d. Go dark (`"factory": "dark"`; also later, when the user switches)
 
@@ -250,10 +252,10 @@ The change from `collaborative` to `dark` is a normal config change on a branch 
 `## Config` reason in its notes:
 
 1. Check the scenario store: `${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh scenarios` prints its path (outside every
-   worktree). Create it if it is missing. Keep an explicit `"scenarios": false` only if the user wants dark without
-   scenarios.
-2. Run the `scenario-writer` agent (the `dev-loop` skill's section 1b) for each open ticket, so every ticket has its
-   scenarios before it starts. At least one scenario must be `required: true`.
+   worktree). Create it if it is missing. Keep an explicit `"scenarios": false` only if the user wants dark
+   without scenarios.
+2. Run the `scenario-writer` agent (the `dev-loop` skill's section 1b) for each open ticket, so every ticket
+   has its scenarios before it starts. At least one scenario must be `required: true`.
 3. Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must print `factory dark, scenarios on (...)` and no
    `MISSING factory dark` line.
 4. Add an entry to `docs/DECISIONS.md`: the date, the switch to `dark`, why, and what the user now reviews
@@ -261,27 +263,28 @@ The change from `collaborative` to `dark` is a normal config change on a branch 
 
 ## 4. Check and commit
 
-- Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must end with `doctor: ready` (gh authenticated, config valid, no
-  project agent that shadows a plugin agent). It must print no leftover notes that you have not dealt with.
-- Run the fast check once and each full check once (through `${CLAUDE_PLUGIN_ROOT}/scripts/heavy.sh`), to prove that
-  the commands work. Fix the config if they do not.
+- Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must end with `doctor: ready` (gh authenticated, config
+  valid, no project agent that shadows a plugin agent). It must print no leftover notes that you have not
+  dealt with.
+- Run the fast check once and each full check once (through `${CLAUDE_PLUGIN_ROOT}/scripts/heavy.sh`), to
+  prove that the commands work. Fix the config if they do not.
 - Commit the files above on a branch: `chore: set up the dev loop`. Then follow the dev loop to merge it. In a
   brand-new repository with no history, you may commit to the base directly instead.
-- Keep the main checkout on the base branch. Until this merge the base has no `.dev-loop.json`, so `gate-train.sh` and
-  `merge-train.sh` read it from the setup branch (merge-train: the first branch of the gated train). They fetch the
-  branch first and print `config read from <remote>/<branch>:.dev-loop.json`. A branch that is only local prints
-  `refs/heads/<branch>`. No `DEV_LOOP_CONFIG` is needed.
+- Keep the main checkout on the base branch. Until this merge the base has no `.dev-loop.json`, so
+  `gate-train.sh` and `merge-train.sh` read it from the setup branch (merge-train: the first branch of the
+  gated train). They fetch the branch first and print `config read from <remote>/<branch>:.dev-loop.json`. A
+  branch that is only local prints `refs/heads/<branch>`. No `DEV_LOOP_CONFIG` is needed.
 
 ## 5. Optional: one GitHub identity per role
 
-This is off by default: the loop works with the user's own GitHub login. The user may want server-enforced roles:
-implementer, tester, reviewer, gate and orchestrator as separate GitHub Apps with repository rulesets. If so, tell
-them to run this in their own terminal (not through Claude):
+This is off by default: the loop works with the user's own GitHub login. The user may want server-enforced
+roles: implementer, tester, reviewer, gate and orchestrator as separate GitHub Apps with repository rulesets.
+If so, tell them to run this in their own terminal (not through Claude):
 
 ```bash
 ${CLAUDE_PLUGIN_ROOT}/scripts/setup-identities.sh
 ```
 
-It needs a browser click per app ("Create GitHub App", then "Install") and writes the `identities` block. Rulesets
-need a public repository, or a paid GitHub plan for a private one. See the README section
-"Per-role identities in 5 minutes".
+It needs a browser click per app ("Create GitHub App", then "Install") and writes the `identities` block.
+Rulesets need a public repository, or a paid GitHub plan for a private one. See the README section "Per-role
+identities in 5 minutes".
