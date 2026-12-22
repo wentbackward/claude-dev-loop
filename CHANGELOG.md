@@ -567,191 +567,233 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## 0.7.0 — 2026-11-05
 
-- The tool that reads NUL-separated file names (jq, python3 or bash) is chosen once per process tree,
-  not again in every pipeline and command substitution. Without jq or python3, the line form
-  (`dl_z_lines`) drops the same names with control characters as the JSON form (`dl_json_list_z`) (#27).
-- The gate's config-change check (#25): the gate prints `first .dev-loop.json on <base>, not judged: the
-  user reviews it (<branch>)` for a setup branch instead of saying nothing, and the reviewer reads such a
-  first config with `deploy` or `format` commands line by line. A key named `""` is compared too, and a key
-  that is not a plain name (a newline in it) is named as its JSON string. Two different invalid files are
-  flagged (raw text compared when neither side parses), and jq and python3 agree that trailing garbage and
-  concatenated documents are unparseable.
-- A holdout scenario store (#30, part 1 of #2; off without `scenarios` in `.dev-loop.json`):
-  `scenarios.dir` (default `~/.dev-loop/<repo>/scenarios`), `run`, `pass`, `min_satisfaction`, `sealed`;
-  one Markdown file per scenario with front matter (`id`, `title`, `spec`, `tags`, `required`) and an
-  example in `templates/scenario.md`. `scripts/lib/scenarios.sh` lists, reads and validates the files;
-  `paths.sh scenarios` prints the store; `doctor.sh` prints the store and the counts and reports each
-  invalid file.
-- Scenario isolation (#31, part 2 of #2): with `scenarios` configured, identity mode or not, the role
-  guard refuses `Read`, `Grep`, `Glob`, `Edit`, `Write` and Bash calls by the `implementer`,
-  `test-engineer` and `code-reviewer` agents that name a path inside `scenarios.dir` (absolute, `~`,
-  `$HOME`, relative, through a symlink or a glob); the main session, `scenario-judge` and `scenario-writer`
-  are allowed. Best effort; the README explains the limits and that in identity mode the coding apps get no
-  access to a scenarios repository. `templates/settings.json` has no deny rule for the store (it would block
-  the judge).
-- A `scenario-writer` agent (#33, part 4 of #2): with `scenarios` configured, the orchestrator runs it at
-  ticket creation; it writes or updates scenarios in the store from the spec and the ticket, never from
-  the code, and writes only inside the store. The `dev-loop` skill's new section 1b lists the new and
-  changed scenarios in the issue (titles only), sends a red scenario to the implementer as the missing
-  behaviour only, and never puts the store path in an implementer, test-engineer or code-reviewer
-  prompt. `models.scenario-writer`; `doctor.sh` lists it in the models line when `scenarios` is on or the
-  model is set.
-- The scenario judge and the gate's scenario stage (#32, part 3 of #2; off without `scenarios`): after
-  the checks pass (or alongside them with `parallel`), `gate-train.sh` runs `scripts/scenario-stage.sh`,
-  which starts `scenarios.run`, judges each scenario with `scenarios.judge` (default: the new read-only
-  `scenario-judge` agent on `models.scenario-judge`), rejudges a failure once (a judge run
-  longer than `scenarios.judge_seconds`, default 600, is stopped and counts as invalid) and is green only with
-  every required scenario at `>= pass` and the mean at `>= min_satisfaction`. A red train names each
-  unsatisfied scenario with the judge's `missing` line only; the `scenarios.sealed` share is only
-  counted. With `affected`, only scenarios whose `spec` or `tags` match a changed path run, plus the
-  required ones. Results are recorded in `train-scenario-results.jsonl`; `doctor.sh` lists
-  `models.scenario-judge` (with `scenarios`, or when it is set) and reserves the check name `scenarios`.
-  `dl_scenario_sealed <file|id>` tells which scenarios are sealed, and the `dev-loop` skill lists sealed
-  scenarios on the issue only as a count.
+- The tool that reads NUL-separated file names (jq, python3 or bash) is chosen once per process tree (#27).
+  - It is not chosen again in every pipeline and command substitution.
+  - Without jq or python3, the line form (`dl_z_lines`) drops the same names with control characters as the
+    JSON form (`dl_json_list_z`).
+- The gate's config-change check (#25).
+  - For a setup branch, the gate prints
+    `first .dev-loop.json on <base>, not judged: the user reviews it (<branch>)`. Before, it said nothing. The
+    reviewer reads such a first config with `deploy` or `format` commands line by line.
+  - A key named `""` is compared too. A key that is not a plain name (a newline in it) is named as its JSON
+    string.
+  - Two different invalid files are flagged (raw text is compared when neither side parses).
+  - jq and python3 agree that trailing garbage and concatenated documents are unparseable.
+- A holdout scenario store (#30, part 1 of #2; off without `scenarios` in `.dev-loop.json`).
+  - The keys are `scenarios.dir` (default `~/.dev-loop/<repo>/scenarios`), `run`, `pass`, `min_satisfaction`
+    and `sealed`.
+  - Each scenario is one Markdown file with front matter (`id`, `title`, `spec`, `tags`, `required`). There is
+    an example in `templates/scenario.md`.
+  - `scripts/lib/scenarios.sh` lists, reads and validates the files. `paths.sh scenarios` prints the store.
+  - `doctor.sh` prints the store and the counts, and reports each invalid file.
+- Scenario isolation (#31, part 2 of #2).
+  - The rule applies with `scenarios` configured, identity mode or not. The role guard refuses calls by the
+    `implementer`, `test-engineer` and `code-reviewer` agents that name a path inside `scenarios.dir`.
+  - The calls are `Read`, `Grep`, `Glob`, `Edit`, `Write` and Bash. The path can be absolute, `~`, `$HOME`,
+    relative, or through a symlink or a glob.
+  - The main session, `scenario-judge` and `scenario-writer` are allowed.
+  - This is best effort. The README explains the limits. It also explains that in identity mode the coding
+    apps get no access to a scenarios repository.
+  - `templates/settings.json` has no deny rule for the store (it would block the judge).
+- A `scenario-writer` agent (#33, part 4 of #2).
+  - With `scenarios` configured, the orchestrator runs it at ticket creation. It writes or updates scenarios
+    in the store from the spec and the ticket, never from the code. It writes only inside the store.
+  - The new section 1b of the `dev-loop` skill lists the new and changed scenarios in the issue (titles only).
+    It sends a red scenario to the implementer as the missing behaviour only. It never puts the store path in
+    an implementer, test-engineer or code-reviewer prompt.
+  - The model key is `models.scenario-writer`. `doctor.sh` lists it in the models line when `scenarios` is on
+    or the model is set.
+- The scenario judge and the gate's scenario stage (#32, part 3 of #2; off without `scenarios`).
+  - `gate-train.sh` runs `scripts/scenario-stage.sh` after the checks pass (or alongside them with
+    `parallel`).
+  - The stage starts `scenarios.run` and judges each scenario with `scenarios.judge`. The default judge is the
+    new read-only `scenario-judge` agent on `models.scenario-judge`.
+  - It rejudges a failure once. A judge run longer than `scenarios.judge_seconds` (default 600) is stopped and
+    counts as invalid.
+  - It is green only with every required scenario at `>= pass` and the mean at `>= min_satisfaction`.
+  - A red train names each unsatisfied scenario with the judge's `missing` line only. The `scenarios.sealed`
+    share is only counted.
+  - With `affected`, only scenarios whose `spec` or `tags` match a changed path run, plus the required ones.
+  - Results are recorded in `train-scenario-results.jsonl`.
+  - `doctor.sh` lists `models.scenario-judge` (with `scenarios`, or when it is set). It reserves the check
+    name `scenarios`.
+  - `dl_scenario_sealed <file|id>` tells which scenarios are sealed. The `dev-loop` skill lists sealed
+    scenarios on the issue only as a count.
 - The factory preset (#34, the last part of #2): `"factory": "collaborative"` (the default) or `"dark"`.
-  Dark turns `scenarios` on by default; an explicit option wins, and `"scenarios": false` or `null` now
-  keeps scenarios off in every mode (before, any value turned them on). A dark factory whose store has no
-  valid required scenario is `MISSING factory dark` in `doctor.sh` and `TRAIN RED` at the gate (`scenarios
-  red: factory dark needs ...`). `doctor.sh` prints the mode and marks the scenarios setting `(preset)`,
-  `(explicit)` or `(default)`, and reports any other mode. The `dev-loop` skill keeps one list of stop
-  conditions for both modes and a "Factory mode" section (section 8a); the `setup` skill asks for the mode
-  once and has a go-dark step (3d). The role guard hook applies the same rule, so a dark factory hides
-  the default store from the coding agents. Without `factory`, nothing changes.
+  - Dark turns `scenarios` on by default. An explicit option wins. `"scenarios": false` or `null` now keeps
+    scenarios off in every mode (before, any value turned them on).
+  - A dark factory whose store has no valid required scenario is `MISSING factory dark` in `doctor.sh`. At the
+    gate it is `TRAIN RED` (`scenarios red: factory dark needs ...`).
+  - `doctor.sh` prints the mode and marks the scenarios setting `(preset)`, `(explicit)` or `(default)`. It
+    reports any other mode.
+  - The `dev-loop` skill keeps one list of stop conditions for both modes and a "Factory mode" section
+    (section 8a).
+  - The `setup` skill asks for the mode once and has a go-dark step (3d).
+  - The role guard hook applies the same rule. Thus a dark factory hides the default store from the coding
+    agents.
+  - Without `factory`, nothing changes.
 
 ## 0.6.0 — 2026-11-05
 
-- `gate-train.sh` and `merge-train.sh` merge the setup branch with the main checkout on the base: when the
-  main checkout has no `.dev-loop.json` yet, they read it from the branch (merge-train: the first branch of
-  the recorded train) and say where it came from (#8).
-- The branch-config fallback of #8 fetches the branch before reading its config (a stale
-  `<remote>/<branch>` is no longer read), stops with `the config of <ref> names remote <remote>, but
-  <remote>/<branch> is missing` instead of `no config at`, and names a local-only branch as
-  `refs/heads/<branch>` (#9).
+- `gate-train.sh` and `merge-train.sh` merge the setup branch with the main checkout on the base (#8).
+  - When the main checkout has no `.dev-loop.json` yet, they read it from the branch. For merge-train this is
+    the first branch of the recorded train. They say where it came from.
+- The branch-config fallback of #8 fetches the branch before it reads its config (#9).
+  - A stale `<remote>/<branch>` is no longer read.
+  - It stops with `the config of <ref> names remote <remote>, but <remote>/<branch> is missing` instead of
+    `no config at`.
+  - It names a local-only branch as `refs/heads/<branch>`.
 - `doctor.sh` accepts the project instructions at `.claude/CLAUDE.md` as well as `CLAUDE.md`.
 - Component cards and an architecture ratchet (off without `architecture.check` in `.dev-loop.json`):
-  - `architecture` config: `cards` (default `docs/architecture/`), `check` (the project's command printing
-    `<from> <to>` edges, paths or component names), `baseline` (default `docs/architecture/baseline.txt`)
-    and `budget` (default `max_lines` per component).
-  - A component card per component (`templates/COMPONENT.md`): `component`, `layer`, `kind` (`component`
-    or `composition-root`), `paths`, `depends_on`, `max_lines`.
-  - `scripts/arch-check.sh <ref>`: upward and undeclared dependencies, cycles and components over budget
-    as stable lines, new, known or fixed against the baseline; files in no component as notes;
+  - The `architecture` config has these keys:
+    - `cards` (default `docs/architecture/`);
+    - `check`: the project's command that prints `<from> <to>` edges, paths or component names;
+    - `baseline` (default `docs/architecture/baseline.txt`);
+    - `budget` (default `max_lines` per component).
+  - There is one component card per component (`templates/COMPONENT.md`): `component`, `layer`, `kind`
+    (`component` or `composition-root`), `paths`, `depends_on`, `max_lines`.
+  - `scripts/arch-check.sh <ref>` prints upward and undeclared dependencies, cycles and components over budget
+    as stable lines. Each is new, known or fixed against the baseline. Files in no component are notes.
     `--baseline` writes the sorted baseline.
-  - `gate-train.sh` runs it on the train's top after `gate_setup` and before the checks, names the branch
-    that brings a new violation and ends `TRAIN RED`; a branch that adds baseline entries needs a reason
-    under `## Architecture` in its notes.
-  - `doctor.sh` prints the component map with sizes against budgets, reports broken cards, and notes files
-    in no component and the baseline size.
+  - `gate-train.sh` runs it on the train's top after `gate_setup` and before the checks. It names the branch
+    that brings a new violation and ends `TRAIN RED`. A branch that adds baseline entries needs a reason under
+    `## Architecture` in its notes.
+  - `doctor.sh` prints the component map with sizes against budgets and reports broken cards. It gives notes
+    for files in no component and for the baseline size.
   - The setup, dev-loop, gate and doctor skills and the implementer and reviewer agents carry the rules.
-- The architecture ratchet can't be loosened quietly (#17): a branch whose card header edits make
-  violations disappear (`depends_on`, `max_lines`, `layer`, `paths`, a composition root) needs a reason
-  under `## Architecture`, as baseline growth does (`arch-check.sh --loosened <from> <ref>` lists what the
-  edits hide), and so does a change to `architecture` in its `.dev-loop.json`; a baseline entry that occurred at the base and a branch fixes must be removed by that
-  branch, else the gate is red; placeholders (`none`, `n/a`, `TODO`, `-`, also as `none (...)`) are not reasons; two cards with
-  the same `paths` glob are a broken card.
-- The gate's own rules need a reason (#22): a branch that changes its `.dev-loop.json` in any key but
-  `architecture` (which keeps its `## Architecture` rule) needs a reason under `## Config` in its notes,
-  else the gate names the branch and the changed keys and ends `TRAIN RED` right after stacking; the
-  first `.dev-loop.json` on a base (setup) is not judged. The file (and `architecture`) compares as JSON
-  with sorted keys, so a reformatting is no change. The placeholder filter also stops filler and repeats
-  (`none yet`, `not needed for now`, `nope`, `no reason`, `none none`, `-- none`), and accepts a
-  placeholder word, a comma and three more words (`No, the check was redundant`). The reviewer reads every
-  `## Architecture` and `## Config` reason, and loosening the gate's rules needs the user's OK in
-  collaborative mode.
+- The architecture ratchet can't be loosened quietly (#17).
+  - A branch needs a reason under `## Architecture` when its card header edits make violations disappear
+    (`depends_on`, `max_lines`, `layer`, `paths`, a composition root). Baseline growth has the same rule.
+    `arch-check.sh --loosened <from> <ref>` lists what the edits hide.
+  - A change to `architecture` in the `.dev-loop.json` of a branch needs a reason too.
+  - A branch that fixes a baseline entry that occurred at the base must remove the entry, else the gate is
+    red.
+  - Placeholders (`none`, `n/a`, `TODO`, `-`, also as `none (...)`) are not reasons.
+  - Two cards with the same `paths` glob are a broken card.
+- The gate's own rules need a reason (#22).
+  - A branch that changes its `.dev-loop.json` in any key but `architecture` needs a reason under `## Config`
+    in its notes. `architecture` keeps its `## Architecture` rule.
+  - Without the reason, the gate names the branch and the changed keys and ends `TRAIN RED` right after
+    stacking.
+  - The first `.dev-loop.json` on a base (setup) is not judged.
+  - The file (and `architecture`) compares as JSON with sorted keys. Thus a reformatting is no change.
+  - The placeholder filter also stops filler and repeats (`none yet`, `not needed for now`, `nope`,
+    `no reason`, `none none`, `-- none`). It accepts a placeholder word, a comma and three more words
+    (`No, the check was redundant`).
+  - The reviewer reads every `## Architecture` and `## Config` reason. In collaborative mode, loosening the
+    gate's rules needs the user's OK.
 - Current-state docs, kept true by every merge (off without `docs` in `.dev-loop.json`):
-  - `docs` config: `aspects` (name to a file or folder), `planned`, `map` rules
+  - The `docs` config has `aspects` (name to a file or folder), `planned`, `map` rules
     `{"paths": [globs], "docs": [aspects]}` (`*` also matches `/`) and `max_lines` (default 1000).
-  - `scripts/docs-check.sh <from> <to> [<notes file>]`: red for mapped code changed without one of its
-    docs or a `none: <reason>` in the notes' `## Docs` section, and for broken relative links in changed
-    Markdown files.
-  - `gate-train.sh` runs it per branch on the branch's own commits right after stacking, and ends
-    `TRAIN RED` naming the branch before `gate_setup` and the checks.
-  - `doctor.sh` prints the docs config, reports missing aspect paths, and notes files over `max_lines`
-    and map rules that match no tracked file.
-  - The implementer writes a required `## Docs` notes section; the reviewer makes a false or missing doc
-    change a must fix; the dev-loop and setup skills and the templates (`templates/FEATURES.md`, the
-    "Documentation" section of `templates/CLAUDE.md`, an empty `docs` block in
-    `templates/dev-loop.json`) carry the rules.
-- `merge-train.sh` removes merged worktrees that hold self-ignoring caches (`.ruff_cache`, `.pytest_cache`
-  with their own `.gitignore`): a file inside a cache or dependency folder (`merge.rebuildable_caches`)
-  counts as build output unless it is a secret or data file; output folders (`build`, `out`) still count
-  only as a whole. Secret and data names match in any case and include `*.pfx`, `id_rsa*`, `id_ed25519*`,
-  `id_ecdsa*`, `id_dsa*`, `credentials*`, `secrets*` and `*.sqlite-*` (#11).
-- `merge-train.sh` no longer keeps a merged worktree for vendored files named like secrets
-  (`node_modules/pkg/credentials.js`, `.venv/lib/.../secrets.py`): inside a dependency or cache folder
-  (`merge.rebuildable_caches`) the scan looks for the strong patterns only (`.env`, `.env.*`, `*.env`,
-  `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.sqlite`, `*.sqlite3`, `*.sqlite-*`, `*.db`), so
-  `node_modules/.env` still keeps its worktree. The broad names (`credentials*`, `secrets*`, `id_*`) still
-  count for an entry git lists one by one and inside output folders (`build/credentials.json`) (#15).
+  - `scripts/docs-check.sh <from> <to> [<notes file>]` is red in two cases:
+    - Mapped code changed, but none of its docs changed, and the `## Docs` section of the notes has no
+      `none: <reason>`.
+    - A changed Markdown file has a broken relative link.
+  - `gate-train.sh` runs it per branch, on the branch's own commits, right after stacking. It ends `TRAIN RED`
+    and names the branch, before `gate_setup` and the checks.
+  - `doctor.sh` prints the docs config and reports missing aspect paths. It gives notes for files over
+    `max_lines` and for map rules that match no tracked file.
+  - The implementer writes a required `## Docs` notes section. The reviewer makes a false or missing doc
+    change a must fix.
+  - The dev-loop and setup skills and the templates carry the rules. The templates are
+    `templates/FEATURES.md`, the "Documentation" section of `templates/CLAUDE.md`, and an empty `docs` block
+    in `templates/dev-loop.json`.
+- `merge-train.sh` removes merged worktrees that hold self-ignoring caches (#11).
+  - Examples are `.ruff_cache` and `.pytest_cache` with their own `.gitignore`.
+  - A file inside a cache or dependency folder (`merge.rebuildable_caches`) counts as build output unless it
+    is a secret or data file. Output folders (`build`, `out`) still count only as a whole.
+  - Secret and data names match in any case. They include `*.pfx`, `id_rsa*`, `id_ed25519*`, `id_ecdsa*`,
+    `id_dsa*`, `credentials*`, `secrets*` and `*.sqlite-*`.
+- `merge-train.sh` no longer keeps a merged worktree for vendored files named like secrets (#15).
+  - Examples are `node_modules/pkg/credentials.js` and `.venv/lib/.../secrets.py`.
+  - Inside a dependency or cache folder (`merge.rebuildable_caches`), the scan looks for the strong patterns
+    only: `.env`, `.env.*`, `*.env`, `*.pem`, `*.key`, `*.p12`, `*.pfx`, `*.sqlite`, `*.sqlite3`, `*.sqlite-*`
+    and `*.db`. Thus `node_modules/.env` still keeps its worktree.
+  - The broad names (`credentials*`, `secrets*`, `id_*`) still count for an entry that git lists one by one.
+    They also count inside output folders (`build/credentials.json`).
 - The slice loop and a doc-auditor (off without `docs` in `.dev-loop.json`) (#21):
-  - `docs.prd`: the PRD or spec files (a path or a list); `docs.audit_every`: the doc-audit cadence in
-    merges (default 10). `doctor.sh` prints the PRD files (MISSING when one is absent) and the merges since
-    the last audit, from the merge ledger and the audit marker (`paths.sh doc-audit`,
-    `~/.dev-loop/<repo>/doc-audit.txt`), and notes `doc audit due` at the cadence.
+  - `docs.prd` names the PRD or spec files (a path or a list). `docs.audit_every` is the doc-audit cadence in
+    merges (default 10).
+  - `doctor.sh` prints the PRD files (MISSING when one is absent) and the merges since the last audit. It
+    counts them from the merge ledger and the audit marker (`paths.sh doc-audit`,
+    `~/.dev-loop/<repo>/doc-audit.txt`). It gives the note `doc audit due` at the cadence.
   - The `dev-loop` skill keeps the gap between the PRD and Features in the planned list and slices it as it
-    goes: one component and one implementer's context per ticket, the Features change first for a
-    feature, `Docs:` and `Components:` lines in each ticket, and the planned entry moved to Features as the
-    ticket merges. It runs the doc audit on cadence and before a release, and checks the planned list and
-    Features against the merged tickets before a release.
-  - A read-only `doc-auditor` agent compares the current-state docs and component cards with the code and
-    the running system and opens one ticket per drift; `models.doc-auditor` sets its model (doctor checks
-    it) and the role guard lets it act as the tester.
+    goes. The rules are:
+    - Each ticket has one component and one implementer's context.
+    - For a feature, the Features change comes first.
+    - Each ticket has `Docs:` and `Components:` lines.
+    - The planned entry moves to Features as the ticket merges.
+  - The skill runs the doc audit on cadence and before a release. Before a release, it also checks the planned
+    list and Features against the merged tickets.
+  - A read-only `doc-auditor` agent compares the current-state docs and component cards with the code and the
+    running system. It opens one ticket per drift. `models.doc-auditor` sets its model (doctor checks it). The
+    role guard lets it act as the tester.
 - Merge evidence and an `architect` agent that reads it (#19):
-  - Each merge-ledger line also records the `files` the merge changed, their `components` through the
-    cards (empty without `architecture`), the `lines` added and deleted, the `review_rounds` (a `Review
-    rounds: <n>` line in the notes file, else one plus a `## Review fixes` heading per round) and the
-    `ticket`; older lines stay valid.
-  - `scripts/arch-evidence.sh [--since <n> | <time>]`, deterministic and read-only: a summary table, then
-    one stable line per finding for size (budget, growth), scatter, co-change, hotspots, cycle size,
-    misplaced shared code, fan-out outside composition roots, loop friction (review rounds, reopened
-    tickets) and run time vs code; exit 1 when a signal is over its threshold. Thresholds:
-    `architecture.cadence` (20), `scatter` (3), `growth` (500), `co_change` (75) and `co_change_min` (3),
-    `hotspot` (5), `cycle` (3), `fan_out` (5), `review_rounds` (3).
+  - Each merge-ledger line also records these fields. Older lines stay valid.
+    - the `files` that the merge changed;
+    - their `components` through the cards (empty without `architecture`);
+    - the `lines` added and deleted;
+    - the `review_rounds`: a `Review rounds: <n>` line in the notes file, else one plus a `## Review fixes`
+      heading per round;
+    - the `ticket`.
+  - `scripts/arch-evidence.sh [--since <n> | <time>]` is deterministic and read-only. It prints a summary
+    table, then one stable line per finding. It exits 1 when a signal is over its threshold.
+  - The findings are for size (budget, growth), scatter, co-change, hotspots, cycle size, misplaced shared
+    code, fan-out outside composition roots, loop friction (review rounds, reopened tickets) and run time vs
+    code.
+  - The thresholds are `architecture.cadence` (20), `scatter` (3), `growth` (500), `co_change` (75),
+    `co_change_min` (3), `hotspot` (5), `cycle` (3), `fan_out` (5) and `review_rounds` (3).
   - Cards may mark run-time components with `kind: service`, `job` or `store`.
   - A read-only `architect` agent (`models.architect`) proposes refactoring tickets and extraction-ladder
-    steps; the last step (a separate repository or service) needs the user's go in every mode. The
-    `dev-loop` skill runs the evidence at the start of a session and every `architecture.cadence` merges
-    and starts the architect on a signal or the cadence; `paths.sh architect` names its marker; `doctor.sh`
-    prints the merges since its last run and the signals over their thresholds, and checks the model and
-    the thresholds; the role guard lets it act as the tester.
+    steps. The last step (a separate repository or service) needs the user's go in every mode.
+  - The `dev-loop` skill runs the evidence at the start of a session and every `architecture.cadence` merges.
+    It starts the architect on a signal or the cadence. `paths.sh architect` names its marker.
+  - `doctor.sh` prints the merges since its last run and the signals over their thresholds. It checks the
+    model and the thresholds.
+  - The role guard lets the architect act as the tester.
 
 ## 0.5.0 — 2026-11-05
 
 - Branch lifecycle: branches are short-lived and the plugin removes what it made.
-  - `merge-train.sh` records every merge in a ledger (`~/.dev-loop/<repo>/merged.jsonl`), deletes the
-    local branch after the merge (removing its worktree first when that is clean; `merge.delete_local`),
-    moves the notes file to `notes/merged/`, and deletes the train's `train-*` refs once the whole train
-    merged. It names any branch it kept, and why.
+  - `merge-train.sh` records every merge in a ledger (`~/.dev-loop/<repo>/merged.jsonl`). It deletes the local
+    branch after the merge (`merge.delete_local`). It removes the worktree of the branch first when that is
+    clean.
+  - `merge-train.sh` moves the notes file to `notes/merged/`. It deletes the train's `train-*` refs once the
+    whole train merged. It names any branch that it kept, and why.
   - `gate-train.sh` deletes the `train-*` refs of earlier trains (red ones, and branches no longer in a
-    train), keeping a green train still waiting to merge, and records the train it is building.
-  - `cleanup.sh`: classifies every local and remote branch (merged, helper, closed, stale, keep) from the
-    ledger, the PR list (a replayed copy with the same changes counts as merged) and the issues; a dry run
-    unless `--apply`; saves the deleted tips to a bundle and checks it before deleting; deletes only at
-    the classified tip; never deletes a remote branch outside the loop (`github.feature_patterns`);
-    closed and stale branches need `--include` unless `"factory": "dark"`; removes merged notes and old
-    gate logs and reports after `cleanup.keep_days`, nothing else in the logs directory.
-  - `doctor.sh` notes leftover train/replay refs, merged branches still local, and more than 200 local
-    branches.
+    train). It keeps a green train that still waits to merge. It records the train that it builds.
+  - `cleanup.sh` classifies every local and remote branch (merged, helper, closed, stale, keep) from the
+    ledger, the PR list and the issues. A replayed copy with the same changes counts as merged. `cleanup.sh`
+    has these rules:
+    - It is a dry run unless `--apply`.
+    - It saves the deleted tips to a bundle and checks it before it deletes.
+    - It deletes only at the classified tip.
+    - It never deletes a remote branch outside the loop (`github.feature_patterns`).
+    - Closed and stale branches need `--include` unless `"factory": "dark"`.
+    - It removes merged notes and old gate logs and reports after `cleanup.keep_days`. It removes nothing else
+      in the logs directory.
+  - `doctor.sh` gives notes for leftover train/replay refs, for merged branches that are still local, and for
+    more than 200 local branches.
 
 ## 0.4.0 — 2026-11-05
 
 - Gate options, all off by default (the gate behaves exactly as before without them):
-  - `affected`: a check entry (or plain command) run first, after `gate_setup`, with `DL_CHANGED_FILES`
-    naming a file that lists the paths the train changes against the base (`train-changed-files.txt` in
-    the logs directory, kept until the next train). Without `affected` the list is not made.
-  - `parallel`: the checks run at the same time, each in its own process group and heavy ones in their
-    own `heavy.sh` slot; result lines print in config order.
-  - `fail_fast`: after the first failure the remaining checks are skipped and running ones are stopped
-    (SIGTERM to the process group, SIGKILL after `DEV_LOOP_STOP_GRACE_SECONDS`, default 10); they print as
-    `<name> skipped` or `<name> stopped (log: ...)`; a check that had already ended with 0 keeps its
+  - `affected`: a check entry (or plain command) that runs first, after `gate_setup`. `DL_CHANGED_FILES` names
+    a file that lists the paths that the train changes against the base. The file is `train-changed-files.txt`
+    in the logs directory, kept until the next train. Without `affected`, the list is not made.
+  - `parallel`: the checks run at the same time. Each runs in its own process group, and heavy ones run in
+    their own `heavy.sh` slot. Result lines print in config order.
+  - `fail_fast`: after the first failure, the remaining checks are skipped and running ones are stopped. The
+    stop is SIGTERM to the process group, then SIGKILL after `DEV_LOOP_STOP_GRACE_SECONDS` (default 10). They
+    print as `<name> skipped` or `<name> stopped (log: ...)`. A check that had already ended with 0 keeps its
     `rc=0`.
-  - A SIGTERM, SIGINT or SIGHUP to the gate in parallel mode stops the running checks the same way and
-    ends `TRAIN RED`. Without `setsid` (macOS) the process groups are made with `perl`.
-  - `doctor.sh` validates `parallel`, `fail_fast` and `affected`, prints them, and rejects duplicate
-    check names and a check named `affected` (each name is a log file).
-- `heavy.sh`: the command no longer inherits the slot lock, so a server that outlives a killed heavy
-  command no longer keeps the slot; SIGTERM, SIGINT and SIGHUP release the slot once the command has
-  ended.
+  - In parallel mode, a SIGTERM, SIGINT or SIGHUP to the gate stops the running checks the same way and ends
+    `TRAIN RED`. Without `setsid` (macOS), the process groups are made with `perl`.
+  - `doctor.sh` validates `parallel`, `fail_fast` and `affected`, and prints them. It rejects duplicate check
+    names and a check named `affected` (each name is a log file).
+- `heavy.sh`: the command no longer inherits the slot lock.
+  - Thus a server that outlives a killed heavy command no longer keeps the slot.
+  - SIGTERM, SIGINT and SIGHUP release the slot once the command has ended.
 
 ## 0.3.0 — 2026-11-02
 
@@ -760,14 +802,17 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 ## 0.2.0 — 2026-10-31
 
 - `models` in `.dev-loop.json`: the model per agent (e.g. `sonnet` for the code-reviewer, `haiku` for the
-  verifier). The orchestrator passes it on every agent launch; `doctor.sh` prints and validates it.
-- Agent lifetimes in the `dev-loop` skill: an implementer serves exactly one ticket and is replaced by a
-  fresh one after 3 review rounds or a context compaction; every review round, test-engineer and verifier
-  task gets a fresh agent.
-- Migrating a hand-built loop: the `setup` skill finds the leftovers (project agents that shadow the
-  plugin's, duplicate hooks, private gate scripts, old workflow sections, memories, stale worktrees), moves
-  the project specifics into `CLAUDE.md` and `.dev-loop.json`, and archives the rest with the user's OK.
-  `doctor.sh` reports shadowing agents as a problem and duplicate hooks and agent worktrees as notes.
+  verifier). The orchestrator passes it on every agent launch. `doctor.sh` prints and validates it.
+- Agent lifetimes in the `dev-loop` skill.
+  - An implementer serves exactly one ticket. A fresh one replaces it after 3 review rounds or a context
+    compaction.
+  - Every review round, test-engineer task and verifier task gets a fresh agent.
+- Migrating a hand-built loop.
+  - The `setup` skill finds the leftovers: project agents that shadow the plugin's, duplicate hooks, private
+    gate scripts, old workflow sections, memories and stale worktrees.
+  - It moves the project specifics into `CLAUDE.md` and `.dev-loop.json`. It archives the rest with the user's
+    OK.
+  - `doctor.sh` reports shadowing agents as a problem. It gives notes for duplicate hooks and agent worktrees.
 
 ## 0.1.0 — 2026-10-19
 
@@ -778,10 +823,12 @@ First release.
 - Agents: `implementer`, `code-reviewer`, `test-engineer`, `verifier`.
 - Hooks: format-on-edit (PostToolUse), stop gate with a 5-block loop guard (Stop), role guard for identity
   mode (PreToolUse). All are no-ops without `.dev-loop.json`.
-- Scripts: `heavy.sh` (machine-wide heavy-job queue with slots, memory cap, per-slot ports and stale temp
-  cleanup), `gate-train.sh` (one full check run per train of ready branches), `merge-train.sh` (ordered
-  squash merges verified against the gated trees), `open-pr.sh`, `paths.sh`, `doctor.sh`.
-- Optional identity mode: `as-role.sh`, GitHub App and machine-user identities, `github-protect.sh`
-  (rulesets, dry run by default), `setup-identities.sh` (GitHub App manifest flow), app manifests per role.
+- Scripts:
+  - `heavy.sh` (machine-wide heavy-job queue with slots, memory cap, per-slot ports and stale temp cleanup);
+  - `gate-train.sh` (one full check run per train of ready branches);
+  - `merge-train.sh` (ordered squash merges verified against the gated trees);
+  - `open-pr.sh`, `paths.sh` and `doctor.sh`.
+- Optional identity mode: `as-role.sh`, GitHub App and machine-user identities, `github-protect.sh` (rulesets,
+  dry run by default), `setup-identities.sh` (GitHub App manifest flow), app manifests per role.
 - Templates: `CLAUDE.md`, `DECISIONS.md`, `dev-loop.json`, `settings.json` deny rules.
 - Tests: `tests/smoke.sh` and `tests/identity.sh` on throwaway repositories, with no network.
