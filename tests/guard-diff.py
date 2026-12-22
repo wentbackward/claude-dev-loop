@@ -46,6 +46,14 @@ CORPUS = [
     "echo $'a$'", "echo $'\\0$'",
     "echo $'\\x'", "echo $'\\xzz'", "echo $'\\uzz'", "echo $'\\U'", "echo $'\\x{zz}'", "echo <<'E'\n$'\\x'\nE",
 ]
+# Long words of each kind, which the guard must read whole and as fast as short ones (#158).
+LONG = 20000
+CORPUS += [
+    "echo " + "a" * LONG, "echo '" + "a" * LONG + "'", 'echo "' + "a" * LONG + '"', "echo " + "\\a" * LONG,
+    "echo " + "[" * LONG, "echo " + "*a" * LONG, "echo " + "a/" * LONG, "echo " + "''" * LONG,
+    "echo $'\\x41' " + "aB3+/" * (LONG // 5), "echo $'" + "\\x41" * (LONG // 4) + "'", "echo " + "$" * LONG,
+    "echo <<" + "E" * LONG + "\nx\n" + "E" * LONG, "echo <<E\nx\nE\n" * (LONG // 40),
+]
 # Whole commands in which only a decoded $'...' escape spells git (run without a tail, which names git).
 HIDDEN = [
     "$'\\x67it' push origin main", "$'\\x{67}it' push origin main", "$'\\x{67it' push origin main",
@@ -195,7 +203,7 @@ def main() -> None:
         if not refused:
             misses.append(text)
     for text in misses:
-        print(f"MISS {text!r}")
+        print(f"MISS {text[:200]!r}" + (f" ({len(text)} characters)" if len(text) > 200 else ""))
     print(f"guard-diff: {len(texts)} cases, {pushes} where bash pushes, {len(misses)} let through")
     sys.exit(1 if misses else 0)
 

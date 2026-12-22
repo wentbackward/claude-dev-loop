@@ -2984,6 +2984,44 @@ expect "git guard: a 100 KB command ending in a base push is refused" 2 "$(gguar
 $p5")"
 took=$(($(date +%s) - start))
 [ "$took" -le 10 ] && pass "git guard: two 100 KB commands are checked in ${took}s" || fail "git guard: two 100 KB commands took ${took}s"
+# #158: the time of the check grows with the length of the command, not with its square. Before, three of
+# these four ran longer than the timeout of the hook. A wide limit: each needs less than one second here.
+unclosed=$(awk 'BEGIN { for (i = 0; i < 5000; i++) print "cat <<E" }')
+sets=$(awk 'BEGIN { for (i = 0; i < 100000; i++) printf "[" }')
+start=$(date +%s)
+expect "git guard: a base push before 5000 here-documents without an end line is refused" 2 "$(gguard "$gg/proj-1" "$p5
+echo \$'a'
+$unclosed")"
+expect "git guard: 5000 here-documents without an end line and without git pass" 0 "$(gguard "$gg/proj-1" "echo \$'a'
+$unclosed")"
+expect "git guard: a word of 100000 open brackets before a status passes" 0 "$(gguard "$gg/proj-1" "foo $sets && git status")"
+expect "git guard: a word of 100000 open brackets before a base push is refused" 2 "$(gguard "$gg/proj-1" "foo $sets && $p5")"
+took=$(($(date +%s) - start))
+[ "$took" -le 20 ] && pass "git guard: four long commands are checked in ${took}s" || fail "git guard: four long commands took ${took}s"
+# A check that takes too long refuses the call itself, before the hook's timeout, also without git in the text.
+govertime() { # govertime PROJECT_DIR -> exit status of a guard limited to 1 second that waits for its event
+  python3 -I - "$plugin/hooks/guard-role.py" "$1" <<'PY'
+import os, subprocess, sys
+code = ("import importlib.util, sys; sys.dont_write_bytecode = True;"
+        "spec = importlib.util.spec_from_file_location('g', sys.argv.pop(1));"
+        "g = importlib.util.module_from_spec(spec); spec.loader.exec_module(g); g.GUARD_SECONDS = 1; g.main()")
+env = {key: value for key, value in os.environ.items() if key != "DEV_LOOP_CONFIG"}
+env["CLAUDE_PROJECT_DIR"] = sys.argv[2]
+child = subprocess.Popen([sys.executable, "-I", "-c", code, sys.argv[1]], stdin=subprocess.PIPE,
+                         stderr=subprocess.DEVNULL, cwd=sys.argv[2], env=env)
+child.stdin.write(b'{"tool_name": "Bash", "tool_input": {"command": "gh pr merge')
+child.stdin.flush()
+try:
+    print(child.wait(timeout=8))
+except subprocess.TimeoutExpired:
+    child.kill()
+    print("still running")
+PY
+}
+expect "git guard: a check over its time limit is refused in a loop project" 2 "$(govertime "$gg/proj-1")"
+expect "git guard: a check over its time limit is not refused without .dev-loop.json" "still running" "$(govertime "$gg/plain")"
+expect "identity guard: a merge inside more evals than the guard reads is refused" 2 \
+  "$(gguard "$gg/proj-1" "$(awk 'BEGIN { for (i = 0; i < 1100; i++) printf "eval " }')gh pr merge 1" "$gg/ids.json")"
 diff_out=$(python3 -I "$plugin/tests/guard-diff.py" "$plugin/hooks/guard-role.py" "$(mkdir -p "$gg/diff" && echo "$gg/diff")" 300 2>&1)
 case $diff_out in *" 0 let through"*) pass "git guard: bash and the guard agree on every push bash runs (${diff_out##*: })" ;;
   *) fail "git guard: the guard lets through pushes bash runs: $diff_out" ;; esac
