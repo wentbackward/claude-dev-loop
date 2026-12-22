@@ -7,6 +7,18 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 - The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
   gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
   skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
+- Short README, reference pages under `docs/` (#122, #123, #124, #125, #126, #127, #128, #130). The README and
+  its new reference pages use Simplified Technical English.
+  - The README keeps the overview. It has a new quick start, the project prerequisites, the spec and its
+    location, the supported platforms and a complete Components table.
+  - The reference is in `docs/configuration.md`, `docs/gate-and-merge.md`, `docs/permissions.md`,
+    `docs/status.md`, `docs/schedule.md`, `docs/branch-lifecycle.md`, `docs/current-state-docs.md`,
+    `docs/architecture.md`, `docs/scenarios.md` and `docs/identities.md`.
+  - Commands for a terminal use `<plugin>`, the folder of the installed plugin. `${CLAUDE_PLUGIN_ROOT}` is
+    empty in a terminal.
+- The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
+  gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
+  skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
 
 ## 0.10.0 — 2026-11-22
 
