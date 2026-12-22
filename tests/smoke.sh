@@ -772,6 +772,15 @@ expect "doctor flags a check named affected" yes \
 printf '{"checks": ["true"], "parallel": true, "fail_fast": true, "affected": "make test-affected"}\n' >"$work/doctor.json"
 expect "doctor prints the gate options" "gate options  affected on, parallel true, fail_fast true" \
   "$(DEV_LOOP_CONFIG="$work/doctor.json" "$plugin/scripts/doctor.sh" 2>&1 | grep -o 'gate options.*')"
+# A missing fast_check is a note: the verdict line and the exit status stay as with one.
+printf '{"checks": ["true"], "fast_check": "true"}\n' >"$work/doctor.json"
+with_fast=$(DEV_LOOP_CONFIG="$work/doctor.json" "$plugin/scripts/doctor.sh" 2>&1; echo "exit $?")
+printf '{"checks": ["true"]}\n' >"$work/doctor.json"
+without_fast=$(DEV_LOOP_CONFIG="$work/doctor.json" "$plugin/scripts/doctor.sh" 2>&1; echo "exit $?")
+expect "doctor notes a missing fast_check, and only a missing one" "0 1" \
+  "$(echo "$with_fast" | grep -c 'no fast_check') $(echo "$without_fast" | grep -c '^note    no fast_check')"
+expect "a missing fast_check does not change doctor's verdict or exit status" "$(echo "$with_fast" | tail -n 2)" \
+  "$(echo "$without_fast" | tail -n 2)"
 
 # 11b. A setup branch that adds .dev-loop.json merges with the main checkout on the base, which has no
 #      config yet: gate-train.sh and merge-train.sh read it from the branch, without DEV_LOOP_CONFIG, and say so.
