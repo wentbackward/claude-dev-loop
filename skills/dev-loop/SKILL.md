@@ -93,9 +93,9 @@ only for work that is planned or scheduled.
 - Write the criteria as behaviour that a user or caller can observe (input or state -> outcome).
 - A criterion that must be a command or a file check (a grep, a file that exists) says so. The reviewer runs
   it once and quotes the output. It never becomes a permanent test.
-- **Current-state docs** (`docs` in `.dev-loop.json`): these docs describe only what is built. Planned work
-  stays in the tickets and in the `docs.planned` list, which links them. Slice tickets by the rules of section
-  1a.
+- **Current-state docs** (`docs` in `.dev-loop.json` with at least one aspect): these docs describe only what is
+  built. Planned work stays in the tickets and in the `docs.planned` list, which links them. Slice tickets by
+  the rules of section 1a.
 - **Components** (`architecture` in `.dev-loop.json`): each ticket names the components it changes (their
   cards in `architecture.cards`). A ticket that needs an upward dependency gets an interface that the lower
   component defines, not a baseline exception.
@@ -103,6 +103,8 @@ only for work that is planned or scheduled.
   them through `Closes #n` in the PR.
 
 ## 1a. The slice loop: from the PRD to small tickets (`docs` in `.dev-loop.json`)
+
+This section applies when `docs` has at least one aspect.
 
 - **Intent and state, kept apart.** `docs.prd` names the PRD (product requirements document) or spec files:
   the intent. Without `docs.prd`, the intent is the spec that `CLAUDE.md` names. Features says what is built.
@@ -391,8 +393,8 @@ After merging:
    printed. For a worktree kept for its changes, run `cleanup.sh`, then
    `cleanup.sh --apply --include worktrees`, as the line says. Never use `git worktree remove --force`.
 2. Comment on the issues and start the next tickets.
-3. When `docs` has at least one aspect, run `doctor.sh`. When it notes `doc audit due`, run the doc audit and then the docs
-   maintenance (section 7a). When the planned list runs low, slice (section 1a).
+3. When `docs` has at least one aspect, run `doctor.sh`. When it notes `doc audit due`, run the doc audit and
+   then the docs maintenance (section 7a). When the planned list runs low, slice (section 1a).
 4. With `architecture`, when `doctor.sh` notes `architect due` (every `architecture.cadence` merges, or a
    signal over its threshold), run the architecture review (section 7b).
 

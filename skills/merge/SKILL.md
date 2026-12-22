@@ -33,16 +33,16 @@ A "kept local ..." line names a branch that the script left, and why:
 
 | reason in the line | what to do |
 |--------------------|------------|
-| `it has commits that were not merged` | Finish or save that work. |
+| `it has commits that were not merged` | Take the commits that are still needed to a new branch. `cleanup.sh` keeps this branch, because it moved on since its PR. After the user's OK, somebody deletes it manually (a worktree that has it checked out goes first). |
 | `the main checkout has it checked out` | Check out the base branch in the main checkout. |
-| `its worktree <path> is locked` | Find out who locked it, and why. Finish or save its work. Unlock it only when nobody uses it. |
+| `its worktree <path> is locked` | Find out who locked it, and why. Save its work as for a worktree with changes. Unlock it only when nobody uses it. |
 | `its worktree <path> holds ignored files that are not build output (<file>)` | Move the files that are still needed out of the worktree. Ask the user before you delete the others. A copy is not enough: cleanup keeps the worktree while such a file is in it. Never read `.env` or credential files: ask the user to move those. Then run `cleanup.sh` (a dry run), then `cleanup.sh --apply --include worktrees`. |
-| `its worktree <path> has changes` | Finish or save that work. Or run `cleanup.sh` (a dry run), then `cleanup.sh --apply --include worktrees`. It archives the worktree's patch and untracked files first. |
+| `its worktree <path> has changes` | Save the work that is still needed on a new branch. Do not commit it on this branch: cleanup then keeps the branch. Then run `cleanup.sh` (a dry run), then `cleanup.sh --apply --include worktrees`. It archives the worktree's patch and untracked files first. |
 | `git branch -D failed` | Run `git branch -D <branch>` to see the error, and correct the cause. |
 
-Then let `cleanup.sh` remove the branch: a dry run, then `--apply`. When a worktree still has the branch checked
-out, add `--include worktrees`. It keeps a worktree that changed in the last 10 minutes: try again later. Never
-use `git worktree remove --force`.
+In all cases but the first, then let `cleanup.sh` remove the branch: a dry run, then `--apply`. When a
+worktree still has the branch checked out, add `--include worktrees`. It keeps a worktree that changed in the
+last 10 minutes: try again later. Never use `git worktree remove --force`.
 
 ## Exit codes
 

@@ -71,7 +71,8 @@ Skip any question whose answer you already have. Ask for:
      with the due and upcoming items of the durable schedule. Set `timezone` when the project's times follow
      another zone (a market's or a service's). Remove the block for a project with no time-bound work.
    - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `dark`, do step 3d
-     before the first gate.
+     before the first gate. Leave it out for now when the user wants to keep closed or stale branches (steps 3a
+     and 3d).
    - `"worktrees_dir": "../<repo>-worktrees"` for a new project, with the repository's name for `<repo>`. The
      implementer worktrees go to `<dir>/<n>` and the gate to `<dir>/gate`. Step 4 lists this one directory in
      `permissions.additionalDirectories`, so auto mode edits there without a prompt. For an existing project,
@@ -171,12 +172,15 @@ The plugin replaces the copies. The project-specific knowledge in them stays.
      4. Run `git worktree prune`.
    - Branches: `--apply` saves every deleted tip to a bundle first.
      1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run).
-     2. Show the user the counts and the closed and stale lists. Ask which of the two lists to delete.
-     3. In collaborative mode, run it with `--apply`, and with `--include closed` / `--include stale` as they
-        agree.
-     4. With `"factory": "dark"`, a plain `--apply` also deletes both lists. Run it only when the user agrees
-        to both. If the user declines, do not run `--apply`. Tell them that the loop runs it at the start of
-        its sessions. To keep a branch, they reopen its PR (or its issue, when it has no PR) before that.
+     2. Show the user the counts and the closed and stale lists. Ask which of the two lists to delete. A list
+        with a branch that they want to keep is declined.
+     3. If the user declines a list, do not set `"factory": "dark"` yet, and remove it if it is set. In dark
+        mode, every `--apply` deletes both lists without a question. Keep `collaborative` until the user has sorted
+        the branches. Then go dark with step 3d. Until then, scenarios are off without a `scenarios` block.
+     4. Run the dry run again. Its last line names the mode that `--apply` uses. After a declined list, continue
+        only when it says `collaborative factory`.
+     5. Run it with `--apply`. Add `--include closed` or `--include stale` only for a list that the user agreed
+        to delete.
 4. Record the migration in `docs/DECISIONS.md`: what was retired, and where the project specifics went.
 
 ## 3b. Current-state docs (propose; the user decides)
@@ -260,14 +264,17 @@ dependency inside those rules. The known violations only shrink: this is the rat
 The change from `collaborative` to `dark` is a normal config change on a branch (`chore: go dark`), with a
 `## Config` reason in its notes:
 
-1. Check the scenario store: `${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh scenarios` prints its path (outside every
+1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run) and show the user the closed and stale lists. In
+   dark mode, the loop deletes these branches, and each branch that becomes closed or stale later, without a
+   question. If the user wants to keep one of them, stay `collaborative` until they have sorted the branches.
+2. Check the scenario store: `${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh scenarios` prints its path (outside every
    worktree). Create it if it is missing. Keep an explicit `"scenarios": false` only if the user wants dark
    without scenarios.
-2. Run the `scenario-writer` agent (the `dev-loop` skill's section 1b) for each open ticket, so every ticket
+3. Run the `scenario-writer` agent (the `dev-loop` skill's section 1b) for each open ticket, so every ticket
    has its scenarios before it starts. At least one scenario must be `required: true`.
-3. Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must print `factory dark, scenarios on (...)` and no
+4. Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must print `factory dark, scenarios on (...)` and no
    `MISSING factory dark` line.
-4. Add an entry to `docs/DECISIONS.md`: the date, the switch to `dark`, why, and what the user now reviews
+5. Add an entry to `docs/DECISIONS.md`: the date, the switch to `dark`, why, and what the user now reviews
    (scenarios and outcomes instead of diffs).
 
 ## 4. Check and commit
