@@ -2934,11 +2934,11 @@ print(re.sub(r'a\$', '\\x00', text))
 E"
 ghidden "\"guard\": false with identities" "echo \$'\\xzz'" "$gg/ids.json"
 # With "guard": false the refusal protects only the identity and scenario checks: without them the call passes.
-for config in '{"guard": false, "factory": "dark"}' '{"guard": false, "scenarios": {}}'; do
+for config in '{"guard": false, "factory": "dark"}' '{"guard": false, "factory": "grey"}' '{"guard": false, "scenarios": {}}'; do
   printf '%s\n' "$config" >"$gg/hidden.json"
   ghidden "$config" "echo \$'\\xzz'" "$gg/hidden.json"
 done
-for config in '{"guard": false, "factory": "grey"}' '{"guard": false, "scenarios": false}'; do
+for config in '{"guard": false, "factory": "collaborative"}' '{"guard": false, "scenarios": false}'; do
   printf '%s\n' "$config" >"$gg/hidden.json"
   expect "git guard: $config lets text that can hide git pass" 0 \
     "$(gguard "$gg/proj-1" "echo \$'\\xzz'" "$gg/hidden.json")"
