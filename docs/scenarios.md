@@ -235,7 +235,8 @@ makes a ticket and before the implementer starts. See the `dev-loop` skill, sect
 - **A red scenario** goes back to the implementer as one line in user terms: the behaviour that was missing. A
   sealed scenario is only counted.
 - **Isolation:** the orchestrator never puts the path of the store or the text of a scenario in the prompts of
-  the coding agents. Their briefs never name the store, so they do not look for it.
+  the coding agents. Their briefs never name the store, so they do not look for it. The smoke tests check the
+  briefs.
 - **`doctor.sh`** lists `scenario-writer` in its models line when scenarios are on or `models.scenario-writer`
   is set.
 
