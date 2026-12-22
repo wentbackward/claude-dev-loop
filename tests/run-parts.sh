@@ -21,8 +21,8 @@ root=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
 . "$root/scripts/lib/workdirs.sh"
 
 max_default_jobs=8
-# The sections that take the longest start first, so that none of them runs alone at the end. A section that is
-# not in this list starts after them: the list changes the time only, not what runs.
+# The sections that take the longest start first, in this order, so that none of them runs alone at the end. A
+# section that is not in this list starts after them: the list changes the time only, not what runs.
 slow_first="30 26b 31 33 29 12 16d 16 14c 20 24 16f 26"
 
 # usage_error MESSAGE: say what is wrong and exit 2.
@@ -46,11 +46,12 @@ default_jobs() {
 smoke_parts() {
   printf '%s\n' "$sections" | awk -F'\t' -v slow="$slow_first" '
     { ids[NR] = $1; sub(/^needs: */, "", $2); n = split($2, need, " "); for (i = 1; i <= n; i++) needed[need[i]] = 1 }
+    function part(id) { if (!(id in needed) && !(id in done)) print id; done[id] = 1 }
     END {
+      for (i = 1; i <= NR; i++) known[ids[i]] = 1
       n = split(slow, first, " ")
-      for (i = 1; i <= n; i++) rank[first[i]] = 1
-      for (pass = 1; pass >= 0; pass--)
-        for (i = 1; i <= NR; i++) if (!(ids[i] in needed) && (ids[i] in rank) == pass) print ids[i]
+      for (i = 1; i <= n; i++) if (first[i] in known) part(first[i])
+      for (i = 1; i <= NR; i++) part(ids[i])
     }'
 }
 
