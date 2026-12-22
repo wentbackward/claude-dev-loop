@@ -2953,6 +2953,12 @@ for config in '{"guard": false, "factory": "collaborative"}' '{"guard": false, "
   expect "git guard: $config lets text that can hide git pass" 0 \
     "$(gguard "$gg/proj-1" "echo \$'\\xzz'" "$gg/hidden.json")"
 done
+# From a directory outside git, the scenario check reads the config of the project directory, so that one counts.
+mkdir -p "$gg/outside" "$gg/scen-proj" && git init -q "$gg/scen-proj"
+printf '{"guard": false, "factory": "dark"}\n' >"$gg/scen-proj/.dev-loop.json"
+expect "git guard: outside git, text that can hide git is refused for a project with \"guard\": false and scenarios" 2 \
+  "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "echo $\\u0027\\\\xzz\\u0027"}}' "$gg/outside" |
+    CLAUDE_PROJECT_DIR="$gg/scen-proj" DEV_LOOP_CONFIG="" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
 gmessage() { # gmessage COMMAND_JSON CWD_JSON -> what the guard prints for that Bash call, then its status
   printf '{"tool_name": "Bash", "cwd": %s, "tool_input": {"command": %s}}' "$2" "$1" |
     CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>&1
