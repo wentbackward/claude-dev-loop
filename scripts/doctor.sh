@@ -839,7 +839,7 @@ doctor_tmp_space
 
 dl_load_config
 if [ -z "$DL_ROOT" ]; then
-  missing "a git repository (run inside the project)"
+  missing "a git repository (run inside the project; for a new project, create the repository and its GitHub remote, then run the setup skill)"
 elif [ ! -f "$DL_CONFIG" ]; then
   missing "$DL_CONFIG (run the setup skill)"
 else
