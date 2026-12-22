@@ -42,11 +42,15 @@ Place: `fast_check`. Start with the default rules. Then add one group at a time,
 
 - **Ruff:** use `extend-select`, because `select` replaces the defaults. Since version 0.16.0, the defaults
   contain many more rules, also a part of `B`. An older version has a small default set.
-- **Clippy:** `cargo clippy` alone only prints warnings. `-Dwarnings` makes them errors, but it also makes the
-  build cache invalid. From Cargo 1.97, use `CARGO_BUILD_WARNINGS=deny cargo clippy`. If clippy takes more than
-  some seconds, put it into `checks`.
-- **ESLint:** a rule at the level `warn` does not make the command fail. Add `--max-warnings 0`, or set the rule
-  to `error`.
+- **Clippy:** `cargo clippy` alone only prints warnings. `-Dwarnings` makes them errors, also the warnings of the
+  compiler. If clippy takes more than some seconds, put it into `checks`.
+  - Before Cargo 1.97, use the command in the table. It makes the build cache invalid, so builds can be slower.
+  - From Cargo 1.97, use `CARGO_BUILD_WARNINGS=deny cargo clippy`. An older Cargo ignores this variable and
+    prints no message: the check then stays green with warnings. Look at `cargo --version` first.
+- **ESLint:** a rule at the level `warn` does not make the command fail. Set the rule to `error`. As an
+  alternative, add `--max-warnings 0`, but then you cannot put old findings of that rule in a
+  [baseline](#start-with-old-findings).
+- **Go:** `go vet` has no baseline. Correct its findings before you add it to `fast_check`.
 
 **Not worth its cost:** a style rule for something that the formatter already corrects, and a rule that you must
 suppress at most places. Do not turn on all rules at once.
@@ -63,7 +67,8 @@ suppress at most places. Do not turn on all rules at once.
 - The security rules of ruff and ESLint run with the linter, so they have the same place. Put gosec into
   `checks`.
 - Ruff `S101` refuses each `assert`. Ignore it for the test files with `per-file-ignores`.
-- The rules of eslint-plugin-security have the level `warn`. See the ESLint note above.
+- The recommended rules of eslint-plugin-security have the level `warn`. Set those that you want to `error`. See
+  the ESLint note above.
 - Clippy has no group for security. Its default rules are sufficient to start.
 - **`cargo audit` is periodic, not a gate check.** It gets the list of known errors from the network. The same
   code can thus get a different result tomorrow, and a branch that did not cause it becomes red.
@@ -123,10 +128,14 @@ files or to an important module. Run it through the [heavy-job queue](gate-and-m
 | Language | Tool | Command |
 |----------|------|---------|
 | Python | mutmut | `<plugin>/scripts/heavy.sh mutmut run "<module>*"` |
-| JavaScript, TypeScript | Stryker | `<plugin>/scripts/heavy.sh npx stryker run --mutate "src/<folder>/*.ts"` |
-| Rust | cargo-mutants | `git diff origin/main...HEAD >/tmp/changes.diff`, then `<plugin>/scripts/heavy.sh cargo mutants --in-diff /tmp/changes.diff` |
+| JavaScript, TypeScript | Stryker | `<plugin>/scripts/heavy.sh npx stryker run --mutate 'src/<folder>/*.ts,!src/<folder>/*.spec.ts,!src/<folder>/*.test.ts'` |
+| Rust | cargo-mutants | `git diff <remote>/<base>...HEAD ><diff file>`, then `<plugin>/scripts/heavy.sh cargo mutants --in-diff <diff file>` |
 | Go | - | This page has no tool for Go. |
 
+- Stryker: `--mutate` replaces the default list, which leaves out the test files. Thus exclude them in the
+  command, as above.
+- cargo-mutants: use a new diff file for each run, outside the project, for example from `mktemp`. Two runs at the
+  same time must not share a file.
 - Look at each mutant that survived. Each one that matters becomes a ticket for a better test. Ignore a mutant
   that changes nothing important, for example a log text.
 - Do not set a mutation score as a goal.
@@ -159,15 +168,22 @@ only new findings. Correct the old ones in small tickets.
 | Tool | How to accept the present findings |
 |------|-------------------------------------|
 | ruff | `ruff check . --add-noqa` adds a `noqa` comment to each line with a finding. |
-| ESLint | `npx eslint . --suppress-all` writes `eslint-suppressions.json`. It accepts only rules at the level `error`. After a correction, run `npx eslint . --prune-suppressions`, because an entry that is not necessary makes ESLint fail. |
-| vulture | `vulture <package>/ --make-whitelist >whitelist.py`, then check with `vulture <package>/ whitelist.py`. The file can need small corrections. |
+| ESLint | First set the rules to `error`: ESLint does not suppress a rule at the level `warn`. Then `npx eslint . --suppress-all` writes `eslint-suppressions.json`. After a correction, run `npx eslint . --prune-suppressions`, because an entry that is not necessary makes ESLint fail. |
+| vulture | `vulture <package>/ --min-confidence 100 --make-whitelist >whitelist.py`, then check with `vulture <package>/ whitelist.py --min-confidence 100`. See the vulture notes below. |
 | knip | `npx knip --suppress-all` writes `.knip-suppressions.json`. `npx knip --prune-suppressions` removes entries that are not necessary. |
-| clippy | Set each lint with findings to `allow` in `[lints.clippy]` in `Cargo.toml`. |
+| clippy | In `Cargo.toml`, set each lint with findings to `allow`: a clippy lint in `[lints.clippy]`, and a lint of the compiler (for example `dead_code`) in `[lints.rust]`. |
+| go vet | It has no baseline. Correct its findings first. |
 | staticcheck | Add `//lint:ignore <check> <reason>` above the line, or remove the check with `checks` in `staticcheck.conf`. |
 | gosec | Add `#nosec <rule> -- <reason>` to the line, or use `-exclude=<rule>`. |
 | cargo-machete | Add the dependency to `ignored` in `[package.metadata.cargo-machete]`. |
 | coverage | The limit at the present value is the baseline. |
 
+- vulture:
+  - Delete the code that cannot run first. vulture writes it into the whitelist only as a comment, so the check
+    stays red.
+  - Exclude the whitelist from the linter. It contains names without a definition, which ruff reports as `F821`.
+    For ruff, add `extend-exclude = ["whitelist.py"]` at the top level of its settings (`[tool.ruff]` in
+    `pyproject.toml`).
 - ESLint and knip need a version that has these options. If yours does not, update the tool first.
 - A rule that is off for the full project (clippy, `staticcheck.conf`, `-exclude`) also hides new findings. Turn
   such rules on again, one at a time.

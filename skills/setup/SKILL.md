@@ -68,14 +68,17 @@ step 2, not in a second round.
 - **An earlier choice counts.** Do not ask about a tool that the project already uses, or about tools that
   `docs/DECISIONS.md` says the user selected or declined.
 
-Install nothing and change no linter configuration before the user agrees. Then:
+Install nothing and change no linter configuration before the user agrees. This step only collects the choice.
+Write it as part of step 3, on the setup branch:
 
-1. Add the agreed tools with the package manager of the project, and put their commands into `.dev-loop.json`.
-2. If a tool reports old findings, accept them in a baseline, as the page describes. Start a coverage limit at
+1. Add the agreed tools with the package manager of the project.
+2. When step 3 makes `.dev-loop.json` from the template, put the commands into `fast_check` and `checks`. Do not
+   add a mutation test to `checks`.
+3. If a tool reports old findings, accept them in a baseline, as the page describes. Start a coverage limit at
    the present value.
-3. For a periodic tool, add an item with `${CLAUDE_PLUGIN_ROOT}/scripts/schedule.sh`, after step 3 wrote the
-   configuration. Do not add a mutation test to `checks`.
-4. Record the choice in `docs/DECISIONS.md`, also the tools that the user declined.
+4. When step 3 has made `docs/DECISIONS.md`, record the choice there, also the tools that the user declined.
+5. For a periodic tool, add an item with `${CLAUDE_PLUGIN_ROOT}/scripts/schedule.sh`, after `.dev-loop.json`
+   exists.
 
 If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a note and stays ready.
 
