@@ -2,7 +2,7 @@
 
 All notable changes to this plugin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.11.0 — 2026-12-22
 
 - The gate does not lose a change that is only in a merge commit of a branch (#159).
   - The gate replays a branch without its merge commits. Before, a new file or a solved conflict in a merge
