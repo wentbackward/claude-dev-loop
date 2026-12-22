@@ -316,6 +316,7 @@ dl_gate_foreign() {
   head=$(git -C "$1" symbolic-ref -q HEAD)
   dl_gate_owned "$head" || { echo "it is on the branch ${head#refs/heads/}"; return; }
   # HEAD is detached during a rebase: the state of the rebase has the branch ("detached HEAD" when there is none).
+  # Both trains use "rebase --merge", which writes that state before it moves HEAD; the apply backend does not.
   for state in rebase-merge rebase-apply; do
     [ -d "$git_dir/$state" ] || continue
     name=$(cat "$git_dir/$state/head-name" 2>/dev/null)

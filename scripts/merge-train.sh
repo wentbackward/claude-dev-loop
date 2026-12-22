@@ -117,7 +117,7 @@ for branch in "$@"; do
     from="train-$previous"
   fi
   git checkout -q -B "replay-$branch" "train-$branch"
-  if ! dl_git_union rebase -q --onto "$DL_REMOTE/$DL_BASE" "$from" "replay-$branch" >/dev/null 2>&1; then
+  if ! dl_git_union rebase -q --merge --onto "$DL_REMOTE/$DL_BASE" "$from" "replay-$branch" >/dev/null 2>&1; then
     dl_conflict_files "MERGE"
     git rebase --abort >/dev/null 2>&1
     git checkout -q --detach "$DL_REMOTE/$DL_BASE"
