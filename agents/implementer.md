@@ -135,9 +135,9 @@ dependencies. If any of these is missing, do not guess. Ask the orchestrator in 
      disappear, or changes `architecture` in `.dev-loop.json`. Say why each one cannot be avoided now, and
      name the ticket that removes it. In grey and dark mode, also name each other looser architecture rule here
      (see below);
-   - `## Config`: only when the branch changes `.dev-loop.json` in a key other than `architecture`. Say what
-     changes and why. In collaborative and grey mode, loosening a rule needs the user's OK.
-     In grey and dark mode, also name here each check that becomes weaker in another file (see below);
+   - `## Config`: only when the branch changes `.dev-loop.json` in a key other than `architecture`, or, in grey
+     and dark mode, when a check becomes weaker in another file (see below). Say what changes and why. In
+     collaborative and grey mode, loosening a rule needs the user's OK;
    - `## Test evidence`: the exact commands you ran and their pass counts.
 
    A gate rule or an architecture rule that becomes looser is a critical decision:

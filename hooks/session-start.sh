@@ -29,7 +29,7 @@ if [ -n "$decisions" ]; then
   else
     case $source in
       startup | resume | clear)
-        echo "Show the user the entries above first. Do not mark them now: only the report at the stop marks entries (dev-loop skill, section 8b). For each waiting question, look on its ticket for an answer. Without one, ask it again, with its recommendation."
+        echo "Show the user the entries above first. Do not mark them now: only the report at the stop marks entries (dev-loop skill, section 8b). For each waiting question, look on its ticket for an answer from the user (dev-loop skill, step 8). Without one, ask it again, with its recommendation."
         ;;
       *)
         echo "This is context for a run that continues. Do not mark these decisions now: report them when the loop stops (dev-loop skill, section 8b). The questions still wait for the user."
