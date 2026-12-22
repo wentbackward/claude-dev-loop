@@ -9,6 +9,7 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     for two processes at once. More jobs than `heavy.slots` could then run.
   - Now bash creates the lock file `slot<n>.d/pid`, and the system lets only one process create it.
   - A job that waits also gets the slot of a job that crashed. Before, only a new `heavy.sh` released it.
+  - When `heavy.sh` cannot write its lock file (for example on a full disk), it stops with an error.
   - A process never removes the lock of another live process. With `flock`, the queue is as before.
 - A stacked branch does not add a log entry twice (#152).
   - The rule applies with `merge.union_files`. The gate leaves out the commits that a branch shares with an

@@ -136,10 +136,15 @@ try_slot_flock() {
 # The directory is not the lock: some mkdir programs report success to two processes for one directory. It
 # stays because earlier versions of this script take a slot with mkdir, and read a number alone from pid.
 
-# take_lock FILE: create FILE with our process number; fails when it exists. With noclobber, bash opens a new
-# file with O_EXCL, so the kernel lets one process create it.
+# take_lock FILE: create FILE with our process number; fails when it exists, and ends the script when the number
+# cannot be written (a full disk). With noclobber, bash opens a new file with O_EXCL, so the kernel lets one
+# process create it.
 take_lock() {
-  (set -C && echo "$$" >"$1") 2>/dev/null
+  local rc=0
+  # shellcheck disable=SC2094  # rm removes the file that we created and could not write
+  (set -C && { echo "$$" || { rm -f -- "$1"; exit 2; }; } >"$1") 2>/dev/null || rc=$?
+  [ "$rc" -le 1 ] || dl_die "cannot write $1 (is the disk full?)"
+  return "$rc"
 }
 
 # lock_is_dead FILE: the owner of FILE no longer runs. We ask this only when we do not own FILE, so our own
@@ -158,15 +163,12 @@ lock_is_dead() {
 
 # free_dead_lock FILE: remove FILE when its owner is dead. Only the process that has the lock FILE.stale does
 # this, and it looks at FILE again first, so it never removes the new lock of another process. When a process
-# dies with FILE.stale, that lock is freed in the same way.
+# dies with FILE.stale, that lock is freed first, in the same way.
 free_dead_lock() {
-  lock_is_dead "$1" || return 0
-  if take_lock "$1.stale"; then
-    ! lock_is_dead "$1" || rm -f -- "$1"
-    rm -f -- "$1.stale"
-  else
-    free_dead_lock "$1.stale"
-  fi
+  [ ! -e "$1.stale" ] || free_dead_lock "$1.stale"
+  lock_is_dead "$1" && take_lock "$1.stale" || return 0
+  ! lock_is_dead "$1" || rm -f -- "$1"
+  rm -f -- "$1.stale"
 }
 
 # release_lock FILE: remove FILE if we own it (a signal can run this a second time, when another process has
@@ -179,7 +181,7 @@ release_lock() {
 
 # try_slot_file SLOT COMMAND...: the same as try_slot_flock with a lock file, for systems without flock.
 try_slot_file() {
-  local slot=$1 rc=0 lock="$lock_dir/slot$1.d/pid" release
+  local slot=$1 rc=0 lock="$lock_dir/slot$1.d/pid" probe="$lock_dir/probe.$$" release
   shift
   free_dead_lock "$lock"
   mkdir -p "$lock_dir/slot$slot.d" 2>/dev/null
@@ -193,7 +195,7 @@ try_slot_file() {
     rc=$?
     release_lock "$lock"
     trap - EXIT TERM INT HUP
-  elif [ ! -w "$lock_dir" ]; then
+  elif ! (: >"$probe" && rm -f -- "$probe") 2>/dev/null; then
     dl_die "cannot write to $lock_dir"
   fi
   return "$rc"
