@@ -1953,8 +1953,10 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     names a file, also without a docs aspect.
   - A PRD change goes in the first commit of a ticket's branch only when one ticket builds it, the PRD needs no
     new section, and no other open ticket or branch needs the text. Otherwise, it gets its own `docs/` branch.
-  - The ticket holds the exact old and new text under `## PRD change`, with the user's OK in `collaborative` and
-    `grey`. The implementer and the reviewer do not see the chat, so they work from the ticket.
+  - The ticket holds the exact old and new text and the user's reason under `## PRD change`, with the user's OK in
+    `collaborative` and `grey`. The implementer and the reviewer do not see the chat, so they work from the ticket.
+  - A ticket that removes a feature has `PRD: <section> (dropped)`. `PRD: none` would hide the removal from the
+    reviewer.
   - A new requirement for an archived section gets a new section in the live PRD. The archive does not change.
   - The `doc-auditor` puts PRD findings in its report and opens no tickets for them.
   - `doctor.sh` does not check for a missing `PRD:` line.

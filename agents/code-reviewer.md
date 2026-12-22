@@ -56,13 +56,13 @@ The orchestrator gives you:
      - For a feature, check the code against the branch's Features change. Check that the planned entry
        moved to Features (the dev-loop skill's section 1a).
      - A change outside the ticket's `Docs:` and `Components:` lines needs a reason.
-   - **The PRD**, when the project configures `docs.prd` (the dev-loop skill's section 1c). Each of these is a
-     MUST-FIX:
+   - **The PRD**, when `docs.prd` names a file (the dev-loop skill's section 1c). Each of these is a MUST-FIX:
      - A feature branch that contradicts the PRD section that the ticket's `PRD:` line names, or that does not
        build what the ticket takes from it. (Failure: the user gets something different from what they asked for.)
        A requirement of the section that the ticket leaves to another ticket is not a finding.
      - A feature ticket without a `PRD:` line, or with a section that is not in the PRD of the branch. (Failure:
-       nobody can compare the feature with the intent.)
+       nobody can compare the feature with the intent.) `PRD: <section> (dropped)` is the opposite: the section
+       must not be in the live PRD of the branch, and a branch that removes the feature must remove all of it.
      - A changed requirement in the PRD that is not exactly the ticket's `## PRD change`, that adds more than the
        user asked for, or that leaves a contradiction in the PRD. In collaborative and grey mode, also one
        without the user's OK in the ticket. (Failure: the loop builds a requirement that the user did not give.)

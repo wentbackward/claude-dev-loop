@@ -101,7 +101,7 @@ then the tickets. You can do this at any time, also while tickets are in work. T
 - **The new text replaces the old text**, so that the PRD has no contradictions. `docs/DECISIONS.md` keeps the
   reason.
 - **The branch:** a change that one ticket builds, in a section that exists, is in the first commit of that
-  ticket. Other changes, such as a new feature, get their own `docs/` branch first.
+  ticket. A new feature, or a change that another ticket or branch also needs, gets its own `docs/` branch first.
 - **An archived section** does not change. The live PRD gets a new section with the same name and a link to the
   archive.
 - **Each ticket has a `PRD:` line:** for example `PRD: export` for a feature, and `PRD: none` for bug fixes,
