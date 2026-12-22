@@ -1,8 +1,8 @@
 # Features — {{PROJECT_NAME}}
 
-What the system does today: one entry per feature that is built and merged. Planned work is not here: it
-is in the planned list at the end, and in its tickets. Keep each entry short and link to the doc that owns
-the details (architecture, operations, user docs) instead of repeating them.
+This file says what the system does today, with one entry per feature that is built and merged. Planned work
+has no entry here: it is in the planned list at the end, and in its tickets. Keep each entry short. Do not
+repeat details: link to the doc that owns them (architecture, operations, user docs).
 
 ## {{FEATURE_NAME}}
 
@@ -13,7 +13,7 @@ the details (architecture, operations, user docs) instead of repeating them.
 
 ## Planned (not built yet)
 
-One line per item, each linking its ticket; it moves up into an entry above when its ticket merges (or
-keep this list in the file `docs.planned` names, and link it from here).
+Write one line per item, with a link to its ticket. When the ticket merges, move the item up into an entry
+above. You can also keep this list in the file that `docs.planned` names, and link it from here.
 
 - {{PLANNED_ITEM}} (#{{TICKET}})

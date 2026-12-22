@@ -6,13 +6,14 @@ tags: [smoke, alerts]
 required: true              # true: must pass; false: scored
 ---
 <!-- One file per scenario, in the scenario store (scenarios.dir, default ~/.dev-loop/<repo>/scenarios),
-outside every worktree. Write it from the spec, never from the code, in the user's terms. Front matter:
-key: value lines, lists as [a, b]; id and title are required, id is unique in the store, required is
-true or false, and the body below must not be empty. -->
+outside every worktree. Write it from the spec, never from the code, in the user's terms.
+Front matter: key: value lines, with lists as [a, b]. id and title are required. id is unique in the store.
+required is true or false. The body below must not be empty. -->
 
 ## User and goal
 
-A trader who holds one position with a price alert closes the position and expects no more alerts for it.
+A trader holds one position with a price alert. The trader closes the position and expects no more alerts
+for it.
 
 ## Preconditions and fixtures
 

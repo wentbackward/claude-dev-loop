@@ -1,6 +1,6 @@
 # Decisions log
 
-One entry per decision where the spec is silent. Newest last. Format: date, decision, reason, alternatives.
+Write one entry per decision where the spec is silent. Newest last. Format: date, decision, reason, alternatives.
 
 ## Standing decisions
 
@@ -9,6 +9,6 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 
 ## YYYY-MM-DD — <short title of the decision>
 
-- **Decision:** <what was chosen, concretely: names, values, files>.
-- **Reason:** <why this option fits the spec best; the constraint or evidence that decided it>.
-- **Alternatives:** <the other options considered, and why not>.
+- **Decision:** <what you chose, with exact names, values and files>.
+- **Reason:** <why this option fits the spec best, and the constraint or evidence that decided it>.
+- **Alternatives:** <the other options, and why you did not choose them>.
