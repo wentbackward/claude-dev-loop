@@ -69,7 +69,8 @@ branches:
 - The count that it prints comes from the result.
 - It writes the full classification to the logs directory, with the reason for each branch that it keeps.
 
-**To restore a branch**, find its tip in the cleanup report (`cleanup-<time>.tsv` in the logs directory, column 4).
+**To restore a branch**, find its tip in the cleanup report (`cleanup-<time>-<pid>.tsv` in the logs directory,
+column 4).
 
 - If the base does not contain the tip, the tip is in the bundle. Run
   `git fetch <bundle> refs/heads/<branch>:refs/heads/<branch>`. For a branch that was only on the remote, use
