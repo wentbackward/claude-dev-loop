@@ -28,6 +28,20 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     `~/.dev-loop/<repo>/archive/`. Archives with the old names stay, and you restore them as before.
   - The cleanup report has the same change: `cleanup-<time>-<pid>.tsv` in the logs directory. Before, one run
     could read its list of deletions from the report of the other run.
+- The loop keeps the PRD up to date (#140). This applies only with `docs.prd`.
+  - When the user gives, changes or drops a requirement, the PRD changes first, then the tickets. Section 1c of the
+    `dev-loop` skill has the rule. The loop writes only what the user asked for.
+  - In `collaborative` and `grey` mode, the user sees the exact text and agrees before it merges. In `dark` mode,
+    the loop records the change as a critical decision and reports it.
+  - A small change of one ticket is in the first commit of its branch. Other changes get their own `docs/` branch.
+  - Each ticket has a `PRD:` line: its PRD section, or `none`. The loop adds it to older tickets before their work
+    starts.
+  - The `code-reviewer` compares a feature branch with that section. The `doc-auditor` reports features without a
+    PRD section, and PRD sections that contradict Features.
+  - Before the loop closes a ticket as not planned, it checks that the PRD holds the intent, or that the user
+    dropped it.
+  - With scenarios, the `scenario-writer` switches off the scenarios of a dropped requirement that no ticket builds,
+    or of a ticket that closes as not planned. It renames the file to `<name>.md.off` and deletes nothing.
 
 ## 0.11.0 — 2026-12-22
 

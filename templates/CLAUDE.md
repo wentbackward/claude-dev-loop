@@ -65,6 +65,9 @@ The current-state docs say what the system does now: {{DOCS_ASPECTS_E_G_FEATURES
 - **Same branch as the code.** Every branch updates the docs it makes untrue. Each ticket names its doc
   sections and components (`Docs:` and `Components:` lines). For a feature, the branch's first commit changes
   Features to the intended state, and the ticket's planned entry moves to Features before the ticket merges.
+- **The PRD changes first** (with `docs.prd`). When the user gives, changes or drops a requirement, update the
+  PRD, then the tickets (the `dev-loop` skill's section 1c). Write only what the user asked for. The loop's own
+  choices go to `docs/DECISIONS.md`. Each ticket has a `PRD:` line: its PRD section, or `none`.
 - **Audited.** The read-only `doc-auditor` compares the docs with the code every `docs.audit_every` merges
   and before a release. It opens one ticket per drift (a mismatch between the docs and the system).
 - **Notes `## Docs`** (required): the doc changes, or `none: <reason>`. The gate's docs check is red for
