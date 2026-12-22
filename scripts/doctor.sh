@@ -230,14 +230,14 @@ doctor_architect() {
 . "$scripts_dir/lib/scenarios.sh"
 
 # doctor_factory: print the operating mode and whether scenarios are on, marked (preset), (explicit) or
-# (default); report a mode other than collaborative or dark. Silent without "factory".
+# (default); report a mode other than collaborative, grey or dark. Silent without "factory".
 doctor_factory() {
   local mode setting
   mode=$(cfg factory "")
   [ -n "$mode" ] || return 0
   case $mode in
-    collaborative | dark) ;;
-    *) missing "factory: \"$mode\" is not collaborative or dark" ;;
+    collaborative | grey | dark) ;;
+    *) missing "factory: \"$mode\" is not collaborative, grey or dark" ;;
   esac
   setting=$(dl_scenarios_setting)
   echo "        factory       $(dl_factory), scenarios ${setting% *} (${setting#* })"
@@ -249,8 +249,8 @@ doctor_scenarios() {
   local dir key value file reason
   dir=$(dl_scenarios_dir)
   echo "        scenarios     $dir"
-  [ "$(dl_factory)" = dark ] && ! dl_scenarios_ready "$dir" &&
-    missing "factory dark: no scenario store with a valid required scenario in $dir (write scenarios from the spec, see the setup skill's go-dark step, or set \"scenarios\": false)"
+  dl_factory_scenarios && ! dl_scenarios_ready "$dir" &&
+    missing "factory $(dl_factory): no scenario store with a valid required scenario in $dir (write scenarios from the spec, see step 3d of the setup skill, or set \"scenarios\": false)"
   echo "        scenarios     run $(cfg scenarios.run none), judge $(cfg scenarios.judge "scenario-judge agent"), pass $(cfg scenarios.pass 0.8), min_satisfaction $(cfg scenarios.min_satisfaction 0.9), sealed $(cfg scenarios.sealed 0)"
   for key in pass min_satisfaction sealed; do
     value=$(cfg "scenarios.$key" "")

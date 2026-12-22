@@ -9,21 +9,21 @@
 
 # dl_scenarios_setting: whether scenarios are on and where that came from: `on|off explicit` when the config
 # has "scenarios" (false, null, "" and "false" turn them off, anything else on), else `on preset` with "factory":
-# "dark", else `off default`. hooks/guard-role.py applies the same rule.
+# "grey" or "dark", else `off default`. hooks/guard-role.py applies the same rule.
 dl_scenarios_setting() {
   if cfg_has scenarios; then
     case $(cfg scenarios "") in
       "" | false) echo "off explicit" ;;
       *) echo "on explicit" ;;
     esac
-  elif [ "$(dl_factory)" = dark ]; then
+  elif dl_factory_scenarios; then
     echo "on preset"
   else
     echo "off default"
   fi
 }
 
-# dl_scenarios_on: true when scenarios are on (opt-in with a scenarios block, or by the dark factory preset).
+# dl_scenarios_on: true when scenarios are on (opt-in with a scenarios block, or by the grey or dark factory preset).
 dl_scenarios_on() {
   case $(dl_scenarios_setting) in on*) return 0 ;; *) return 1 ;; esac
 }
@@ -166,8 +166,8 @@ dl_scenarios_required_count() {
   echo "$count"
 }
 
-# dl_scenarios_ready DIR: true when DIR holds at least one valid scenario whose required is true (what a dark
-# factory needs).
+# dl_scenarios_ready DIR: true when DIR holds at least one valid scenario whose required is true (what a grey
+# or dark factory needs).
 dl_scenarios_ready() {
   local file
   while IFS= read -r file; do
