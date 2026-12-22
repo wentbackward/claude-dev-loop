@@ -71,7 +71,7 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 - **Decision:** before `dl_load_train_config` reads a branch's `.dev-loop.json`, it fetches that one branch
   (`+refs/heads/<branch>:refs/remotes/<remote>/<branch>`).
   - A failed fetch only warns, and the scripts' own fetch then stops the run.
-  - It then prefers `<remote>/<branch>`, else the local branch.
+  - `dl_load_train_config` then prefers `<remote>/<branch>`, else the local branch.
   - When the config names another remote, only `<remote>/<branch>` counts (after its own fetch). When that is
     missing, the scripts stop with a message that names it, even if a local branch exists. This is because the
     gate stacks `<remote>/<branch>`.
@@ -99,7 +99,7 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 - **Reason:** results in an output folder that ignores itself (`out/results.csv`) are not rebuildable, while a
   tool cache's files always are.
   - A separate key leaves the meaning of existing `merge.rebuildable` settings as it was.
-  - Both keys are required. Thus to remove a name from `merge.rebuildable` always keeps its files.
+  - A name must be in both keys. Thus to remove a name from `merge.rebuildable` always keeps its files.
 - **Alternatives:**
   - One list with the ancestor rule for every name (it deletes results under `build/`).
   - A fixed cache list without a key (no way to add a project's own cache).
@@ -225,8 +225,7 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   - A line is then a placeholder when it starts with one of these words (any case): `none`, `nothing`, `n/a`,
     `na`, `todo`, `tbd`, `tba`, `fixme`, `xxx`, `nil`, `null`, `no`, `empty`, `later`, `not applicable`,
     `not needed`, `none needed`, `no change(s)` or `nothing to report/add/say`.
-  - Nothing must follow the word or, after spaces, a non-word character must follow it (`:`, `(`, `,`, `;`, a
-    dash).
+  - The word is followed by nothing or, after spaces, by a non-word character (`:`, `(`, `,`, `;`, a dash).
   - So `none: no architecture change` and `No, core must ...` are not reasons. `none of the edges ...` and
     `no-op rename ...` (a hyphen right after the word joins it) are reasons.
   - HTML comment lines do not count.
@@ -334,8 +333,8 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   - Misplaced shared code is an edge into a component of the highest layer from a lower layer.
   - Run time vs code is two cards of kind `service`, `job` or `store` where one reaches the other through the
     code edges.
-  - Every threshold is "more than", except co-change ("at least" a share, over a minimum count). Misplaced,
-    runtime, reopened tickets and budgets have none: each finding counts.
+- Every threshold is "more than", except co-change ("at least" a share, over a minimum count). Misplaced,
+  runtime, reopened tickets and budgets have none: each finding counts.
 - The architect has no Write or Edit tool and writes nothing itself. Card and Architecture doc updates are a
   docs ticket that goes through the loop like any other. The architect opens issues, so the role guard maps it
   to the tester, like the doc-auditor.
@@ -345,7 +344,7 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   - Per-file line counts in the ledger (a bigger ledger for one signal).
   - The recorded `components` (stale after a card change).
   - A window of calendar time (merges per day vary).
-  - The architect edits cards on its own branch (an agent that writes, against the read-only brief).
+  - To let the architect edit cards on its own branch (an agent that writes, against the read-only brief).
 
 ## 2026-11-05 — The NUL tool pick runs once per process tree; one rule for both bash fallbacks (#27)
 
@@ -361,12 +360,13 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   working. One rule makes the components of a merge match its recorded files on a machine without jq or
   python3.
 - **Alternatives:**
-  - Callers pick before each pipeline (every new caller must remember).
+  - To let callers pick before each pipeline (every new caller must remember).
   - A cache file in the state directory (state to clean up and to invalidate).
   - To change only the words of the comment (the probe still runs per call).
   - To keep such names in the bash line form (then it lists names that the ledger lacks).
-  - Cost of the decision: one jq run each time a script that sources the library starts in a fresh
-    environment, also when it never reads NUL-separated names.
+
+Cost of the decision: one jq run each time a script that sources the library starts in a fresh environment,
+also when it never reads NUL-separated names.
 
 ## 2026-11-05 — Config-check edges (#25): keys as JSON strings, strict single documents
 
@@ -489,8 +489,8 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
       process groups, then KILL after 2 s. This fits in the gate's default 10 s grace period.
     - Under a 3 s grace, the gate may KILL the stage first and orphan the system's session. We accept this
       limit.
-    - It is red when `scenarios.run` ends, or is silent for `scenarios.run_seconds` (120), before that address
-      line.
+    - The stage is red when `scenarios.run` ends, or is silent for `scenarios.run_seconds` (120), before that
+      address line.
   - The judge:
     - It is a shell command that runs once per scenario with `DL_SCENARIO_FILE`, `DL_SCENARIO_ID`,
       `DL_SCENARIO_TARGET` in the environment.
@@ -602,8 +602,8 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
     newest entry never moves.
   - The date of an entry is the `YYYY-MM-DD` right after `## `. The archive is named from the first and last
     moved entries that have a date (`undated` when none has).
-  - Only the contiguous run of entries before the `## Standing decisions` section moves (or after it, when it
-    comes first). The oldest entries move first, until the live file is within budget. A run that cannot reach
+  - Only the contiguous run of entries before the `## Standing decisions` section (or after it, when it comes
+    first) moves. The oldest entries move first, until the live file is within budget. A run that cannot reach
     the budget moves whole, and the script says so.
   - A taken archive name gets `-2`, `-3`, .... An archive file is created with noclobber and never edited.
   - The archive holds the moved bytes only (no header), so the check is exact. The live file, with the archive
@@ -773,9 +773,9 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
     - The notes of a merged later version (live, or archived in `notes/merged/`) record this branch at exactly
       its current tip. Each ref (local, remote) is checked on its own. Ancestry cannot be used after a rebase.
   - More rules for `superseded`:
-    - The branch is kept with that reason without a record (a same-name branch of other work) or at another
-      tip (commits after the re-push). The exception is a branch that the base contains: then the older rules
-      decide as before.
+    - Without a record (a same-name branch of other work) or at another tip (commits after the re-push), the
+      branch is kept, and that is the reason given. The exception is a branch that the base contains: then the
+      older rules decide as before.
     - The check runs after the open-PR and merged checks (an open PR keeps the branch) and before the
       closed-PR check. Thus a branch whose PR `open-pr.sh` closed is deleted without `--include closed`.
     - It is deleted with `--apply` like `merged`, with the same bundle archive first. Its notes file moves to
@@ -791,8 +791,9 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
     edited).
   - To delete the old branch right after the re-push (it is lost if the new one never merges).
   - `-rN` or date suffixes (`-vN` is what was already used by hand).
-  - `merge-train.sh`'s own replay push kept its `--force-with-lease` on the gated head at the time. #57
-    superseded this: the merge now pushes a fast-forward merge commit, never forced.
+
+`merge-train.sh`'s own replay push kept its `--force-with-lease` on the gated head at the time. #57 superseded
+this: the merge now pushes a fast-forward merge commit, never forced.
 
 ## 2026-11-07 — Status and the event log (#55)
 
@@ -948,9 +949,10 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   in the words of its `detail` that contain a `/`. Quotes, brackets and trailing punctuation are stripped.
   - A word with `://` (a URL) is not a branch. A word whose last segment ends in `.<letters>` (a file name
     such as `docs/DECISIONS.md`) is not a branch. Thus when unsure, the wait holds.
-  - With the gate not running, the wait is over once one of these comes after it:
-    - a `train-ended` in the event log, of a train (its `train-started` branches) with one of the branches;
-    - a `merged` event of one of them in the event log;
+  - With the gate not running, the wait is over once one of these is recorded:
+    - a later `train-ended` in the event log, of a train (its `train-started` branches) with one of the
+      branches;
+    - a later `merged` event of one of them in the event log;
     - a ledger entry of one of them with a `merged_at` at or after the wait's time.
   - A wait that names no branch (`agents for #11 #12`, `waiting-review`) holds until the orchestrator's next
     event. That event replaces it as the last event anyway.
@@ -1068,8 +1070,8 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 - **Reason:** the issue asks for a selector without a change to what the suite tests. To wrap each of the 4800
   lines' sections in a function would touch every section and conflict with every open branch that appends
   one.
-  - The selector runs a section with what it needs. It does not fail, and it does not document that the
-    section cannot run alone. Thus it stays usable for every section.
+  - It runs the section with what it needs, instead of failing or documenting that it cannot run alone. Thus
+    the selector stays usable for every section.
 - **Alternatives:**
   - To split the suite into one file per section (a large move, the same state problem).
   - To always run every earlier section (correct, but as slow as the full run for late sections).
@@ -1085,7 +1087,7 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 
 - **Decision:** the suites end through `dl_suite_end` (`scripts/lib/workdirs.sh`). It removes the work dir
   only on a green run.
-  - It also removes it only when both of these are true:
+  - It also requires both of these:
     - It is a real directory that the user owns, directly in `TMPDIR` (compared with symlinks resolved).
     - Its name is `dev-loop-smoke.` or `dev-loop-identity.` plus six letters or digits.
   - The gate learns red work dirs only from its own check logs (`(work dir PATH)`). It records them in
@@ -1443,7 +1445,7 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   - Only a merge with conflicts takes `git merge-file --diff3`. The diff3 style keeps each conflict hunk
     whole: git does not refine it the way it refines `merge=union` hunks.
   - Such a merge is resolved only when every conflict hunk's base part is empty (both sides only added lines).
-    The result is ours (in a rebase: the base), then theirs (the branch).
+    Each conflict hunk then becomes ours (in a rebase: the base), then theirs (the branch).
   - A hunk with a base part is a conflict (exit 1). There, a side changed or deleted existing lines: an
     amended entry next to a prepended one, a delete against a modify, overlapping edits. To keep both parts
     would bring back lines that one side removed, or keep an old and an amended line side by side.
