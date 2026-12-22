@@ -7368,4 +7368,12 @@ FAKE_GH_FAIL_ISSUE=1 wissue "2026-12-30 12:00"
 expect "overdue issue: a failed create exits 2, not 1" 2 $?
 export FAKE_GH_DIR="$work/gh"
 cd "$work/project" || exit 1
+
+# 36. doctor outside a git repository (#129): it says what to do, also for a new project, and exits 1.
+mkdir -p "$work/no-repo"
+out=$(cd "$work/no-repo" && GIT_CEILING_DIRECTORIES="$work" "$plugin/scripts/doctor.sh" 2>&1)
+expect "doctor outside a git repository exits 1" 1 $?
+expect "doctor outside a git repository says what to do, also for a new project" \
+  "MISSING a git repository (run inside the project; for a new project, create the repository and its GitHub remote, then run the setup skill)" \
+  "$(echo "$out" | grep -F 'a git repository')"
 dl_suite_end smoke "$work" "$passed" "$failed"
