@@ -16,6 +16,9 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     `docs/architecture.md`, `docs/scenarios.md` and `docs/identities.md`.
   - Commands for a terminal use `<plugin>`, the folder of the installed plugin. `${CLAUDE_PLUGIN_ROOT}` is
     empty in a terminal.
+- The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
+  gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
+  skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.
 
 ## 0.10.0 — 2026-11-22
 
