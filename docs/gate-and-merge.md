@@ -90,6 +90,32 @@ branch.
 other branches merge, the implementer rebases the branch and publishes it as `<branch>-v2` with `repush.sh`.
 The loop never force-pushes.
 
+### The gate worktree
+
+The gate and the merge work in one worktree, `gate_worktree`. They abort a rebase and check out other commits there.
+Thus both scripts refuse a worktree that is not the gate's own. They stop with exit 2 before their first change, and
+the message names the path and the cause:
+
+- It is the main worktree of the repository, or a directory in it.
+- It is on a branch that is not `train-*` or `replay-*`.
+- It has an unfinished rebase of a different branch, or of a detached HEAD.
+- It has an unfinished `git am`, or a rebase for which git recorded no branch.
+- It has an unfinished merge, cherry-pick, revert or bisect.
+
+Set `gate_worktree` to a path that only the gate uses, or remove the key to use the default. If the worktree is the
+gate's, someone worked in it: end that work, then run `git checkout --detach` there.
+
+After a crash or a kill, the scripts take back the gate's own worktree, also in the middle of a rebase that this
+version started. With `rebase.backend=apply`, a killed gate of version 0.11.0 or earlier can leave a rebase of an
+unknown branch, which the scripts refuse. Do these steps in the gate worktree:
+
+1. Make sure that this is not the work of a person.
+2. Run `git rebase --quit`. For this state, `git rebase --abort` and `git checkout --detach` do not help.
+3. Run `git status`, and restore the files that the rebase left changed.
+
+A detached worktree without unfinished work looks the same as the gate's own. The scripts accept it, so never give the
+gate the path of such a worktree.
+
 ### Changes in merge commits
 
 The gate replays the commits of a branch with `git rebase`, which leaves out merge commits. A merge commit can
@@ -121,7 +147,8 @@ More facts:
   different machine, or without this file, such a commit can stop the train.
 - The gate makes the merges in a temporary worktree, `dev-loop-merge.*` in `TMPDIR`. It makes one only when a branch
   has a merge commit to check, and removes it before the checks or when the gate stops. After `kill -9` it can stay:
-  delete the directory. git then removes the entry itself (`git worktree prune`, which `git gc` also runs).
+  delete the directory. git then removes the entry itself (`git worktree prune`, which `git gc` also runs). The hooks
+  of the repository do not run in this worktree.
 - git can fail to make the merge for a different reason, for example a full disk. The gate then ends with exit 2 and
   prints the error of git. The branch does not need a rebase.
 - The train also stops when a later commit of the branch removed the change again.

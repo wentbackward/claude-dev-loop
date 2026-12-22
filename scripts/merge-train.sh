@@ -47,6 +47,7 @@ dl_load_train_config --recorded "$1"
 command -v gh >/dev/null 2>&1 || dl_die "gh (GitHub CLI) is not installed"
 gate=$(dl_gate_dir)
 [ -d "$gate" ] || dl_die "no gate worktree at $gate (run gate-train.sh first)"
+dl_check_gate_worktree "$gate"
 train_file=$(dl_train_file)
 delete_branch=$(cfg merge.delete_branch true)
 delete_local=$(cfg merge.delete_local true)
@@ -92,6 +93,7 @@ for branch in "$@"; do
   fi
 done
 
+git -C "$gate" rebase --abort >/dev/null 2>&1 # a replay that a killed run left, else each replay below fails
 previous=$(awk '$4 == "merged" {b = $1} END {print b}' "$train_file")
 for branch in "$@"; do
   read -r _ source_head gated _ tested_head pushing <<<"$(awk -v b="$branch" '$1 == b' "$train_file")"
@@ -115,7 +117,7 @@ for branch in "$@"; do
     from="train-$previous"
   fi
   git checkout -q -B "replay-$branch" "train-$branch"
-  if ! dl_git_union rebase -q --onto "$DL_REMOTE/$DL_BASE" "$from" "replay-$branch" >/dev/null 2>&1; then
+  if ! dl_git_union rebase -q --merge --onto "$DL_REMOTE/$DL_BASE" "$from" "replay-$branch" >/dev/null 2>&1; then
     dl_conflict_files "MERGE"
     git rebase --abort >/dev/null 2>&1
     git checkout -q --detach "$DL_REMOTE/$DL_BASE"

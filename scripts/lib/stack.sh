@@ -40,11 +40,12 @@ dl_report_replay() {
 }
 
 # dl_make_merge_worktree COMMIT: make the temporary worktree of this gate run (DL_MERGE_WORKTREE/tree), one time.
-# Merges go there and never into the gate worktree, which can hold work that is not committed.
+# Merges go there and never into the gate worktree, which can hold work that is not committed. The hooks of the
+# repository do not run there: they can need a checkout that is set up, and their failure would end the gate.
 dl_make_merge_worktree() {
   [ -z "$DL_MERGE_WORKTREE" ] || return 0
   DL_MERGE_WORKTREE=$(mktemp -d "${TMPDIR:-/tmp}/dev-loop-merge.XXXXXX") || dl_die "cannot make a temporary directory"
-  git worktree add -q --detach "$DL_MERGE_WORKTREE/tree" "$1" >/dev/null || dl_die "cannot make a temporary worktree"
+  git -c core.hooksPath=/dev/null worktree add -q --detach "$DL_MERGE_WORKTREE/tree" "$1" >/dev/null || dl_die "cannot make a temporary worktree"
 }
 
 # dl_remove_merge_worktree: remove the temporary worktree and its entry in git, when this run made one. The second
@@ -62,8 +63,9 @@ dl_remove_merge_worktree() {
 dl_merge_tree() {
   local commit=$1 tree="$DL_MERGE_WORKTREE/tree" out rc=2
   shift
-  if out=$(git -C "$tree" checkout -q --force --detach "$commit" 2>&1); then
-    if out=$(git -C "$tree" merge --no-ff --no-commit --no-verify-signatures --allow-unrelated-histories "$@" 2>&1); then
+  if out=$(git -C "$tree" -c core.hooksPath=/dev/null checkout -q --force --detach "$commit" 2>&1); then
+    if out=$(git -C "$tree" -c core.hooksPath=/dev/null merge --no-ff --no-commit --no-verify-signatures \
+      --allow-unrelated-histories "$@" 2>&1); then
       out=$(git -C "$tree" write-tree 2>&1) && rc=0
     elif [ -n "$(git -C "$tree" ls-files --unmerged)" ] ||
       git -C "$tree" rev-parse -q --verify MERGE_HEAD >/dev/null; then

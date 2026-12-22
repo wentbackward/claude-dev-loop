@@ -49,7 +49,7 @@ last 10 minutes: try again later. Never use `git worktree remove --force`.
 | exit | meaning | what to do |
 |------|---------|------------|
 | 0 | all merged | Read any "kept local" lines, comment on the issues, start the next tickets. |
-| 2 | usage or configuration error, or a failed git step | Read the message. It names the cause: for example no branch given, no `gh`, no gate worktree, or a failed `git fetch`. Correct it. Then run the script again with the branches not merged yet. |
+| 2 | usage or configuration error, or a failed git step | Read the message. It names the cause: for example no branch given, no `gh`, no gate worktree, a `gate_worktree` that is not the gate's own (do not end the work in it: correct the path), or a failed `git fetch`. Correct it. Then run the script again with the branches not merged yet. |
 | 3 | replay conflict (see "Exit 3" below) | The base changed under the train. Have the implementer rebase the branch and publish it with `repush.sh <branch>` (never a force push). Review the change. Gate the `<branch>-vN` that it reports. |
 | 4 | tree differs from the gated one | The base moved since the gate. Gate the remaining branches again. |
 | 5 | notes file missing, and the branch has no PR | Write it (ask the implementer), then run the script again. |

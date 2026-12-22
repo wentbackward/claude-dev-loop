@@ -8172,7 +8172,8 @@ rmdir "$dfile"
 # 40. Changes in merge commits (#159): the replay leaves out merge commits, so the train stops at a merge commit
 # that has a change of its own, and names it. A merge that git can make again without help replays as before,
 # also a merge commit that merge-train.sh recorded. The gate makes the merges in a temporary worktree of its own,
-# so work in its worktree stays. A file in the way of a checkout is an error, not a green train.
+# so work in its worktree stays. A file in the way of a checkout is an error, not a green train. The gate and the
+# merge refuse a gate_worktree that is not their own, before their first change (#166).
 mwork="$work/mergecommits"
 git init -q --bare "$mwork/origin.git"
 git clone -q "$mwork/origin.git" "$mwork/mergeproj" 2>/dev/null
@@ -8183,9 +8184,15 @@ git add . && git commit -q -m "chore: start" && git push -q -u origin main
 mstart=$(git rev-parse HEAD)
 export FAKE_GH_DIR="$mwork/gh"
 mkdir "$mwork/tmp"
-# In a temporary worktree of the gate, this hook logs the path and, when $mwork/kill exists, stops the gate.
-printf '#!/bin/sh\ncase $(pwd -P) in */dev-loop-merge.*) pwd -P >>"%s/made" ;; *) exit 0 ;; esac\n[ ! -e "%s/kill" ] || kill -TERM "$(cut -d" " -f1 "%s")"\n' \
-  "$mwork" "$mwork" "$("$plugin/scripts/paths.sh" state)/train-running.txt" >.git/hooks/post-checkout
+# In a temporary worktree of the gate, this filter logs the path and, when $mwork/kill exists, stops the gate. In
+# another worktree, in the middle of a rebase, it logs the branch that git recorded for the rebase.
+printf '#!/bin/sh\ncat\ncase $(pwd -P) in */dev-loop-merge.*) pwd -P >>"%s/made" ;;\n*) cat "$(git rev-parse --git-path rebase-merge/head-name)" >>"%s/replays" 2>/dev/null; exit 0 ;; esac\n[ ! -e "%s/kill" ] || kill -TERM "$(cut -d" " -f1 "%s")"\n' \
+  "$mwork" "$mwork" "$mwork" "$("$plugin/scripts/paths.sh" state)/train-running.txt" >"$mwork/watch"
+git config filter.watch.smudge "sh '$mwork/watch'"
+mkdir -p .git/info && echo 'code.txt filter=watch' >>.git/info/attributes && echo .trees >>.git/info/exclude
+git config rebase.backend apply # it records the branch only when the rebase stops
+# This hook of the project needs a checkout that is set up: it fails in the temporary worktree, without a message.
+printf '#!/bin/sh\ncase $(pwd -P) in */dev-loop-merge.*) exit 1 ;; esac\n' >.git/hooks/post-checkout
 chmod +x .git/hooks/post-checkout
 mgate() { TMPDIR="$mwork/tmp" "$plugin/scripts/gate-train.sh" "$@" 2>&1; }
 # mtemporary: how many temporary worktrees the last gate made, and what is left of them on disk and in git.
@@ -8214,7 +8221,7 @@ mbranch feat/clean 's/^end$/end of clean/'
 git merge -q --no-edit origin/main && git merge -q --no-edit side/a side/b >/dev/null 2>&1 && git push -q origin feat/clean
 git config merge.verifySignatures true
 out=$(mgate feat/clean)
-expect "merge commits: clean merges of the base and of two branches at once replay, also with merge.verifySignatures" \
+expect "merge commits: clean merges of the base and of two branches at once replay, also with merge.verifySignatures and a hook that fails" \
   "0|TRAIN GREEN|2|$(git rev-parse 'feat/clean^{tree}')" \
   "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges origin/main..feat/clean)|$(git rev-parse 'train-feat/clean^{tree}')"
 git config --unset merge.verifySignatures
@@ -8249,19 +8256,103 @@ expect "merge commits: a file in the way of the checkout stops the gate with the
   "$?|$(echo "$out" | grep -qw 'a\.txt' && echo yes)|$(echo "$out" | grep -cE 'TRAIN GREEN|rebase conflict')|$(cat "$mgatedir/a.txt")"
 rm "$mgatedir/a.txt"
 
-# Work that is not committed: an edit in the gate worktree, then gate_worktree names the worktree of a person.
+# Work that is not committed: an edit in the gate worktree.
 echo "by hand" >>"$mgatedir/code.txt"
 mgate feat/clean >/dev/null
 expect "merge commits: an edit by hand in the gate worktree stays" "by hand" "$(tail -n 1 "$mgatedir/code.txt")"
 git -C "$mgatedir" checkout -q -- code.txt
-git worktree add -q -b person "$mwork/person" origin/main
-git -C "$mwork/person" merge -q --no-commit --no-ff side/a >/dev/null 2>&1
-echo "by a person" >>"$mwork/person/code.txt"
-printf '{"base_branch": "main", "checks": ["true"], "gate_worktree": "%s"}\n' "$mwork/person" >"$mwork/person.json"
-before=$(cat "$mwork/person/code.txt" "$mwork/person/a.txt")
-DEV_LOOP_CONFIG="$mwork/person.json" mgate feat/clean >/dev/null
-expect "merge commits: an unfinished merge and an edit in the worktree of a person stay" "$before" \
-  "$(cat "$mwork/person/code.txt" "$mwork/person/a.txt")"
+
+# gate_worktree names a worktree that is not the gate's own, while the green train of feat/clean waits to merge.
+mgate feat/clean >/dev/null
+mperson="$mwork/a person"
+mconfig() { # mconfig KEY PATH: a config that gives the gate worktree this place
+  printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}], "%s": "%s"}\n' \
+    "$1" "$2" >"$mwork/config.json"
+}
+mstate() { # mstate DIR: what both scripts must not change: HEAD and the unfinished work in DIR, and the green train
+  git -C "$1" status
+  git -C "$1" rev-parse HEAD
+  git -C "$1" diff HEAD
+  cat "$("$plugin/scripts/paths.sh" state)/train-green.txt"
+}
+mrefuses() { # mrefuses DESCRIPTION DIR TEXT: both scripts exit with 2 and one line with DIR and TEXT, and change nothing
+  local before after result
+  mconfig gate_worktree "$2"
+  before=$(mstate "$2")
+  out=$(DEV_LOOP_CONFIG="$mwork/config.json" mgate feat/clean)
+  result="$? $(echo "$out" | grep -F "$2" | grep -cF "$3")"
+  out=$(DEV_LOOP_CONFIG="$mwork/config.json" "$plugin/scripts/merge-train.sh" feat/clean 2>&1)
+  result+="|$? $(echo "$out" | grep -F "$2" | grep -cF "$3")"
+  after=$(mstate "$2")
+  [ "$before" = "$after" ] || result+="|changed to: $after"
+  [ -s "$("$plugin/scripts/paths.sh" state)/train-green.txt" ] || result+="|no green train"
+  expect "gate worktree: $1 is refused and stays" "2 1|2 1" "$result"
+}
+mreset() { # mreset CHECKOUT_ARGS...: end the unfinished work of the person, then check this out
+  git -C "$mperson" rebase --abort >/dev/null 2>&1
+  git -C "$mperson" am --quit >/dev/null 2>&1
+  git -C "$mperson" cherry-pick --quit >/dev/null 2>&1
+  git -C "$mperson" reset -q --hard &&git -C "$mperson" checkout -q "$@"
+}
+git worktree add -q -b person "$mperson" origin/main
+mrefuses "a worktree on another branch" "$mperson" "branch person"
+for args in "-B person" --detach; do
+  text="unfinished merge"
+  [ "$args" = --detach ] || text="branch person"
+  # shellcheck disable=SC2086  # separate arguments
+  mreset $args origin/main
+  git -C "$mperson" merge -q --no-commit --no-ff side/a >/dev/null 2>&1
+  echo "by a person" >>"$mperson/code.txt"
+  mrefuses "an unfinished merge ($args)" "$mperson" "$text"
+  # shellcheck disable=SC2086
+  mreset $args feat/solved
+  git -C "$mperson" rebase -q origin/main >/dev/null 2>&1
+  echo "by a person" >>"$mperson/code.txt"
+  mrefuses "an unfinished rebase ($args)" "$mperson" "unfinished rebase"
+done
+mreset --detach origin/main
+git -C "$mperson" cherry-pick feat/solved^1 side/a >/dev/null 2>&1
+mrefuses "a cherry-pick with a conflict" "$mperson" "unfinished cherry-pick."
+git -C "$mperson" commit -q -am "picked by a person"
+mrefuses "a cherry-pick between two commits" "$mperson" "unfinished cherry-pick or revert."
+mreset --detach feat/solved^1
+git -C "$mperson" revert --no-edit origin/main >/dev/null 2>&1
+mrefuses "a revert with a conflict" "$mperson" "unfinished revert."
+mreset --detach origin/main
+git format-patch -1 --stdout feat/solved^1 >"$mwork/patch"
+git -C "$mperson" am "$mwork/patch" >/dev/null 2>&1
+mrefuses "a git am that failed" "$mperson" "unknown branch"
+mreset --detach origin/main
+git -C "$mperson" bisect start -q origin/main "$mstart" >/dev/null 2>&1
+mrefuses "a bisect" "$mperson" "unfinished bisect"
+git checkout -q --detach
+mrefuses "the main worktree, also with a detached HEAD," "$PWD" "main worktree"
+git checkout -q main
+
+# The usual places of the gate worktree: the first run makes it, the second run uses it again.
+mkdir "$mwork/real" && ln -s "$mwork/real" "$mwork/link"
+for place in "gate_worktree $mwork/link/my gate" "worktrees_dir .trees"; do
+  mconfig "${place%% *}" "${place#* }"
+  runs=""
+  for _ in 1 2; do runs+="$(DEV_LOOP_CONFIG="$mwork/config.json" mgate feat/clean | tail -n 1)|"; done
+  expect "gate worktree: made by the first run and used by the second (${place%% *})" "TRAIN GREEN|TRAIN GREEN|" "$runs"
+done
+[ -e "$mwork/real/my gate/code.txt" ] && [ -e .trees/gate/code.txt ] &&
+  pass "gate worktree: it is where the config puts it" || fail "gate worktree: not where the config puts it"
+
+# A train that was killed in the middle of a rebase (HEAD is detached then), or on its train branch.
+minterrupt() { # minterrupt BRANCH [GIT_OPTION...]: leave a rebase of BRANCH with a conflict in the gate worktree; prints 1
+  local branch=$1
+  shift
+  git -C "$mgatedir" checkout -q -B "$branch" feat/solved
+  git -C "$mgatedir" "$@" rebase -q origin/main >/dev/null 2>&1
+  git -C "$mgatedir" symbolic-ref -q HEAD || git -C "$mgatedir" status | grep -c "rebasing branch '$branch'"
+}
+expect "gate worktree: the gate takes back its own, stopped in the middle of a rebase" "1 TRAIN GREEN" \
+  "$(minterrupt train-feat/solved -c rebase.backend=merge) $(mgate feat/clean | tail -n 1)"
+git -C "$mgatedir" checkout -q train-feat/clean
+expect "gate worktree: the gate takes back its own, stopped on a train branch" "TRAIN GREEN" \
+  "$(mgate feat/clean | tail -n 1)"
 
 # merge-train.sh pushed its merge commit to the upper branch and stopped; the base moves, and the gate runs again.
 mbranch feat/lower 's/^6$/lower/' && git push -q origin feat/lower
@@ -8276,6 +8367,13 @@ out=$(mgate feat/upper)
 expect "merge commits: a stacked branch with the merge commit of merge-train.sh gates again" \
   "0|TRAIN GREEN|1|upper" "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges \
     origin/main..origin/feat/upper)|$(git show train-feat/upper:code.txt | sed -n 7p)"
+stopped=$(minterrupt replay-feat/upper -c rebase.backend=apply)
+out=$("$plugin/scripts/merge-train.sh" feat/upper 2>&1)
+expect "gate worktree: the merge takes back its own, stopped in the middle of a replay" "1|0|1" \
+  "$stopped|$?|$(echo "$out" | grep -c '^merged feat/upper ')"
+expect "gate worktree: git records the branch during each replay, so a kill there leaves a known rebase" \
+  "refs/heads/replay-feat/upper refs/heads/train-feat/clean" \
+  "$(sort -u "$mwork/replays" | grep -xE 'refs/heads/(train-feat/clean|replay-feat/upper)' | paste -sd' ' -)"
 export FAKE_GH_DIR="$work/gh"
 
 
