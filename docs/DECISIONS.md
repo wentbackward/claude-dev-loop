@@ -2109,10 +2109,15 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - Component cards still describe only code that exists. An agreed design is in the entry, or in the planned section
     of the Architecture doc.
   - A new PRD goes to `docs/SPEC.md`, a location that `setup` already looks at.
+  - The entry keeps apart what the user decided and the defaults that the user accepted. The PRD has only what the user
+    said or decided.
+  - A small project gets at most two rounds of questions before the approval. The options and the tools are not a round.
   - When no user can answer, the skill gives its summary and its questions, and writes nothing.
   - The options of an existing project that need the user again (docs of existing code, the component map, the mode) stay
-    in the `setup` skill.
+    in the `setup` skill. The entry names the setup step.
 - **Reason:**
+  - In a trial with a small PRD, the first version asked 13 questions in 7 rounds, and the user ended with "you decide".
+    Its own choices, such as the algorithm, then looked like decisions of the user.
   - A partial `.dev-loop.json` before `setup` turns on the hooks, also the stop gate, before the tools exist. One file
     that each project has anyway also works without a git repository.
   - The loop can run in another session at the same time. Tickets are the place where both sessions look, and each
