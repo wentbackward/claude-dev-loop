@@ -387,11 +387,12 @@ IFS=: read -r -a path_dirs <<<"$PATH"
 for dir in "${path_dirs[@]}"; do
   [ -d "$dir" ] && find "$dir" -mindepth 1 -maxdepth 1 ! -name flock -exec ln -s {} "$work/noflock/" \; 2>/dev/null
 done
-# noflock_heavy LOCK_DIR: "<status>|<output>" of heavy.sh without flock; a run that hangs is killed after 20 s
-# (status 137), so that an endless wait fails here.
+# noflock_heavy LOCK_DIR [PID_FILE]: "<status>|<output>" of heavy.sh without flock; a run that hangs is killed
+# after 20 s (status 137), so that an endless wait fails here. The number of its process goes to PID_FILE first.
 noflock_heavy() {
   local pid tries=0
-  PATH="$work/noflock" DEV_LOOP_LOCK_DIR="$1" "$plugin/scripts/heavy.sh" echo RAN >"$work/noflock.out" 2>"$work/noflock.err" &
+  PATH="$work/noflock" DEV_LOOP_LOCK_DIR="$1" bash -c '[ -z "$1" ] || echo $$ >"$1"; exec "$2" echo RAN' _ \
+    "${2:-}" "$plugin/scripts/heavy.sh" >"$work/noflock.out" 2>"$work/noflock.err" &
   pid=$!
   while kill -0 "$pid" 2>/dev/null && [ "$tries" -lt 100 ]; do
     sleep 0.2
@@ -412,6 +413,69 @@ else
   grep -qF "cannot write to $work/noflock-bad" "$work/noflock.err" && pass "heavy.sh without flock names the lock directory" ||
     fail "heavy.sh without flock does not name the lock directory: $(cat "$work/noflock.err")"
 fi
+# The slot lock without flock (#163). Its owner is the process whose number is in slot<n>.d/pid.
+sleep 0 &
+dead_pid=$!
+wait "$dead_pid"
+# Some mkdir programs give exit status 0 to two processes for one new directory; this one always does.
+mkdir "$work/fake-mkdir"
+printf '#!/bin/sh\nexec "%s" -p "$@"\n' "$(command -v mkdir)" >"$work/fake-mkdir/mkdir"
+chmod +x "$work/fake-mkdir/mkdir"
+# The jobs start with a dead lock, so they also compete to remove it.
+mkdir -p "$work/noflock-race/slot1.d"
+echo "$dead_pid" >"$work/noflock-race/slot1.d/pid"
+race_pids=""
+for n in 1 2 3 4 5 6; do
+  PATH="$work/fake-mkdir:$work/noflock" DEV_LOOP_LOCK_DIR="$work/noflock-race" DEV_LOOP_HEAVY_SLOTS=1 \
+    "$plugin/scripts/heavy.sh" bash -c 'cd "$SMOKE_WORK" && { (set -C; : >race.busy) 2>/dev/null || echo double; }
+      sleep 0.3; rm -f race.busy; echo ran' >>"$work/race.out" 2>/dev/null &
+  race_pids="$race_pids $!"
+done
+# shellcheck disable=SC2086  # a list of process numbers
+wait $race_pids
+expect "heavy.sh without flock never gives one slot to two jobs, also when mkdir succeeds for both" "6 ran, 0 double" \
+  "$(grep -c ran "$work/race.out") ran, $(grep -c double "$work/race.out") double"
+# What a crash can leave does not keep the slot.
+for state in "a dead owner" "a dead owner and a dead remover" "an owner that wrote no number" "no owner file" \
+  "an owner with the number of the new process"; do
+  slot_dir="$work/noflock-crash/slot1.d"
+  rm -rf "$work/noflock-crash"
+  mkdir -p "$slot_dir"
+  own_pid=""
+  case "$state" in
+    "a dead owner") echo "$dead_pid" >"$slot_dir/pid" ;;
+    *remover) echo "$dead_pid" | tee "$slot_dir/pid" >"$slot_dir/pid.stale" ;;
+    *"no number") touch -t 202001010000 "$slot_dir/pid" ;;
+    *"new process") own_pid="$slot_dir/pid" ;;
+  esac
+  expect "heavy.sh without flock frees a slot after a crash that left $state" "0|RAN" \
+    "$(DEV_LOOP_HEAVY_SLOTS=1 noflock_heavy "$work/noflock-crash" "$own_pid")"
+done
+# A lock that another process takes after heavy.sh read the dead owner stays. This cat makes that happen: after
+# its first read of the owner file, it writes the number of a live process there.
+mkdir -p "$work/fake-cat" "$work/noflock-new/slot1.d"
+echo "$dead_pid" >"$work/noflock-new/slot1.d/pid"
+sleep 30 &
+live_pid=$!
+cat >"$work/fake-cat/cat" <<CAT
+#!/bin/sh
+"$(command -v cat)" "\$@" || exit
+case "\$*" in *slot1.d/pid) [ -e "$work/cat.done" ] || { : >"$work/cat.done"; echo $live_pid >"$work/noflock-new/slot1.d/pid"; } ;; esac
+CAT
+chmod +x "$work/fake-cat/cat"
+PATH="$work/fake-cat:$work/noflock" DEV_LOOP_LOCK_DIR="$work/noflock-new" DEV_LOOP_HEAVY_SLOTS=1 \
+  "$plugin/scripts/heavy.sh" echo RAN >"$work/new.out" 2>/dev/null &
+waiter=$!
+sleep 3
+expect "heavy.sh without flock does not remove the new lock of another process" "$live_pid|" \
+  "$(cat "$work/noflock-new/slot1.d/pid" 2>/dev/null)|$(cat "$work/new.out")"
+kill -KILL "$live_pid"
+wait "$live_pid" 2>/dev/null
+tries=0
+while kill -0 "$waiter" 2>/dev/null && [ "$tries" -lt 50 ]; do sleep 0.2; tries=$((tries + 1)); done
+kill -KILL "$waiter" 2>/dev/null
+wait "$waiter" 2>/dev/null
+expect "a job that waits without flock gets the slot after its owner is killed" "RAN" "$(cat "$work/new.out")"
 
 # 4. gate-train.sh stacks two branches (the second built on the first) and runs the checks once.
 git checkout -q -b feat/1-first
