@@ -4138,20 +4138,34 @@ cp "$mwork/before.json" "$mwork/project/.claude/settings.json"
 mperm --apply >/dev/null
 
 # The decision for each command under the merged rules: the loop's commands are allowed, the dangerous ones
-# are denied or ask (in every mode, bypass included), and the rest is at least not allowed (it prompts in the
-# default mode).
-# mstrict LABEL COMMAND...: each COMMAND is denied or asks.
+# are denied, ask or are refused by the git guard (in every mode, bypass included), and the rest is at least not
+# allowed (it prompts in the default mode).
+# mguard COMMAND: the exit status of the git guard for COMMAND of the main session in the project (2: refused).
+mguard() {
+  python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Bash", "cwd": sys.argv[1],
+    "tool_input": {"command": sys.argv[2]}}))' "$mwork/project" "$1" |
+    HOME="$mwork/home" CLAUDE_PROJECT_DIR="$mwork/project" DEV_LOOP_CONFIG="$mwork/config.json" \
+      "$plugin/hooks/guard-role.sh" 2>/dev/null
+  echo $?
+}
+# mstrict LABEL COMMAND...: each COMMAND is denied, asks or is refused by the guard.
 mstrict() {
   local label=$1 cmd decision
   shift
   for cmd in "$@"; do
     decision=$(mdecide "$cmd")
-    case $decision in deny | ask) pass "perm: \"$cmd\" is $decision$label" ;; *) fail "perm: \"$cmd\" is $decision$label" ;; esac
+    case $decision in allow | none) [ "$(mguard "$cmd")" = 2 ] && decision=refused ;; esac
+    case $decision in
+      deny | ask | refused) pass "perm: \"$cmd\" is $decision$label" ;;
+      *) fail "perm: \"$cmd\" is $decision$label" ;;
+    esac
   done
 }
 for cmd in "git fetch origin" "git fetch" "git fetch origin main" "git fetch -q --prune origin" "git log --oneline" \
   "git diff --stat" "git status" "git push -u origin HEAD" "git rebase origin/main" "git rebase --continue" \
   "git rebase --abort" "git rebase --skip" \
+  "git merge --ff-only origin/main" "git tag -l" "git tag -l v1*" "git tag --list" "gh release list --limit 3" \
+  "gh release view v1.0" \
   "git worktree add ../p-54 -b feat/54-x origin/main" "gh issue view 54" "gh issue create --title x --body y" \
   "gh pr create --title x --body-file n.md" "gh pr comment 3 --body ok" "gh pr list" "make lint" "make check" \
   "$mroot/scripts/gate-train.sh feat/1-a feat/2-b" "$mroot/scripts/doctor.sh" "$mroot/scripts/cleanup.sh" \
@@ -4167,9 +4181,11 @@ mstrict "" "git push --force origin feat/1-a" "git push -f origin feat/1-a" "git
   "git push -u origin feat/x:refs/heads/main" "git push -u origin feat/x:main -q" "git push origin HEAD:refs/heads/main" \
   "git push -u origin main" "git push origin main --quiet" "git push -u origin feat/a :feat/b" \
   "git push origin --delete feat/b" "git push origin -d feat/b" "git push --mirror origin" "git push --all origin" \
-  "git tag v1.0" "git tag -a v1 -m x" "gh release create v1.0" "gh repo delete o/r --yes" "gh pr merge --admin 3" \
+  "git tag v1.0" "git tag -a v1 -m x" "git tag -s 1.0 -m x" "git tag -f v1.0" "git tag -d v1.0" "git tag --delete v1.0" \
+  "git push origin refs/tags/v1.0" "gh release create v1.0" "gh release edit v1.0 --draft" "gh release delete v1.0 --yes" \
+  "gh release delete-asset v1.0 a.zip" "gh release upload v1.0 a.zip" "gh repo delete o/r --yes" "gh pr merge --admin 3" \
   "gh pr merge 3 --squash --admin" "$mroot/scripts/as-role.sh implementer git push --force" \
-  "$mroot/scripts/as-role.sh implementer git push origin HEAD:main" "$mroot/scripts/heavy.sh gh release create v1" \
+  "$mroot/scripts/as-role.sh implementer git push origin HEAD:main" \
   "$mroot/scripts/heavy.sh git push origin HEAD:refs/heads/main" "$mroot/scripts/cleanup.sh --apply --include closed" \
   "git worktree remove --force ../p-54" "git worktree remove -f ../p-54" "git worktree remove -f -f ../p-54" \
   "git -C . worktree remove --force ../p-54" "git rebase --exec 'make test' origin/main" "git rebase -x 'rm -rf x' main" \
@@ -4177,6 +4193,7 @@ mstrict "" "git push --force origin feat/1-a" "git push -f origin feat/1-a" "git
   "git -c core.sshCommand=x fetch origin" "git -c protocol.ext.allow=always pull origin"
 for cmd in "git push origin v1.0" "git push -u origin feat/1-a" "git push -u origin feat/1-a main" \
   "git rebase main" "git rebase --onto origin/main feat/1-a main" "git rebase origin/main main" \
+  "git merge --ff-only feat/1-a" "$mroot/scripts/heavy.sh gh release create v1" \
   "$mroot/scripts/heavy.sh rm -rf build" "$mroot/scripts/as-role.sh orchestrator gh api -X DELETE x"; do
   decision=$(mdecide "$cmd")
   case $decision in deny | ask | none) pass "perm: \"$cmd\" is not allowed ($decision)" ;; *) fail "perm: \"$cmd\" is $decision" ;; esac
@@ -4194,6 +4211,156 @@ settings["permissions"]["ask"].remove("Bash(git fetch *:**)")
 json.dump(settings, open(sys.argv[1], "w"))' "$mwork/project/.claude/settings.json"
 expect "perm: a project with the older rules gets only the new fetch rule" \
   ".claude/settings.json: + ask Bash(git fetch *:**)|permissions: added 1 rules" "$(mperm --apply | paste -sd'|' -)"
+# A command that only writes text about git asks nothing.
+expect "perm: a here-document that names pushes, tags and releases does not ask" none \
+  "$(mdecide "cat >notes.md <<'EOF'
+Run git push origin main --tags, then git tag v1.0 and gh release create v1.0.
+EOF")"
+
+# The rules follow the mode. mfactory MEMBERS: the project config with these members added.
+mfactory() {
+  printf '{"base_branch": "main", "fast_check": "make lint", "checks": ["make check"]%s}\n' "${1:+, $1}" \
+    >"$mwork/config.json"
+}
+mshared="$mwork/project/.claude/settings.json"
+mlocal="$mwork/project/.claude/settings.local.json"
+# masks FILE: the ask rules of FILE on one line.
+masks() { mrules "$1" ask | paste -sd'|' -; }
+# mset_asks FILE JSON: make JSON the ask list of FILE.
+mset_asks() {
+  python3 -I -c 'import json, sys
+settings = json.load(open(sys.argv[1]))
+settings["permissions"]["ask"] = json.loads(sys.argv[2])
+json.dump(settings, open(sys.argv[1], "w"))' "$1" "$2"
+}
+mcleanup="Bash($mscripts/cleanup.sh *--apply*)"
+# The 26 shared ask rules that 0.11.0 wrote, between two rules of the owner.
+mold_asks='["Bash(git push origin main)", "Bash(git tag *)", "Bash(*gh release *)", "Bash(*git*push*--tags*)",
+  "Bash(*git*push*--follow-tags*)", "Bash(*git*push*refs/*)", "Bash(*git*push*--mirror*)", "Bash(*git*push*--all*)",
+  "Bash(*git*push*--delete*)", "Bash(*git*push* -d *)", "Bash(*git*push* -d)", "Bash(*git*worktree*remove*--force*)",
+  "Bash(*git*worktree*remove* -f*)", "Bash(*git*rebase*--exec*)", "Bash(*git*rebase* -x*)",
+  "Bash(*git*fetch*--upload-pack*)", "Bash(*git*pull*--upload-pack*)", "Bash(*git* -c *fetch*)", "Bash(*git* -c *pull*)",
+  "Bash(*git*push* main)", "Bash(*git*push* main *)", "Bash(*git*push*:main)", "Bash(*git*push*:main *)",
+  "Bash(*git*push* :feat/*)", "Bash(*git*push* :fix/*)", "Bash(*git*push* :chore/*)", "Bash(*git*push* :docs/*)",
+  "Bash(*git*push* prod)"]'
+mfactory ""
+mperm --apply >/dev/null
+mset_asks "$mshared" "$mold_asks"
+cp "$mshared" "$mwork/old.json"
+cp "$mlocal" "$mwork/old-local.json"
+for nojq in "" 1; do
+  label=${nojq:+ (python3)}
+  mfactory ""
+  cp "$mwork/old.json" "$mshared"
+  cp "$mwork/old-local.json" "$mlocal"
+  out=$(DEV_LOOP_NO_JQ=$nojq mperm)
+  expect "perm: the dry run shows the 26 old ask rules it would remove, and writes nothing$label" "26 0" \
+    "$(printf '%s\n' "$out" | grep -c '^.claude/settings.json: - ask Bash(') $(cmp -s "$mshared" "$mwork/old.json"; echo $?)"
+  DEV_LOOP_NO_JQ=$nojq mdoctor | grep -F 'ask rule Bash(git tag *) in .claude/settings.json stops "git tag -l' |
+    grep -qF 'permissions.sh --apply' && pass "perm: doctor names an old ask rule that stops a loop step, with the owner's command$label" ||
+    fail "perm: doctor does not name the old rule Bash(git tag *) with the apply line$label"
+  DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
+  expect "perm: the upgrade removes the old ask rules and keeps the owner's$label" \
+    "Bash(git push origin main)|Bash(*git*push* prod)|$(masks "$plugin/templates/settings.json")" "$(masks "$mshared")"
+  expect "perm: after the upgrade nothing is left to do$label" "permissions: complete" "$(DEV_LOOP_NO_JQ=$nojq mperm)"
+  expect "perm: collaborative keeps the question for cleanup.sh --apply$label" "$mcleanup" "$(masks "$mlocal")"
+
+  # Dark: no question for cleanup.sh --apply. Doctor names the rule until the owner applies the new set.
+  mfactory '"factory": "dark"'
+  DEV_LOOP_NO_JQ=$nojq mdoctor | grep -F "ask rule $mcleanup in .claude/settings.local.json stops" |
+    grep -qF 'permissions.sh --apply' && pass "perm: dark: doctor names the cleanup rule with the owner's command$label" ||
+    fail "perm: dark: doctor does not name the cleanup rule$label"
+  DEV_LOOP_NO_JQ=$nojq mperm | grep -qxF ".claude/settings.local.json: - ask $mcleanup" &&
+    pass "perm: dark: the dry run shows the cleanup rule it would remove$label" || fail "perm: dark: no removal in the dry run$label"
+  DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
+  expect "perm: dark: no ask rule for cleanup.sh --apply$label" "|allow" \
+    "$(masks "$mlocal")|$(mdecide "$mroot/scripts/cleanup.sh --apply")"
+  mset_asks "$mshared" "$(mrules "$plugin/templates/settings.json" ask | jq -Rn '[inputs]')"
+  expect "perm: dark: doctor has nothing to say about the applied rules$label" "" "$(mdoctor | grep 'permissions')"
+  mstrict " (dark)$label" "git tag v1.0" "gh release create v1.0" "git push origin main" "git push -u origin HEAD --force" \
+    "gh pr merge 3 --admin" "git push origin v1.0 --tags"
+
+  # Back to a mode that asks: doctor says that the rules do not fit the mode, and --apply brings the rule back.
+  mfactory '"factory": "grey"'
+  DEV_LOOP_NO_JQ=$nojq mdoctor | grep -F 'permissions: the ask rules do not fit' | grep -F grey | grep -qF 'permissions.sh --apply' &&
+    pass "perm: grey: doctor says that the ask rules do not fit the mode$label" || fail "perm: grey: no note about the mode$label"
+  DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
+  expect "perm: grey keeps the question for cleanup.sh --apply$label" "$mcleanup" "$(masks "$mlocal")"
+done
+
+# The commands that the skills tell the loop to run in dark mode: no rule asks or denies, and the guard lets each pass.
+mfactory '"factory": "dark"'
+mperm --apply >/dev/null
+for cmd in "git fetch origin" "git merge --ff-only origin/main" "git worktree list" "git worktree prune" \
+  "git worktree add ../p-54 -b feat/54-x origin/main" "git status --porcelain" "git log --oneline v1.0..origin/main" \
+  "git diff origin/main...HEAD" "git range-diff origin/main feat/1-a feat/1-a-v2" "git rebase origin/main" \
+  "git rebase --onto origin/main abc123 feat/1-a" "git branch -D feat/1-a" "git tag -l" "git add -A" \
+  "git commit -F msg.txt" "git push -u origin HEAD" "gh release list" "gh release view v1.0" "gh issue list --state open" \
+  "gh issue view 54" "gh issue create --title x --body-file b.md" "gh issue comment 54 --body x" "gh issue close 54" \
+  "gh issue edit 54 --add-label x" "gh pr view 3" "gh pr list" "gh pr comment 3 --body x" "gh pr close 3" "make lint" \
+  "$mroot/scripts/doctor.sh" "$mroot/scripts/cleanup.sh" "$mroot/scripts/cleanup.sh --verbose" \
+  "$mroot/scripts/cleanup.sh --apply" "$mroot/scripts/cleanup.sh --apply --include worktrees" \
+  "$mroot/scripts/decisions.sh report" "$mroot/scripts/decisions.sh add cleanup what='x' why='y'" \
+  "$mroot/scripts/schedule.sh check" "$mroot/scripts/event.sh waiting detail=x" "$mroot/scripts/status.sh --json" \
+  "$mroot/scripts/paths.sh worktree 54" "$mroot/scripts/open-pr.sh feat/1-a" "$mroot/scripts/repush.sh feat/1-a" \
+  "$mroot/scripts/gate-train.sh feat/1-a feat/2-b" "$mroot/scripts/merge-train.sh feat/1-a feat/2-b" \
+  "$mroot/scripts/arch-evidence.sh" "$mroot/scripts/arch-check.sh HEAD" "$mroot/scripts/permissions.sh" \
+  "$mroot/scripts/docs-check.sh origin/main HEAD n.md" "$mroot/scripts/docs-archive.sh journal --apply" \
+  "$mroot/scripts/heavy.sh make check" "$mroot/scripts/as-role.sh implementer git push -u origin HEAD"; do
+  git -C "$mwork/project" checkout -q -B feat/54-x
+  case "$(mdecide "$cmd") $(mguard "$cmd")" in
+    "allow 0" | "none 0") pass "perm: dark: \"$cmd\" runs without a question of a rule" ;;
+    *) fail "perm: dark: \"$cmd\" is $(mdecide "$cmd"), guard $(mguard "$cmd")" ;;
+  esac
+done
+git -C "$mwork/project" checkout -q main
+
+# release.unattended lifts the questions for tags and releases, only in dark; without it they return.
+for members in '"factory": "grey", "release": {"unattended": true}' '"factory": "dark", "release": {"unattended": false}' \
+  '"factory": "dark"'; do
+  mfactory '"factory": "dark", "release": {"unattended": true}'
+  mperm --apply >/dev/null
+  expect "perm: dark with release.unattended: a release and a tag do not ask, a fetch into a local branch does" \
+    "none none ask" "$(mdecide "gh release create v1.0") $(mdecide "git tag -a v1.0 -m x") $(mdecide "git fetch . feat/x:main")"
+  mfactory "$members"
+  mperm --apply >/dev/null
+  expect "perm: a release and a tag ask with $members" "ask ask" "$(mdecide "gh release create v1.0") $(mdecide "git tag v1.0")"
+done
+mfactory '"factory": "dark", "release": {"unattended": true}'
+mperm --apply >/dev/null
+mstrict " (unattended)" "git push origin main" "git push --force origin v1.0" "gh pr merge 3 --admin" "gh repo delete o/r"
+
+# Without the guard, nothing else stops a push of the base or of tags: the ask rules for them stay.
+mfactory '"guard": false'
+mset_asks "$mshared" "$mold_asks"
+mperm --apply >/dev/null
+for cmd in "git push origin main" "git push origin --tags" "git push origin :feat/a" "git worktree remove --force ../p" \
+  "git rebase --exec x origin/main" "git -c a=b fetch origin"; do
+  expect "perm: with guard false, \"$cmd\" asks" ask "$(mdecide "$cmd")"
+done
+
+# A rule that the owner wrote stays, also with the text of one old rule.
+mfactory ""
+mperm --apply >/dev/null
+mset_asks "$mshared" "$(mrules "$mshared" ask | jq -Rn '["Bash(git tag *)", "Bash(*git*push* prod)", inputs]')"
+expect "perm: the owner's own ask rules stay in a file without the old set" "permissions: complete" "$(mperm --apply)"
+
+# The owner removed every ask rule of the plugin: they do not return, and the dry run says so.
+for owner_asks in '["Bash(curl *)"]' '[]' null; do
+  mset_asks "$mshared" "$owner_asks"
+  printf '{"permissions": {"allow": ["Bash(ls *)"]}}\n' >"$mlocal"
+  mperm | grep -q '^permissions: ask rules not added: ' && pass "perm: the dry run says that removed ask rules stay out ($owner_asks)" ||
+    fail "perm: the dry run is silent about the removed ask rules ($owner_asks)"
+  mperm --apply >/dev/null
+  expect "perm: --apply does not bring back the ask rules that the owner removed ($owner_asks)" "0 0 allow" \
+    "$(mrules "$mshared" ask | grep -cv curl) $(mrules "$mlocal" ask | grep -c .) $(mdecide "$mroot/scripts/cleanup.sh")"
+  expect "perm: doctor accepts the owner's choice ($owner_asks)" "" "$(mdoctor | grep 'permissions: .*ask rule')"
+done
+cp "$mwork/before.json" "$mshared"
+cp "$mwork/before-local.json" "$mlocal"
+mconfig "test -x run.sh && make lint"
+mperm --apply >/dev/null
+
 # A base branch not named main: the base rules follow base_branch.
 mconfig "test -x run.sh && make lint" master
 mperm --apply >/dev/null
