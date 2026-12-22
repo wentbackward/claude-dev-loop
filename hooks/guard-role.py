@@ -69,10 +69,12 @@ class Unparsable(Exception):
 def text_names_git(text: str) -> bool:
     """True when text may name git: "git" in any case (GIT_ variables included) once line continuations
     (a backslash-newline after an even number of backslashes), quotes, backslashes, braces and commas are
-    removed and $'...' escapes decoded, or a glob that may match git (such as gi? or g[i]t)."""
+    removed and $'...' escapes decoded (also with the text after a NUL escape dropped, as bash does), or a
+    glob that may match git (such as gi? or g[i]t)."""
     joined = re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1", text)
     if "$'" in joined:
-        joined += "\n" + ANSI_C_ESCAPE.sub(ansi_c_char, joined)
+        joined = "\n".join([joined] + [ANSI_C_ESCAPE.sub(ansi_c_char, part) for part in (joined, cut_at_nul(joined))])
+    joined = re.sub(r"\$(?=['\"])", "", joined)  # the $ of $'...' and $"..." is part of the quote
     if "git" in re.sub(r"[\\'\"{},]", "", joined).lower():
         return True
     globs = re.findall(r"[^\s;&|<>()'\"]*[*?[][^\s;&|<>()'\"]*", joined)
@@ -352,13 +354,17 @@ def ansi_c_end(command: str, index: int) -> int:
 
 ANSI_C_SIMPLE = {"a": "\a", "b": "\b", "e": "\x1b", "E": "\x1b", "f": "\f", "n": "\n", "r": "\r",
                  "t": "\t", "v": "\v", "\\": "\\", "'": "'", '"': '"', "?": "?"}
-ANSI_C_ESCAPE = re.compile(r"\\(x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}|c.|.)", re.S)
+ANSI_C_ESCAPE = re.compile(r"\\(x\{[0-9A-Fa-f]*\}?|x[0-9A-Fa-f]{1,2}|u[0-9A-Fa-f]{1,4}|U[0-9A-Fa-f]{1,8}|[0-7]{1,3}"
+                           r"|c.|.)", re.S)
 
 
 def ansi_c_char(match: re.Match) -> str:
-    """The text one $'...' escape stands for, as bash decodes it (an unknown escape stays as written)."""
+    """The text one $'...' escape stands for, as bash decodes it (an unknown escape, or \\x, \\u or \\U without
+    a digit, stays as written; \\x{...} takes any number of digits and keeps the low byte)."""
     escape = match.group(1)
-    if escape[0] in "xuU":
+    if escape.startswith("x{"):
+        return chr(int(escape[2:].rstrip("}") or "0", 16) & 0xFF)
+    if escape[0] in "xuU" and len(escape) > 1:
         code = int(escape[1:], 16)
         return chr(code) if code <= 0x10FFFF else match.group(0)
     if escape[0] in "01234567":
@@ -366,6 +372,13 @@ def ansi_c_char(match: re.Match) -> str:
     if escape[0] == "c" and len(escape) == 2:
         return chr(ord(escape[1]) & 0x1F)
     return ANSI_C_SIMPLE.get(escape, match.group(0))
+
+
+def cut_at_nul(text: str) -> str:
+    """text without what follows an escape for NUL up to the closing quote (bash ends a $'...' string at a
+    NUL, so gi$'\\0x't is git); the other escapes stay as written."""
+    marked = ANSI_C_ESCAPE.sub(lambda match: "\0" if ansi_c_char(match) == "\0" else match.group(0), text)
+    return re.sub(r"\0(?:[^'\\]|\\.)*", "", marked, flags=re.S)
 
 
 def ansi_c_quoted(body: str) -> str:
@@ -804,7 +817,7 @@ GIT_LONG = {
         "recurse-submodules": "value", "ipv4": "none", "ipv6": "none",
     },
 }
-GIT_LONG["log"] = GIT_LONG["show"] = GIT_LONG["diff"]
+GIT_LONG["log"] = GIT_LONG["show"] = GIT_LONG["blame"] = GIT_LONG["range-diff"] = GIT_LONG["diff"]
 GIT_SHORT = {
     "fetch": {"a": "append", "f": "force", "j": "jobs", "k": "keep", "m": "multiple", "o": "server-option",
               "p": "prune", "P": "prune-tags", "q": "quiet", "t": "tags", "u": "update-head-ok", "v": "verbose"},
@@ -813,7 +826,7 @@ GIT_SHORT = {
     "rebase": {"x": "exec", "i": "interactive", "m": "merge", "r": "rebase-merges", "s": "strategy",
                "X": "strategy-option", "S": "gpg-sign", "k": "keep-empty", "f": "force-rebase", "q": "quiet",
                "v": "verbose", "n": "stat", "C": "context"},
-    "diff": {}, "log": {}, "show": {},
+    "diff": {}, "log": {}, "show": {}, "blame": {}, "range-diff": {},
     "worktree remove": {"f": "force"},
     "push": {"d": "delete", "f": "force", "n": "dry-run", "o": "push-option", "q": "quiet", "u": "set-upstream",
              "v": "verbose"},
@@ -825,6 +838,8 @@ GIT_DANGER = {
     "diff": {"output": "writes a file anywhere (--output)"},
     "log": {"output": "writes a file anywhere (--output)"},
     "show": {"output": "writes a file anywhere (--output)"},
+    "blame": {"output": "writes a file anywhere (--output)"},
+    "range-diff": {"output": "writes a file anywhere (--output)"},
     "worktree remove": {"force": "drops uncommitted work (worktree remove --force)"},
     "push": {
         "receive-pack": "runs a command of its own (--receive-pack)",
@@ -915,6 +930,8 @@ class PlainLexer:
     def run(self) -> list[Simple]:
         """The simple commands of the text."""
         text = self.text
+        if "\0" in text:
+            raise NotPlain("a NUL character")
         while self.index < len(text):
             char = text[self.index]
             if char in " \t":
@@ -2087,7 +2104,9 @@ def fail_closed(chunks: list[bytes], error: str) -> None:
     except BaseException:  # fail closed
         named = True
     if named and in_loop_project():
-        refuse(f"cannot check this tool call ({error}); ask the owner to run it")
+        refuse(f"cannot check this tool call ({error}): the guard failed while it read the call, so it cannot tell"
+               " what runs. Write a shorter, plain command, and put long text in a file with the Write tool; or"
+               " ask the owner to run it")
 
 
 def raw_may_name_git(raw: bytes) -> bool:
