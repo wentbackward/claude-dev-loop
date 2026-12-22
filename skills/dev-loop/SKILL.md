@@ -403,14 +403,7 @@ A ticket closed without a merge (dropped, superseded): close its PR. Then delete
 `cleanup.sh --apply` deletes it without asking (section 8a). Branches replaced by a merged `-vN` version are
 classified `superseded` and go with a plain `cleanup.sh --apply`.
 
-Stacked branches, after the lower branch merges:
-
-- **With `merge.union_files`**, a rebase is usually not necessary. Gate the upper branch as it is: the gate
-  replays only its own commits. Do the steps below only in one of these cases:
-  - The train stops with exit 3 at that branch.
-  - An entry of the lower branch changed its text after the upper branch started from it.
-  - The base reverted the lower branch. Without the rebase, the reverted changes come back with the upper branch.
-- **Without `merge.union_files`**, always do the steps below.
+Stacked branches: after the lower branch merges, do these steps:
 
 1. Have the upper one's implementer rebase it with
    `git rebase --onto <remote>/<base> <old lower head> <upper>`, so it never carries foreign commits. This

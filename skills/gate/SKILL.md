@@ -241,7 +241,8 @@ file that is not in `merge.union_files` always gets here. With `merge.union_file
 
 With `merge.union_files`, a double entry also gets here, after a `TRAIN double entry in <file>: <entry>` line.
 An entry is then in the file more times than on the base and more times than on the branch. The usual cause is a
-stacked branch whose history does not show the stack.
+stacked branch whose lower branch merged in an earlier train: the gate leaves out only the commits that an
+earlier branch of the same train has.
 
 Otherwise (both sides only added lines) the stacking keeps both conflicting hunks whole, the base first, then
 the branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
