@@ -8014,5 +8014,115 @@ expect "decisions: a dark gate that cannot record is not green, and leaves no tr
   "$(dgate dark | grep -c 'TRAIN GREEN') $([ -e "$DEV_LOOP_HOME/decide/train-green.txt" ] && echo train || echo no train)"
 rmdir "$dfile"
 
+# 40. Changes in merge commits (#159): the replay leaves out merge commits, so the train stops at a merge commit
+# that has a change of its own, and names it. A merge that git can make again without help replays as before,
+# also a merge commit that merge-train.sh recorded. The gate makes the merges in a temporary worktree of its own,
+# so work in its worktree stays. A file in the way of a checkout is an error, not a green train.
+mwork="$work/mergecommits"
+git init -q --bare "$mwork/origin.git"
+git clone -q "$mwork/origin.git" "$mwork/mergeproj" 2>/dev/null
+cd "$mwork/mergeproj" || exit 1
+printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}]}\n' >.dev-loop.json
+printf 'top\n1\n2\n3\n4\n5\n6\nend\n' >code.txt
+git add . && git commit -q -m "chore: start" && git push -q -u origin main
+mstart=$(git rev-parse HEAD)
+export FAKE_GH_DIR="$mwork/gh"
+mkdir "$mwork/tmp"
+# In a temporary worktree of the gate, this hook logs the path and, when $mwork/kill exists, stops the gate.
+printf '#!/bin/sh\ncase $(pwd -P) in */dev-loop-merge.*) pwd -P >>"%s/made" ;; *) exit 0 ;; esac\n[ ! -e "%s/kill" ] || kill -TERM "$(cut -d" " -f1 "%s")"\n' \
+  "$mwork" "$mwork" "$("$plugin/scripts/paths.sh" state)/train-running.txt" >.git/hooks/post-checkout
+chmod +x .git/hooks/post-checkout
+mgate() { TMPDIR="$mwork/tmp" "$plugin/scripts/gate-train.sh" "$@" 2>&1; }
+# mtemporary: how many temporary worktrees the last gate made, and what is left of them on disk and in git.
+mtemporary() {
+  echo "$(sort -u "$mwork/made" | wc -l | tr -d ' ')$(ls -A "$mwork/tmp")$(git worktree list | grep dev-loop-merge)"
+  rm -f "$mwork/made"
+}
+mcommit() { # mcommit BRANCH SED_SCRIPT: commit an edit of code.txt and a new file, with notes for BRANCH
+  sed "$2" code.txt >"$mwork/code" && cat "$mwork/code" >code.txt &&
+    echo "$1" >"${1##*/}.txt" && git add . && git commit -q -m "feat: $1" &&
+    mkdir -p "$("$plugin/scripts/paths.sh" notes-dir)" &&
+    printf 'feat: %s\n\nCloses #1\n' "$1" >"$("$plugin/scripts/paths.sh" notes "$1")"
+}
+mbranch() { git checkout -q -B "$1" "$mstart" && mcommit "$@"; } # mbranch BRANCH SED_SCRIPT: from the first commit
+mstops() { # mstops DESCRIPTION BRANCH: the gate stops at BRANCH, and one line names it, its head and repush.sh
+  git push -q origin "$2"
+  out=$(mgate "$2")
+  expect "merge commits: $1" "3|TRAIN rebase conflict at $2|1" "$?|$(echo "$out" | tail -n 1)|$(echo "$out" |
+    grep -F "$2" | grep -F "$(git rev-parse --short "$2")" | grep -c 'repush\.sh')"
+}
+
+mbranch main 's/^top$/top of main/' && git push -q origin main
+mbranch side/a 's/^3$/3a/'
+mbranch side/b ''
+mbranch feat/clean 's/^end$/end of clean/'
+git merge -q --no-edit origin/main && git merge -q --no-edit side/a side/b >/dev/null 2>&1 && git push -q origin feat/clean
+git config merge.verifySignatures true
+out=$(mgate feat/clean)
+expect "merge commits: clean merges of the base and of two branches at once replay, also with merge.verifySignatures" \
+  "0|TRAIN GREEN|2|$(git rev-parse 'feat/clean^{tree}')" \
+  "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges origin/main..feat/clean)|$(git rev-parse 'train-feat/clean^{tree}')"
+git config --unset merge.verifySignatures
+expect "merge commits: one temporary worktree for the two merges, and none after a green run" 1 "$(mtemporary)"
+
+# The subject is the one of merge-train.sh, but merge-train.sh did not record this commit.
+mbranch feat/extra 's/^end$/end of extra/'
+git merge -q --no-commit origin/main >/dev/null 2>&1
+echo only >only-in-merge.txt && git add . && git commit -q -m "Merge main into feat/extra"
+mstops "a new file in a merge commit stops the train" feat/extra
+expect "merge commits: no temporary worktree stays after a stop" 1 "$(mtemporary)"
+touch "$mwork/kill"
+mgate feat/extra >/dev/null
+rm "$mwork/kill"
+expect "merge commits: no temporary worktree stays after a signal" 1 "$(mtemporary)"
+
+mbranch feat/solved 's/^top$/top of solved/'
+git merge -q origin/main >/dev/null 2>&1
+sed '/^[<=>]\{7\}/d' code.txt >"$mwork/code" && cat "$mwork/code" >code.txt && git commit -q -am "Merge main"
+mstops "a merge commit that solves a conflict is named" feat/solved
+
+mbranch feat/ours 's/^end$/end of ours/'
+git merge -q --no-edit -s ours origin/main
+mstops "a merge that drops the changes of the other side stops the train" feat/ours
+
+# A file that git does not track is in the way in the gate worktree: a.txt is in feat/a, not on the base.
+mgatedir=$("$plugin/scripts/paths.sh" gate)
+echo mine >"$mgatedir/a.txt"
+git push -q origin side/a:refs/heads/feat/a
+out=$(mgate feat/a)
+expect "merge commits: a file in the way of the checkout stops the gate with the cause" "2|yes|0|mine" \
+  "$?|$(echo "$out" | grep -qw 'a\.txt' && echo yes)|$(echo "$out" | grep -cE 'TRAIN GREEN|rebase conflict')|$(cat "$mgatedir/a.txt")"
+rm "$mgatedir/a.txt"
+
+# Work that is not committed: an edit in the gate worktree, then gate_worktree names the worktree of a person.
+echo "by hand" >>"$mgatedir/code.txt"
+mgate feat/clean >/dev/null
+expect "merge commits: an edit by hand in the gate worktree stays" "by hand" "$(tail -n 1 "$mgatedir/code.txt")"
+git -C "$mgatedir" checkout -q -- code.txt
+git worktree add -q -b person "$mwork/person" origin/main
+git -C "$mwork/person" merge -q --no-commit --no-ff side/a >/dev/null 2>&1
+echo "by a person" >>"$mwork/person/code.txt"
+printf '{"base_branch": "main", "checks": ["true"], "gate_worktree": "%s"}\n' "$mwork/person" >"$mwork/person.json"
+before=$(cat "$mwork/person/code.txt" "$mwork/person/a.txt")
+DEV_LOOP_CONFIG="$mwork/person.json" mgate feat/clean >/dev/null
+expect "merge commits: an unfinished merge and an edit in the worktree of a person stay" "$before" \
+  "$(cat "$mwork/person/code.txt" "$mwork/person/a.txt")"
+
+# merge-train.sh pushed its merge commit to the upper branch and stopped; the base moves, and the gate runs again.
+mbranch feat/lower 's/^6$/lower/' && git push -q origin feat/lower
+git checkout -q -B feat/upper && mcommit feat/upper 's/^lower$/upper/' && git push -q origin feat/upper && git checkout -q main
+mgate feat/lower feat/upper >/dev/null
+"$plugin/scripts/open-pr.sh" feat/lower >/dev/null 2>&1
+GH_TOKEN=reviewer gh pr review feat/lower --approve
+FAKE_GH_REQUIRE_APPROVAL=1 "$plugin/scripts/merge-train.sh" feat/lower feat/upper >/dev/null 2>&1
+git fetch -q origin && git checkout -q -B main origin/main && echo later >later.txt && git add . &&
+  git commit -q -m "chore: later" && git push -q origin main
+out=$(mgate feat/upper)
+expect "merge commits: a stacked branch with the merge commit of merge-train.sh gates again" \
+  "0|TRAIN GREEN|1|upper" "$?|$(echo "$out" | tail -n 1)|$(git rev-list --count --merges \
+    origin/main..origin/feat/upper)|$(git show train-feat/upper:code.txt | sed -n 7p)"
+export FAKE_GH_DIR="$work/gh"
+
+
 cd "$work/project" || exit 1
 dl_suite_end smoke "$work" "$passed" "$failed"

@@ -10,7 +10,8 @@
 # so a stacked branch replays the same own commits as in the gate) and verify the tree equals the gated
 # train-<branch> tree. When the branch already contains the base and has that tree, it merges as it is;
 # otherwise a merge commit with the gated tree and two parents (the branch head, the base) is pushed to the
-# branch as a plain fast-forward, never forced (the remote refuses it when the branch moved). Then: create the PR if missing
+# branch as a plain fast-forward, never forced (the remote refuses it when the branch moved). Before the push, its hash goes to merge-commits.txt in the
+# state directory, so a later gate of the branch accepts it (lib/stack.sh). Then: create the PR if missing
 # (title and body from the notes file: first line title, a leading "#" is stripped, the rest is the body),
 # squash-merge exactly that head (--match-head-commit; its squash is the gated tree, since the head
 # contains the base), confirm the PR is MERGED and delete the remote branch.
@@ -135,6 +136,7 @@ for branch in "$@"; do
     head=$(git commit-tree "$gated^{tree}" -p "$source_head" -p "$DL_REMOTE/$DL_BASE" \
       -m "Merge $DL_BASE into $branch" -m "The tree the batch gate tested (train-$branch), as a fast-forward of $branch.") ||
       { git checkout -q --detach "$DL_REMOTE/$DL_BASE"; echo "MERGE could not create the merge commit for $branch"; exit 2; }
+    printf '%s\n' "$head" >>"$(dl_merge_commits_file)" || dl_die "cannot write $(dl_merge_commits_file)"
     record "$branch" 5 "$tested_head"
     record "$branch" 6 "$head"
     if ! as_role gate git push -q "$DL_REMOTE" "$head:$branch"; then
