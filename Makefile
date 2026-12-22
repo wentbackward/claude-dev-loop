@@ -1,6 +1,7 @@
 .PHONY: check lint test validate
 
-check: validate lint test ## Everything the plugin's own checks cover
+check: ## Everything the plugin's own checks cover, in parts at the same time (DEV_LOOP_TEST_JOBS=1: in sequence)
+	tests/run-parts.sh
 
 validate: ## Validate the plugin and marketplace manifests, agents and skills
 	claude plugin validate --strict .
@@ -13,5 +14,4 @@ lint: ## smoke.sh's sections in order, shellcheck the scripts, ruff the Python h
 	uvx ruff check --select E,F,W,B hooks/guard-role.py scripts/lib/manifest_listener.py tests/fake-curl tests/guard-diff.py
 
 test: ## Smoke and identity tests on throwaway repositories (no network)
-	tests/smoke.sh
-	tests/identity.sh
+	tests/run-parts.sh smoke identity
