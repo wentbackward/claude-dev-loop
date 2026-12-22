@@ -2097,3 +2097,34 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   and it can be slow.
 - **Alternatives:** to print that a hook can be the cause. The gate would still end with exit 2, and the user would
   need to change the hook for a worktree that only the gate uses.
+
+## 2026-12-22 — The brainstorm skill (#138): a file before setup, tickets after it
+
+- **Decision:** `/dev-loop:brainstorm` is only text, and optional. No script changes.
+  - Before `setup`, it writes the PRD and one entry `Agreed in the brainstorm` in `docs/DECISIONS.md`. It does not commit
+    them, and it makes no `.dev-loop.json`, cards or tickets. `setup` reads the entry, writes the options into
+    `.dev-loop.json` and commits both files on its branch. The loop creates the first tickets from the entry.
+  - After `setup`, it edits no files. It creates tickets with the exact texts and the user's OK, in the form of
+    sections 1c and 7d of the `dev-loop` skill. The loop makes the branches.
+  - Component cards still describe only code that exists. An agreed design is in the entry, or in the planned section
+    of the Architecture doc.
+  - A new PRD goes to `docs/SPEC.md`, a location that `setup` already looks at.
+  - The entry keeps apart what the user decided and the defaults that the user accepted. The PRD has only what the user
+    said or decided.
+  - A small project gets at most two rounds of questions before the approval. The options and the tools are not a round.
+  - When no user can answer, the skill gives its summary and its questions, and writes nothing.
+  - The options of an existing project that need the user again (docs of existing code, the component map, the mode) stay
+    in the `setup` skill. The entry names the setup step.
+- **Reason:**
+  - In a trial with a small PRD, the first version asked 13 questions in 7 rounds, and the user ended with "you decide".
+    Its own choices, such as the algorithm, then looked like decisions of the user.
+  - A partial `.dev-loop.json` before `setup` turns on the hooks, also the stop gate, before the tools exist. One file
+    that each project has anyway also works without a git repository.
+  - The loop can run in another session at the same time. Tickets are the place where both sessions look, and each
+    change of the base goes through the gate.
+- **Alternatives:**
+  - A separate file for the results. `setup` and the loop must then know one more file, and nobody removes it.
+  - A setup branch or GitHub issues before `setup`. Both need a repository, and issues also need a remote. The route for
+    a folder without them must exist in any case.
+  - Branches and PRs from the skill after `setup`. This is a second route next to the implementer.
+  - A step in `setup` or in the loop that starts the skill. A run without a user would then wait for an answer.

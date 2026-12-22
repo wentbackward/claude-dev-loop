@@ -39,8 +39,10 @@ Do these steps in this sequence. Each step links to its details.
 1. [Install](#install) the tools and the plugin.
 2. Make sure that the project has a git repository, a GitHub remote and a first commit. See
    [Project prerequisites](#project-prerequisites).
-3. Start Claude Code in the project. Run `/dev-loop:setup` and answer its questions.
-4. Apply the permission rules. This is your step, because an agent must not change its own permissions. Setup
+3. Write [the spec](#the-spec), if you can: setup looks for it. If you have only an idea, or the spec is unclear or
+   large, start Claude Code in the project and run `/dev-loop:brainstorm`. This is optional.
+4. Start Claude Code in the project. Run `/dev-loop:setup` and answer its questions.
+5. Apply the permission rules. This is your step, because an agent must not change its own permissions. Setup
    shows you the exact line. Type it at the Claude Code prompt, with the `!`:
 
    ```text
@@ -48,10 +50,9 @@ Do these steps in this sequence. Each step links to its details.
    ```
 
    `<plugin>` is the folder of the installed plugin. See [The plugin path](#the-plugin-path).
-5. Run `/dev-loop:doctor`. Correct each `MISSING` line until the last line is `doctor: ready`.
-6. Make sure that [the spec](#the-spec) is complete. If you can, write it before step 3, because setup looks
-   for it.
-7. Run `/dev-loop:dev-loop`. The loop makes the tickets and starts the work.
+6. Run `/dev-loop:doctor`. Correct each `MISSING` line until the last line is `doctor: ready`.
+7. Make sure that the spec is complete.
+8. Run `/dev-loop:dev-loop`. The loop makes the tickets and starts the work.
 
 ## Install
 
@@ -225,6 +226,16 @@ Python 3.12, one local file for the data, no network. Budgets are out of scope.
 Both items are merged, and the commands operate on a new machine.
 ```
 
+**To prepare the spec with Claude**, run `/dev-loop:brainstorm`. It is optional. You can use it before setup, or
+later for a large new part.
+
+- It reads the files first. Then it asks only a few questions, each with a recommended answer.
+- It agrees with you how to prove that the product works, the large design choices, the options of the loop, the
+  quality tools and the first tickets.
+- It writes nothing before you approve one summary. You can stop at any time and keep the agreed points.
+- Before setup, it writes only the spec and `docs/DECISIONS.md`. Setup then uses your answers and does not ask again.
+  After setup, it makes tickets, and the loop does the changes through its normal gate.
+
 **The spec and `docs.prd`:** `docs.prd` is an optional key in `.dev-loop.json`. It names the spec files again,
 for the optional [current-state docs](docs/current-state-docs.md). A PRD (product requirements document) is a
 spec for this purpose. Without `docs.prd`, the loop uses the spec that `CLAUDE.md` names. With it, the loop
@@ -327,6 +338,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | Kind | Name | Job |
 |------|------|-----|
 | skill | `dev-loop` | The workflow of the orchestrator, with the prompts for the implementer and the reviewer. |
+| skill | `brainstorm` | Talks with you about the spec before the first ticket or a large new part. Writes only what you approve. Optional. See [The spec](#the-spec). |
 | skill | `setup` | Prepares a project (`CLAUDE.md`, `DECISIONS.md`, `.dev-loop.json`, permission rules, Makefile). |
 | skill | `gate` | Runs the batch gate and reads the result. |
 | skill | `merge` | Runs the merge in order and reads the result. |

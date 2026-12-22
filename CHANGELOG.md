@@ -4,6 +4,20 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- A new optional skill, `/dev-loop:brainstorm` (#138). It talks with the user about the PRD before the first ticket, or
+  before a large new part.
+  - It reads the files first. Then it asks at most 4 questions in one round, each with a recommended answer. A small
+    project gets at most two rounds before the approval. The options and the tools are defaults in the summary.
+  - It agrees how to prove that the product works, the large design choices (with the design mode of the `architect`),
+    the options of the loop, the quality tools and the first tickets. When there is no check harness, the first ticket
+    builds it.
+  - It writes nothing before the user approves one summary. The user can stop at any time and keep the agreed points.
+  - Before setup, it writes only the spec and one entry in `docs/DECISIONS.md`. `setup` uses the entry, does not ask
+    these questions again, and commits both files. After setup, it creates tickets, and the loop does the changes.
+  - The entry keeps apart what the user decided and the defaults that the user accepted. The loop can change such a
+    default for a good reason, and then says so.
+  - It writes no product code and starts no implementer. The loop and `dark` mode never start it or wait for it. `setup`
+    names it in one line when the spec is missing, unclear or large.
 - The `architect` agent has a design mode (#136). It reads the PRD and proposes a design before the first ticket
   exists.
   - The proposal has the open questions with recommended answers, options for the large choices, the components

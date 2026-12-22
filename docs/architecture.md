@@ -244,6 +244,9 @@ contains:
 
 A small PRD gets a small design, possibly one component. The agent edits no files and opens no tickets.
 
+You can also agree the design earlier, with the optional skill [`/dev-loop:brainstorm`](../README.md#the-spec). The
+loop then does not ask again.
+
 | Mode (`factory`) | What happens with the proposal |
 |------------------|--------------------------------|
 | `collaborative` | The loop keeps the proposal in a `docs/` ticket, and shows it to the user with its questions. That ticket waits for the agreement. The loop creates no code tickets before it. |
