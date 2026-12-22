@@ -97,6 +97,7 @@ only for work that is planned or scheduled.
     project (or of a new spec section).
   - When `docs` has at least one aspect: create only the next part, as section 1a says. Never create all of
     them at the start.
+- For a new project, or a large new part of the PRD, first get a design (section 7d).
 - In identity mode, create issues with
   `${CLAUDE_PLUGIN_ROOT}/scripts/as-role.sh orchestrator gh issue create ...`.
 - Each issue has the acceptance criteria as a checklist, the dependencies (`Depends on #n`), labels, and a
@@ -634,6 +635,56 @@ The release itself (version, tag, GitHub release) happens only on the user's go.
 - Check that the planned list and Features agree with the tickets merged since the last release
   (`git log <last tag>..<remote>/<base>`). Each merged ticket's entry is in Features, not in the planned list.
   Every planned entry links an open ticket.
+
+## 7d. Architecture design, before the first tickets
+
+The `architect` agent also has a design mode. It proposes a design from the PRD. It needs no merges, no cards
+and no `architecture` block. Use it:
+
+- for a new project: no component cards, no product code and no tickets yet;
+- before you slice a large new part of the PRD: a part that needs a new component, or that changes the
+  interface between components;
+- when the user asks.
+
+Do not use it again for a part whose design is already in `docs/DECISIONS.md` or in a ticket.
+
+1. Launch a fresh `architect` agent (`model` from `models.architect`) with:
+
+```text
+Mode: design. Propose a design for <the whole PRD | the part of the PRD: its section> in <absolute path of the
+main checkout> (on the latest <remote>/<base>). PRD: <the docs.prd files, or the spec that CLAUDE.md names>.
+Read docs/DECISIONS.md, the component cards and the code, if they exist. Keep the design as small as the PRD
+permits. Never edit files or open tickets.
+Report: the questions with recommended answers, the large choices with options and a recommendation, the
+components as card headers, the proof that the product works and the first code ticket, the growth, what you
+left out on purpose.
+```
+
+2. Get the agreement, before you create any ticket for this work:
+   - **`collaborative` and `grey`:** show the user the proposal and its questions, with the recommended answers.
+     Wait for the answers. Other work continues.
+   - **`dark`:** use the recommended answers and options without a question. Record the choice as a critical
+     decision.
+   - In every mode, a question marked `STOP` goes to the user when it is a stop condition (section 8). A move
+     of an existing component to a separate repository or service also needs the user's go (section 7b).
+   - When an answer changes the design, launch a fresh architect with the same prompt and the answers.
+3. Create one `docs/` ticket for the agreed design. A normal implementer does it, through the review and the
+   gate. The code tickets of this design depend on it. Put the agreed proposal and all answers in its body.
+   The ticket writes:
+   - one card for each component, from `templates/COMPONENT.md`, in `architecture.cards` (default
+     `docs/architecture/`). A component without code gets the line `Not built yet.` under `## Responsibility`;
+   - the Architecture doc (the `architecture` aspect of `docs`, else `docs/architecture.md`). Parts without
+     code go under `## Planned (not built yet)`;
+   - one entry in `docs/DECISIONS.md` for the choices and the answers, with the alternatives. In `dark` mode,
+     it says that the loop used the recommended answers.
+4. Then create the code tickets (section 1). The first one builds what the proposal says under "Proof that it
+   works". The ticket that builds a component removes its `Not built yet.` line and moves its part out of the
+   planned section.
+
+- **Do not record a design run** in the architect marker (`paths.sh architect`). Only a review writes it. A
+  design run thus does not change the cadence of section 7b.
+- The cards alone do not turn the architecture check on. When there is code with dependencies, propose
+  `architecture.check` as step 3c of the `setup` skill says.
 
 ## 8. Decisions and stop conditions
 
