@@ -66,18 +66,18 @@ class Unparsable(Exception):
     """A command that names git but that the guard cannot split as bash would (an unbalanced quote)."""
 
 
+@functools.lru_cache(maxsize=None)
 def text_names_git(text: str) -> bool:
     """True when text may name git: "git" in any case (GIT_ variables included) once line continuations
     (a backslash-newline after an even number of backslashes), quotes, backslashes, braces and commas are
-    removed and $'...' escapes decoded (also with the text after a NUL escape dropped, as bash does), or a
-    glob that may match git (such as gi? or g[i]t)."""
+    removed (with the $ of $'...' and $"...") and $'...' escapes decoded, a $'...' string that may end early
+    (may_end_early), or a glob that may match git (such as gi? or g[i]t)."""
     joined = re.sub(r"(?<!\\)((?:\\\\)*)\\\n", r"\1", text)
+    if may_end_early(text) or may_end_early(joined):
+        return True
     if "$'" in joined:
-        # strip_heredocs decodes with quote state; the two others find strings inside nested command text.
-        decoded = [ANSI_C_ESCAPE.sub(ansi_c_char, part) for part in (joined, cut_at_nul(joined))]
-        joined = "\n".join([joined, strip_heredocs(joined)] + decoded)
-    joined = re.sub(r"\$(?=['\"])", "", joined)  # the $ of $'...' and $"..." is part of the quote
-    if "git" in re.sub(r"[\\'\"{},]", "", joined).lower():
+        joined += "\n" + ANSI_C_ESCAPE.sub(ansi_c_char, joined)
+    if "git" in re.sub(r"\$(?=['\"])|[\\'\"{},]", "", joined).lower():
         return True
     globs = re.findall(r"[^\s;&|<>()'\"]*[*?[][^\s;&|<>()'\"]*", joined)
     return any(set(word.lower()) & set("git") and fnmatch.fnmatchcase("git", os.path.basename(word).lower())
@@ -379,12 +379,29 @@ def ansi_c_char(match: re.Match) -> str:
     return ANSI_C_SIMPLE.get(escape, match.group(0))
 
 
-def cut_at_nul(text: str) -> str:
-    """text with each $'...' string cut at its first NUL escape, where bash ends it (gi$'\\0x't is git); the
-    other escapes stay as written. It has no quote state, so a string never reaches over the next $': text
-    such as "$'\\0" cannot swallow a later string."""
-    marked = ANSI_C_ESCAPE.sub(lambda match: "\0" if ansi_c_char(match) == "\0" else match.group(0), text)
-    return re.sub(r"\$'((?:(?!\$')[^'\\\0]|\\.)*)\0(?:(?!\$')[^'\\]|\\.)*'", r"'\1'", marked, flags=re.S)
+# An escape for a zero byte, which ends a $'...' string in bash: octal, \x, \u, \U, and \c with a character whose
+# low five bits are zero (any character that is not ASCII counts). Nested text can double the backslashes, so
+# they are not paired.
+NUL_ESCAPE = re.compile(r"\\(?:0(?![0-7])|00(?![0-7])|000|400|x0(?![0-9A-Fa-f])|x00|c[^!-?A-_a-~]"
+                        r"|u0{1,4}(?![0-9A-Fa-f])|u0000|U0{1,8}(?![0-9A-Fa-f])|U00000000)")
+# \x, \u or \U without a digit after it; \x{...} counts whatever its digits are.
+NO_DIGIT_ESCAPE = re.compile(r"\\[xuU](?![0-9A-Fa-f])")
+# The start of a $'...' string, also as nested text writes it (\$\').
+ANSI_C_START = re.compile(r"\$[\\\n\"]*'")
+# The full word $'\0', as in read -d $'\0': a separator, the start or the end on each side. A backslash before the
+# first separator cancels it: a line continuation would join the word to the letters before it.
+NUL_WORD = re.compile(r"(?<![^ \t\n;|&)])(?<!\\[ \t\n;|&)])\$'\\(?:0{1,3}|x0{1,2})'(?![^ \t\n;|&)])")
+
+
+def may_end_early(text: str) -> bool:
+    """True when text may hold a $'...' string that bash ends before its closing quote (gi$'\\0x't is git): it
+    has a $' and, after it, a NUL escape, or anywhere an escape without a digit. Quotes and nesting do not
+    count, on purpose: such text is refused, not read. The full word $'\\0' joins nothing, so it is ignored."""
+    if ANSI_C_START.search(text) and NO_DIGIT_ESCAPE.search(text):
+        return True
+    text = NUL_WORD.sub("", text)
+    start = ANSI_C_START.search(text)
+    return bool(start and NUL_ESCAPE.search(text, start.end()))
 
 
 def ansi_c_quoted(body: str) -> str:
@@ -935,6 +952,7 @@ class PlainLexer:
         self.pending: list[tuple[bool, bool, str, Word]] = []  # here-documents waiting for their bodies
         self.word: Word | None = None
         self.redirect = ""  # a redirection waiting for its target word
+        self.outside, self.outside_from = "", 0  # the text before outside_from, without here-document bodies
 
     def run(self) -> list[Simple]:
         """The simple commands of the text."""
@@ -1084,6 +1102,7 @@ class PlainLexer:
     def bodies(self) -> None:
         """Read the pending here-document bodies; an unquoted end word's body must expand nothing."""
         text = self.text
+        self.outside += text[self.outside_from : self.index]
         for strip_tabs, quoted, delimiter, body in self.pending:
             lines = []
             while True:
@@ -1099,6 +1118,7 @@ class PlainLexer:
                 lines.append(line)
             body.text, body.quoted = "\n".join(lines), True
         self.pending = []
+        self.outside_from = self.index
 
 
 class Directories:
@@ -1250,11 +1270,16 @@ def check_program(program: str, texts: list[str]) -> None:
                 check_assignment(text if "=" in text else text + "=")
 
 
+def may_run_git(text: str) -> bool:
+    """True when text, run by a program, may run git: it reads as a git command line or may hide one."""
+    return bool(GIT_TEXT.search(text + " ")) or may_end_early(text)
+
+
 def other_program(words: list[Word], targets: list[Word], dirs: set[str]) -> list[tuple[list[str], set[str]]]:
     """For a program the guard does not know: every word git (or git-<name>) starts a git command, since
     the program may run it; text naming git before it, or in its input, is refused."""
     program = words[0].text if words else ""
-    if any(GIT_TEXT.search(target.text + " ") for target in targets if target.quoted):
+    if any(may_run_git(target.text) for target in targets if target.quoted):
         raise NotPlain(f"{program or 'a command'} reads text naming git, which it may run")
     for position, word in enumerate(words):
         name = os.path.basename(word.text).lower()
@@ -1298,7 +1323,7 @@ def git_invocations(commands: list[Simple], cwd: str) -> list[tuple[list[str], s
                 raise NotPlain(f"text naming git is piped into {program}, which may run it")
             found += other_program(words, command.targets, dirs)
         if not (program == "git" or program.startswith("git-")):
-            tainted = tainted or bool(GIT_TEXT.search(" ".join(w.text for w in command.words + command.targets) + " "))
+            tainted = tainted or may_run_git(" ".join(w.text for w in command.words + command.targets))
         previous = command.op
         where.after(command.op)
     return found
@@ -1572,6 +1597,13 @@ def refuse_unparsable(command: str) -> None:
     )
 
 
+def refuse_hidden(command: str) -> None:
+    """Refuse a command with a $'...' string that may end early: with "guard": false no other check does it, and
+    the identity and scenario checks cannot read such a string in nested text."""
+    if may_end_early(command):
+        refuse_unparsable(command)
+
+
 def parsed_segments(command: str) -> list[list[str]]:
     """segments(command), refusing the call when a command that names git cannot be parsed."""
     try:
@@ -1591,7 +1623,11 @@ def check_git_stop_conditions(event: dict, config: dict, cwd: str) -> None:
     if not text_names_git(command):
         return
     try:
-        invocations = git_invocations(PlainLexer(command).run(), cwd)
+        lexer = PlainLexer(command)
+        commands = lexer.run()
+        if may_end_early(lexer.outside + command[lexer.outside_from :]):  # a body is judged by who reads it
+            raise NotPlain("a $' with a later escape such as \\0 or \\x, which may end the string early")
+        invocations = git_invocations(commands, cwd)
     except NotPlain as error:
         refuse_not_plain(command, str(error))
         return
@@ -2120,9 +2156,9 @@ def fail_closed(chunks: list[bytes], error: str) -> None:
 
 def raw_may_name_git(raw: bytes) -> bool:
     """True when the raw event may name git: a plain text test that cannot fail on any input (a \\u escape
-    or an ANSI-C string may spell it, so they count)."""
-    text = raw.decode("utf-8", errors="replace").lower()
-    return "git" in text or "\\u" in text or "$'" in text
+    or an ANSI-C string may spell it, so they count; quotes, backslashes, braces, commas and $ do not)."""
+    text = raw.decode("utf-8", errors="replace").lower().replace("\\\\\\n", "")
+    return "\\u" in text or "$'" in text or "git" in re.sub(r"[\\'\"{},$]", "", text)
 
 
 def in_loop_project() -> bool:
@@ -2143,6 +2179,8 @@ def check_event(event: dict, git_only: bool) -> None:
         return
     config = load_config(cwd)
     if not git_only:
+        if event.get("tool_name") == "Bash" and not guard_on(config):
+            refuse_hidden(str((event.get("tool_input") or {}).get("command", "")))
         check_scenarios(event, config, cwd)
     loop_dir = project_dir(cwd) if names_git(event) else ""
     if loop_dir and os.path.isfile(config_path(loop_dir)):

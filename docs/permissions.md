@@ -196,8 +196,27 @@ base branch is `base_branch` (default `main`). The hook needs `python3`: without
 
 **A command names git** when it contains the text `git`, in upper or lower case, so `GIT_*` variables count
 too. The guard first removes quotes, a `$` before a quote, backslashes, braces, commas and line continuations,
-and decodes `$'...'` escapes. A glob that can match `git` (`gi?`, `g[i]t`) also counts. The plain-line rule does not apply to
-commands that do not name git.
+and decodes `$'...'` escapes. A glob that can match `git` (`gi?`, `g[i]t`) also counts. The plain-line rule does
+not apply to commands that do not name git.
+
+**A `$'...'` string that may end early** also counts, because it can hide the name: bash reads `gi$'\0x't` as
+`git`. The guard does not try to read such a string. It refuses a command that has a `$'` and, after it, an escape
+for a zero byte (`\0`, `\x0`, `\c@`, `\u0`, `\U0`, `\400`, ...). It also refuses a `$'` together with a `\x`, `\u`
+or `\U` that has no digit after it, such as `\x{67}`. Quotes do not count: a pattern such as `'foo$'` also contains
+`$'`.
+
+Two cases pass:
+
+- the full word `$'\0'` (also `$'\00'`, `$'\000'`, `$'\x0'` and `$'\x00'`) between separators, as in
+  `read -r -d $'\0' f`;
+- the text of a here-document with a quoted end word, when no shell or unknown program reads it.
+
+Two harmless commands that the guard refuses, with a plain form to use:
+
+| Refused | Use |
+|---------|-----|
+| `echo $'\xzz'` | `printf '%s\n' '\xzz'` |
+| `grep 'foo$' "$f" \| tr '\0' '\n'` | `tr '\0' '\n' < "$f" \| grep 'foo$'` when the order permits it, or two separate commands |
 
 ### Only plain command lines pass
 

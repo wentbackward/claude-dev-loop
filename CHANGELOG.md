@@ -4,11 +4,14 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
-- The git guard reads commands that contain `$'` and a `\x`, `\u` or `\U` without a digit after it (#153).
-  - Before, it refused such a command with "cannot check this tool call (ValueError)", also when the text was in
-    a here-document.
-  - It also finds the name git in `$'\x{67}it'`, in a `$'...'` string with a NUL escape, and in `gi$"t"`.
-    Before, the last two passed.
+- The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`
+  or `\U` without a digit after it (#153).
+  - Such text passes in a here-document with a quoted end word, when no shell or unknown program reads it.
+  - In all other places, the guard refuses it with a reason. It also refuses a `$'` with a later escape for a zero
+    byte, such as `\0`. Bash can end the string there, so `gi$'\0x't` is git. Before, such commands passed. The
+    full word `$'\0'` still passes, as in `read -d $'\0'`.
+  - `docs/permissions.md` shows two harmless commands that are refused, and the plain form to use.
+  - The guard also finds the name git in `gi$'t'` and `gi$"t"`.
   - In identity mode, the role checks read `$"..."` as `"..."`. Before, `g$"h" pr merge` passed.
   - The message after an internal error now says how to write the command. A NUL character has its own message.
 - Two gaps in the permission rules are closed (#135).
