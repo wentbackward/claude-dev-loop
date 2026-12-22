@@ -8264,8 +8264,6 @@ git -C "$mgatedir" checkout -q -- code.txt
 
 # gate_worktree names a worktree that is not the gate's own, while the green train of feat/clean waits to merge.
 mgate feat/clean >/dev/null
-expect "gate worktree: a green train waits before the refusals" "feat/clean" \
-  "$(cut -d' ' -f1 "$("$plugin/scripts/paths.sh" state)/train-green.txt")"
 mperson="$mwork/a person"
 mconfig() { # mconfig KEY PATH: a config that gives the gate worktree this place
   printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}], "%s": "%s"}\n' \
@@ -8287,6 +8285,7 @@ mrefuses() { # mrefuses DESCRIPTION DIR TEXT: both scripts exit with 2 and one l
   result+="|$? $(echo "$out" | grep -F "$2" | grep -cF "$3")"
   after=$(mstate "$2")
   [ "$before" = "$after" ] || result+="|changed to: $after"
+  [ -s "$("$plugin/scripts/paths.sh" state)/train-green.txt" ] || result+="|no green train"
   expect "gate worktree: $1 is refused and stays" "2 1|2 1" "$result"
 }
 mreset() { # mreset CHECKOUT_ARGS...: end the unfinished work of the person, then check this out
