@@ -2,7 +2,7 @@
 
 All notable changes to this plugin. Versions follow [Semantic Versioning](https://semver.org/).
 
-## Unreleased
+## 0.12.0 — 2026-12-22
 
 - A new optional skill, `/dev-loop:brainstorm` (#138). It talks with the user about the PRD before the first ticket, or
   before a large new part.
