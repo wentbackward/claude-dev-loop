@@ -76,7 +76,7 @@ Common fixes:
 | `note planned row #<n>: ticket closed as not planned, remove the row` | Remove the row. The PRD keeps the intent. |
 | `note planned row #<n>: open <d> days with no branch ...` | Close the ticket as not planned and remove the row, or slice it now. With `docs.prd`, first check that the PRD holds the intent (the `dev-loop` skill's section 1c). |
 | `note planned row #<n>: no such ticket` | Link the row's real ticket (an issue, not a PR). |
-| `note planned row at <file>:<line> has no ticket number` | Open its ticket and link it, or move the item to the PRD. |
+| `note planned row at <file>:<line> has no ticket number` | Open its ticket and link it, or move the item to the PRD. If the user did not give the item, first follow the `dev-loop` skill's section 1c. |
 | `note planned rows not checked` | The user runs `gh auth login`. Then run the doctor again. |
 | `MISSING doc audit marker ...` | Write one UTC time to it: `date -u +%Y-%m-%dT%H:%M:%SZ >"$(paths.sh doc-audit)"`. |
 | `note doc audit due` | Run the `doc-auditor` (the `dev-loop` skill's section 7a). Then record the audit as the note says. |

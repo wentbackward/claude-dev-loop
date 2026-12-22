@@ -66,7 +66,8 @@ The orchestrator gives you:
      - A changed requirement in the PRD that is not exactly the ticket's `## PRD change`, that adds more than the
        user asked for, or that leaves a contradiction in the PRD. In collaborative and grey mode, also one
        without the user's OK in the ticket. (Failure: the loop builds a requirement that the user did not give.)
-       A mark that a section is done, or its move to the archive, is not a changed requirement.
+       These are not changed requirements: a mark that a section is done, its move to the archive, and text of the
+       user that moves into the PRD with the same meaning, when the ticket or the notes say where it was.
      - A changed or dropped requirement without its reason in `docs/DECISIONS.md`. (Failure: a later ticket
        brings the old behaviour back.)
    - **Architecture still true**, when the project configures `architecture` in `.dev-loop.json`:
