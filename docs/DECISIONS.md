@@ -1889,3 +1889,25 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     also when the loop only waits for an agent.
   - `cleanup.sh` records its own deletions in `dark`. The issue asks this only of the gate. The orchestrator
     records them.
+
+## 2026-12-21 — Without `flock`, the slot lock is a file that bash creates (#163)
+
+- **Decision:** the lock of a slot is the file `slot<n>.d/pid`. `heavy.sh` creates it with `set -C` (noclobber).
+  - The file contains only the process number of the owner. The directory stays, but it is not the lock.
+  - A process removes a dead lock only when it has the second lock `pid.stale`. It reads the owner again first.
+    If it stops at that point, the next process releases `pid.stale` in the same way.
+  - An empty file is a dead lock after one minute. The owner stopped before it wrote its number.
+  - Each try for a slot looks for a dead lock, not only the start of `heavy.sh`.
+  - `heavy.sh` releases a lock only when the file contains its own process number.
+- **Reason:** for a new file, bash uses `O_EXCL`, also in version 3.2. The system then lets one process create it.
+  - On a machine with uutils coreutils 0.10.0, 8 processes tried to create one new name in 200 rounds. `mkdir`
+    had more than one winner in 123 rounds, `set -C` and `ln` in none.
+  - Earlier versions of the plugin can run at the same time. They respect the directory, and they remove a lock
+    when `pid` contains more than a number.
+  - A small risk stays with an earlier version. If it made the directory but did not write its number yet, a
+    new version can take the slot too.
+- **Alternatives:**
+  - `ln` of a unique file. It is also a program that each system supplies, and it needs one more file for each
+    process.
+  - To move the dead lock away with `mv`. It can move the new lock of another process.
+  - `flock` through Python or Perl. A system can have neither.

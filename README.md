@@ -68,8 +68,8 @@ On macOS:
 
 - There is no systemd. Thus `heavy.memory_max` (the memory cap for heavy jobs) has no effect. `heavy.sh`
   prints a warning and runs the command without the cap.
-- When `flock` (a file lock tool) is not installed, `heavy.sh` uses lock directories. The queue operates in
-  the same way.
+- When `flock` (a file lock tool) is not installed, `heavy.sh` uses lock files that bash creates.
+  The queue operates in the same way.
 - When `setsid` is not installed, the scripts use `perl` to put a check in its own process group.
 - The optional daily timer uses `launchd`, not systemd. See
   [the daily timer](docs/schedule.md#daily-overdue-safety-net).

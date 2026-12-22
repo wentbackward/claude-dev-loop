@@ -34,7 +34,7 @@ lock_dir=${DEV_LOOP_LOCK_DIR:-${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/dev-loop-heavy
 mkdir -p "$lock_dir" || dl_die "cannot create $lock_dir"
 
 # clean_stale_temp: delete temp entries this tool knows about once they are older than clean_minutes:
-# the project's heavy.clean_temp globs, old pytest base directories (the 5 newest are kept), dead locks.
+# the project's heavy.clean_temp globs, old pytest base directories (the 5 newest are kept).
 clean_stale_temp() {
   local count i pattern entry
   count=$(cfg_len heavy.clean_temp)
@@ -58,10 +58,6 @@ clean_stale_temp() {
       rm -rf -- "$entry"
     done
   fi
-  for entry in "$lock_dir"/slot*.d; do
-    [ -d "$entry" ] || continue
-    if ! kill -0 "$(cat "$entry/pid" 2>/dev/null || echo 0)" 2>/dev/null; then rm -rf -- "$entry"; fi
-  done
 }
 
 # have_memory_cap: true when systemd can run a transient user scope with a memory limit.
@@ -136,20 +132,66 @@ try_slot_flock() {
   return "$rc"
 }
 
-# try_slot_mkdir SLOT COMMAND...: the same with a lock directory, for systems without flock (macOS).
-try_slot_mkdir() {
-  local slot=$1 rc=0 slot_dir="$lock_dir/slot$1.d" release
+# Without flock (macOS), the lock of a slot is the file slot<n>.d/pid with the process number of its owner.
+# The directory is not the lock: some mkdir programs report success to two processes for one directory. It
+# stays because earlier versions of this script take a slot with mkdir, and read a number alone from pid.
+
+# take_lock FILE: create FILE with our process number; fails when it exists. With noclobber, bash opens a new
+# file with O_EXCL, so the kernel lets one process create it.
+take_lock() {
+  (set -C && echo "$$" >"$1") 2>/dev/null
+}
+
+# lock_is_dead FILE: the owner of FILE no longer runs. We ask this only when we do not own FILE, so our own
+# number is that of an earlier process. The second read shows that the dead owner did not release FILE before
+# it ended. An owner that wrote no number is dead after a minute.
+lock_is_dead() {
+  local owner
+  owner=$(cat "$1" 2>/dev/null) || return 1
+  if [ -z "$owner" ]; then
+    [ -n "$(find "$1" -size 0 -mmin +1 2>/dev/null)" ]
+    return
+  fi
+  if [ "$owner" != "$$" ] && kill -0 "$owner" 2>/dev/null; then return 1; fi
+  [ "$(cat "$1" 2>/dev/null)" = "$owner" ]
+}
+
+# free_dead_lock FILE: remove FILE when its owner is dead. Only the process that has the lock FILE.stale does
+# this, and it looks at FILE again first, so it never removes the new lock of another process. When a process
+# dies with FILE.stale, that lock is freed in the same way.
+free_dead_lock() {
+  lock_is_dead "$1" || return 0
+  if take_lock "$1.stale"; then
+    ! lock_is_dead "$1" || rm -f -- "$1"
+    rm -f -- "$1.stale"
+  else
+    free_dead_lock "$1.stale"
+  fi
+}
+
+# release_lock FILE: remove FILE if we own it (a signal can run this a second time, when another process has
+# the slot), and its directory.
+release_lock() {
+  [ "$(cat "$1" 2>/dev/null)" = "$$" ] || return 0
+  rm -f -- "$1"
+  rmdir "$(dirname "$1")" 2>/dev/null
+}
+
+# try_slot_file SLOT COMMAND...: the same as try_slot_flock with a lock file, for systems without flock.
+try_slot_file() {
+  local slot=$1 rc=0 lock="$lock_dir/slot$1.d/pid" release
   shift
-  if mkdir "$slot_dir" 2>/dev/null; then
+  free_dead_lock "$lock"
+  mkdir -p "$lock_dir/slot$slot.d" 2>/dev/null
+  if take_lock "$lock"; then
     ran=yes
-    echo $$ >"$slot_dir/pid"
-    release="rm -rf -- $(printf '%q' "$slot_dir")"
+    release="release_lock $(printf '%q' "$lock")"
     # shellcheck disable=SC2064  # the path is expanded now on purpose
     trap "$release" EXIT
     release_on_signal "$release"
     run_in_slot "$slot" "$@"
     rc=$?
-    rm -rf -- "$slot_dir"
+    release_lock "$lock"
     trap - EXIT TERM INT HUP
   elif [ ! -w "$lock_dir" ]; then
     dl_die "cannot write to $lock_dir"
@@ -165,7 +207,7 @@ while true; do
     if command -v flock >/dev/null 2>&1; then
       try_slot_flock "$slot" "$@"
     else
-      try_slot_mkdir "$slot" "$@"
+      try_slot_file "$slot" "$@"
     fi
     rc=$?
     [ -z "$ran" ] || exit "$rc"

@@ -451,8 +451,8 @@ for state in "a dead owner" "a dead owner and a dead remover" "an owner that wro
   expect "heavy.sh without flock frees a slot after a crash that left $state" "0|RAN" \
     "$(DEV_LOOP_HEAVY_SLOTS=1 noflock_heavy "$work/noflock-crash" "$own_pid")"
 done
-# A lock that another process takes after heavy.sh read the dead owner stays. This cat makes that happen: after
-# its first read of the owner file, it writes the number of a live process there.
+# A lock that another process takes after heavy.sh found the dead owner stays. This cat makes that happen: after
+# its second read of the owner file, it writes the number of a live process there.
 mkdir -p "$work/fake-cat" "$work/noflock-new/slot1.d"
 echo "$dead_pid" >"$work/noflock-new/slot1.d/pid"
 sleep 30 &
@@ -460,7 +460,8 @@ live_pid=$!
 cat >"$work/fake-cat/cat" <<CAT
 #!/bin/sh
 "$(command -v cat)" "\$@" || exit
-case "\$*" in *slot1.d/pid) [ -e "$work/cat.done" ] || { : >"$work/cat.done"; echo $live_pid >"$work/noflock-new/slot1.d/pid"; } ;; esac
+case "\$*" in *slot1.d/pid) echo read >>"$work/cat.reads" ;; esac
+[ "\$(grep -c read "$work/cat.reads")" != 2 ] || echo $live_pid >"$work/noflock-new/slot1.d/pid"
 CAT
 chmod +x "$work/fake-cat/cat"
 PATH="$work/fake-cat:$work/noflock" DEV_LOOP_LOCK_DIR="$work/noflock-new" DEV_LOOP_HEAVY_SLOTS=1 \
