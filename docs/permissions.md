@@ -62,7 +62,12 @@ You commit this file. It gets the rules of `templates/settings.json` and the rul
 - `git worktree remove --force` or `-f`;
 - `git rebase --exec` or `-x`;
 - `git fetch` and `git pull` with `--upload-pack` or after `git -c <key>=<value>`. Each of these can run
-  another command.
+  another command;
+- `git fetch` with a colon in its arguments, such as `git fetch . feat/x:main`. A refspec (a source and
+  destination pair) can write or move a local branch. The command that
+  [restores a branch](branch-lifecycle.md) also asks. A repository URL with a colon asks too: use the name of
+  the remote. This rule matches only a command that starts with `git fetch`, so it does not ask for a commit
+  message that contains "fetch" and a colon.
 
 **Deny** (matched at any position in the same way):
 
@@ -155,8 +160,9 @@ that is different:
 - **A wildcard cannot exclude arguments.** `git push -u origin feat/*` would also match
   `git push -u origin feat/x:main` or `... --tags`. Thus only the exact push is allowed. The ask and deny
   rules find dangerous arguments as a second line.
-- **Other wildcard allow rules have the same limit.** `git diff`, `git log` and `git show` accept
-  `--output=<file>`, which writes a file. `git fetch +<ref>:<ref>` force-updates a local branch.
+- **Other wildcard allow rules have the same limit.** `git diff`, `git log`, `git show`, `git blame` and
+  `git range-diff` accept `--output=<file>`, which writes a file. The git guard refuses that option. With
+  `"guard": false`, nothing stops it.
 - **Text rules miss other spellings** of an option. The git guard also checks the parsed command.
 - **The `Read` and `Edit` deny rules for `.env` apply only to those tools.** They do not stop a Bash command
   such as `cat .env`. In the default mode, that command asks. The rule in `CLAUDE.md` not to read `.env` files
@@ -210,7 +216,7 @@ It refuses:
 - **Expansions and groups:** a `$` outside single quotes, or a backtick (variables, `$( )`, `${ }`, `$[ ]`,
   `$'...'`). Also a `{`, `}`, `(` or `)` outside quotes (brace expansion, groups, subshells, functions).
 - **Other syntax:** a single `&`, a quote without its pair, a compound command (`if`, `for`, `while`, `case`,
-  `!`, `[[`, ...), and a here-document without its end line.
+  `!`, `[[`, ...), a here-document without its end line, and a NUL character.
 - **A program that runs a command string:**
   - `alias`, `eval`, `builtin`, `command`, `exec`, `source`, `.`, `trap`, `watch`, `script`, `flock`, `su`,
     `sudo`, `busybox`, `xargs`, `parallel`;
@@ -238,7 +244,7 @@ the loop are already plain.
 - For a program that it does not know, each word `git` (or `git-<name>`) starts a git command, at any
   position.
 - It separates grouped short flags. It completes long option prefixes for `fetch`, `pull`, `rebase`, `diff`,
-  `log`, `show`, `worktree remove` and `push`. A prefix that can mean a dangerous option counts as that
+  `log`, `show`, `blame`, `range-diff`, `worktree remove` and `push`. A prefix that can mean a dangerous option counts as that
   option.
 
 ### What it refuses
@@ -257,7 +263,7 @@ The guard refuses these commands with exit 2. It prints the command, the stop co
   `--exec`.
 - **Rebase:** `rebase --exec`/`-x`, and a rebase that rewrites the base branch. The rewritten branch is the
   branch argument, else the branch that is checked out. `--continue`, `--abort`, `--skip` and `--quit` pass.
-- **Output files:** `diff`, `log` or `show` with `--output`.
+- **Output files:** `diff`, `log`, `show`, `blame` or `range-diff` with `--output`.
 - **Forced worktree removal:** `worktree remove --force`/`-f`. The owner runs it with the `!` prefix of Claude
   Code, as the migration step of the setup skill says: `! git worktree remove --force --force <path>`.
 - **Another repository:** a push or rebase with `--git-dir` or `--work-tree`.
@@ -279,7 +285,8 @@ in less than one second. A Bash call that does not name git starts no git proces
 **When the guard itself fails:**
 
 - A crash or an interrupt on a command that names git or a targeted runner refuses the command. An interrupt
-  before the guard read the event also refuses it.
+  before the guard read the event also refuses it. The message gives the type of the error, not the command. It
+  also says how to write the command: put long text in a file with the Write tool.
 - The guard refuses a Bash event that it cannot read (cut off, or not UTF-8) when its text names git.
 - It reads a `tool_input` that is not an object as the command.
 
@@ -307,9 +314,9 @@ The guard reads only the text of the command. By design, it does not find:
 - git aliases, hooks, `push.default` or `remote.<name>.push` that are already in the configuration of the
   repository;
 - the `CDPATH` of the session shell;
-- local changes of the base branch: `git branch -f <base>`, `git update-ref refs/heads/<base>` and
-  `git reset --hard`. They pass on purpose, because nothing leaves the machine. The guard refuses a later push
-  of the base.
+- local changes of the base branch: `git branch -f <base>`, `git update-ref refs/heads/<base>`,
+  `git reset --hard` and `git fetch . <branch>:<base>`. They pass on purpose, because nothing leaves the
+  machine. The guard refuses a later push of the base. For the fetch, a permission rule asks.
 
 ## The protection of the remote
 
