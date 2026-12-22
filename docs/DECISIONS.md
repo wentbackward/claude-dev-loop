@@ -2024,3 +2024,26 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - A new key in `.dev-loop.json` for the tools. The existing `fast_check`, `checks` and `schedule` are sufficient.
   - `MISSING` for no `fast_check`. Projects that are ready now would become not ready.
   - One scanner for many languages. The user did not find it useful.
+
+## 2026-12-21 — A design mode for the architect, before the first ticket (#136)
+
+- **Decision:** the `architect` agent has two modes, and the prompt names the mode. Without a mode, it does a
+  review, as before.
+  - Design mode is only text: the agent brief and section 7d of the `dev-loop` skill. No script changes. Only
+    the orchestrator writes the architect marker, and only after a review.
+  - A project is new when it has no cards, no product code and no tickets. A part of the PRD is large when it
+    needs a new component or changes the interface between components.
+  - The agreed design goes into the repository before the code. Thus the cards and the Architecture doc name
+    parts that do not exist yet. A card then has the line `Not built yet.`, and the Architecture doc keeps these
+    parts under `## Planned (not built yet)`. The ticket that builds a component removes the mark.
+  - Cards do not turn `architecture.check` on. The user decides that when there is code with dependencies
+    (step 3c of the `setup` skill).
+  - A question that is a stop condition goes to the user in every mode, and so does a move of an existing
+    component to a separate repository or service.
+- **Reason:** the same agent then judges the later merges against the design that it proposed, with the same card
+  format. The mark keeps the rule that current-state docs do not present planned work as built. The template of
+  the Features file already uses the same heading.
+- **Alternatives:**
+  - A new `designer` agent. It needs its own model key, role and doctor checks for the same knowledge.
+  - The cards only when the code exists. The first tickets then have no component to name.
+  - A script that starts the design run. No step of it needs one.

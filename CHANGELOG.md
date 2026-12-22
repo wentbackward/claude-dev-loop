@@ -4,6 +4,17 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
 
 ## Unreleased
 
+- The `architect` agent has a design mode (#136). It reads the PRD and proposes a design before the first ticket
+  exists.
+  - The proposal has the open questions with recommended answers, options for the large choices, the components
+    as card headers, the proof that the product works, the growth, and what is left out on purpose. A small PRD
+    gets a small design.
+  - It needs no merges, no cards and no `architecture` block. The agent edits no files and opens no tickets.
+  - The `dev-loop` skill uses it for a new project, for a large new part of the PRD, and when the user asks
+    (section 7d). In `collaborative` and `grey` mode, the user answers the questions before the loop creates
+    tickets. In `dark` mode, the loop uses the recommended answers and records the choice as a critical decision.
+  - After the agreement, a `docs/` ticket writes the cards, the Architecture doc and the decisions.
+  - Review mode and its cadence do not change. A design run does not write the architect marker.
 - The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`
   or `\U` without a digit after it (#153).
   - Such text passes in a here-document with a quoted end word, when no shell or unknown program reads it.

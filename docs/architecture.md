@@ -226,3 +226,31 @@ tools include Bash, which can write, and the role guard covers only GitHub write
 - It schedules the tickets of the architect together with feature work. They go first only for a red signal.
 - `doctor.sh` prints the merges after the last architect run and the signals over their thresholds. It notes
   `architect due`.
+
+## Design before the first ticket
+
+The section above is the **review** mode of the `architect`. In its **design** mode, the agent reads the PRD
+and proposes a design before the tickets exist. Without this step, the first tickets set the architecture by
+accident. Design mode needs no merges, no cards and no `architecture` block.
+
+The loop uses it for a new project, for a large new part of the PRD, and when the user asks. The proposal
+contains:
+
+- the questions that the PRD leaves open and that change the design, each with a recommended answer;
+- two or three options for each large choice, with one recommendation;
+- the components, as [card headers](#component-cards);
+- how to prove that the product works, and what the first code ticket must build;
+- where the design can grow, and what it leaves out on purpose.
+
+A small PRD gets a small design, possibly one component. The agent edits no files and opens no tickets.
+
+| Mode (`factory`) | What happens with the proposal |
+|------------------|--------------------------------|
+| `collaborative`, `grey` | The loop shows the proposal and its questions to the user before it creates tickets. |
+| `dark` | The loop uses the recommended answers and records the choice as a critical decision. It stops only for the usual stop conditions. |
+
+After the agreement, an implementer writes the cards, the Architecture doc and the decisions as a normal
+`docs/` ticket. Until a component has code, its card has the line `Not built yet.`, and its part of the
+Architecture doc is under `## Planned (not built yet)`. The ticket that builds the component changes both.
+
+A design run does not write `architect.txt`. Thus it does not change when the next review is due.
