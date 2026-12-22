@@ -298,211 +298,276 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
 
 ## 2026-11-05 — Merge evidence and the architect (#19): ledger fields, signals and thresholds
 
-- **Decision:** `merge-train.sh` computes the evidence in the gate worktree right after the replay: `files`
-  and `lines` from `git diff <remote>/<base> <replayed head>` (exactly what the squash commit changes;
-  names read NUL-separated and stored as real paths, JSON-escaped, a byte that is not UTF-8 replaced by
-  U+FFFD so every line stays valid UTF-8 JSON; `arch-evidence.sh` reads a tab or a line break in a name
-  as a space), encoded by jq only when a probe shows it reads NUL-separated input whole (jq 1.6's
-  raw slurp may stop at the first NUL), else by python3; with neither, by bash, which drops names that hold
-  a tab, a line break or another control character and keeps other bytes as they are (the bash line form
-  that `arch-evidence.sh` and the `components` field read drops the same names, #27). The line counts of
-  `dl_arch_line_counts` and of the growth signal still split a path with a tab or a line break, so such a
-  file may be miscounted there: a heuristic for the evidence only, never what the ledger stores, `components` through the cards
-  of the replayed head (empty without `architecture.check`), `ticket` from the notes' first `Closes`,
-  `Fixes` or `Resolves #n`, else the branch's `<type>/<n>-` number, else `null`, and `review_rounds` from a
-  `Review rounds: <n>` line in the notes, else one plus each `Review fixes` heading, `0` without a notes
-  file. The fields are always written, so every new line has the same shape.
-- `arch-evidence.sh` maps the ledger's `files` through today's cards, not the `components` recorded at
-  merge time, so the signals follow renamed and split components; a line without `files` gets them from
-  its merge commit. Its default window is the merges since the architect's marker
-  (`~/.dev-loop/<repo>/architect.txt`, one UTC time, written by the orchestrator after a run, as for the
-  doc audit), else the last `architecture.cadence` merges; doctor uses the same window.
-- Growth is today's lines of a component minus its lines at the parent of the window's first merge commit
-  (`git grep -c` on that commit, mapped by today's cards). Hotspots count the merges that touched a file.
-  Co-change compares the merges in which both components changed with those in which either changed.
-  A reopened ticket is a ticket with more than one merge in the ledger, one of them in the window.
-  Misplaced shared code is an edge into a component of the highest layer from a lower layer. Run time vs
-  code: two cards of kind `service`, `job` or `store` where one reaches the other through the code edges.
-  Every threshold is "more than", except co-change ("at least" a share, over a minimum count); misplaced,
-  runtime, reopened tickets and budgets have none: each finding counts.
-- The architect has no Write or Edit tool and writes nothing itself: card and Architecture doc updates are
-  a docs ticket that goes through the loop like any other. It opens issues, so the role guard maps it to
-  the tester, like the doc-auditor.
-- **Reason:** the simplest deterministic signals that need only the ledger, the cards, the edge command
-  and git; no GitHub call and no extra state besides one marker.
-- **Alternatives:** per-file line counts in the ledger (a bigger ledger for one signal); the recorded
-  `components` (stale after a card change); a window of calendar time (merges per day vary); the architect
-  editing cards on its own branch (an agent that writes, against the read-only brief).
+- **Decision:** `merge-train.sh` computes the evidence in the gate worktree right after the replay. The fields
+  are always written, so every new line has the same shape.
+  - `files` and `lines` come from `git diff <remote>/<base> <replayed head>` (exactly what the squash commit
+    changes).
+    - Names are read NUL-separated and stored as real paths, JSON-escaped. A byte that is not UTF-8 is
+      replaced by U+FFFD, so every line stays valid UTF-8 JSON.
+    - `arch-evidence.sh` reads a tab or a line break in a name as a space.
+    - jq encodes the names only when a probe shows that it reads NUL-separated input whole (jq 1.6's raw slurp
+      may stop at the first NUL). Otherwise python3 encodes them.
+    - With neither, bash encodes them. Bash drops names that hold a tab, a line break or another control
+      character, and keeps other bytes as they are. The bash line form that `arch-evidence.sh` and the
+      `components` field read drops the same names (#27).
+    - The line counts of `dl_arch_line_counts` and of the growth signal still split a path with a tab or a
+      line break. Thus such a file may be miscounted there. This is a heuristic for the evidence only, never
+      what the ledger stores.
+  - `components` comes through the cards of the replayed head (empty without `architecture.check`).
+  - `ticket` comes from the notes' first `Closes`, `Fixes` or `Resolves #n`, else the branch's `<type>/<n>-`
+    number, else `null`.
+  - `review_rounds` comes from a `Review rounds: <n>` line in the notes, else it is one plus each
+    `Review fixes` heading. It is `0` without a notes file.
+- `arch-evidence.sh` maps the ledger's `files` through today's cards, not the `components` recorded at merge
+  time. Thus the signals follow renamed and split components. A line without `files` gets them from its merge
+  commit.
+  - Its default window is the merges since the architect's marker, else the last `architecture.cadence`
+    merges. Doctor uses the same window.
+  - The marker is `~/.dev-loop/<repo>/architect.txt`. It holds one UTC time, and the orchestrator writes it
+    after a run, as for the doc audit.
+- The signals are:
+  - Growth is today's lines of a component minus its lines at the parent of the window's first merge commit
+    (`git grep -c` on that commit, mapped by today's cards).
+  - Hotspots count the merges that touched a file.
+  - Co-change compares the merges in which both components changed with those in which either changed.
+  - A reopened ticket is a ticket with more than one merge in the ledger, one of them in the window.
+  - Misplaced shared code is an edge into a component of the highest layer from a lower layer.
+  - Run time vs code is two cards of kind `service`, `job` or `store` where one reaches the other through the
+    code edges.
+  - Every threshold is "more than", except co-change ("at least" a share, over a minimum count). Misplaced,
+    runtime, reopened tickets and budgets have none: each finding counts.
+- The architect has no Write or Edit tool and writes nothing itself. Card and Architecture doc updates are a
+  docs ticket that goes through the loop like any other. The architect opens issues, so the role guard maps it
+  to the tester, like the doc-auditor.
+- **Reason:** these are the simplest deterministic signals that need only the ledger, the cards, the edge
+  command and git. They need no GitHub call and no extra state besides one marker.
+- **Alternatives:**
+  - Per-file line counts in the ledger (a bigger ledger for one signal).
+  - The recorded `components` (stale after a card change).
+  - A window of calendar time (merges per day vary).
+  - The architect edits cards on its own branch (an agent that writes, against the read-only brief).
 
 ## 2026-11-05 — The NUL tool pick runs once per process tree; one rule for both bash fallbacks (#27)
 
 - **Decision:** `scripts/lib/common.sh` picks the tool for NUL-separated names (jq, python3 or bash) when it
-  loads, not on first use, so pipelines and command substitutions inherit the pick instead of probing jq
-  again each time. It exports the pick (`DL_JSON_Z_TOOL`) with the inputs it depends on (`DL_JSON_Z_FOR`:
-  `DEV_LOOP_NO_JQ`, `DEV_LOOP_JSON_Z` and `PATH`), so a child script that sources the library reuses it and
-  picks again only when one of those differs. The bash fallbacks of `dl_json_list_z` and `dl_z_lines`
-  both drop a name that holds a control character (one helper, `_dl_z_plain`), so the line form lists
-  exactly the names the JSON form stores.
-- **Reason:** the simplest cache that survives subshells, with no state file; the overrides keep working.
-  One rule makes the components of a merge match its recorded files on a machine without jq or python3.
-- **Alternatives:** callers picking before each pipeline (every new caller must remember); a cache file in
-  the state directory (state to clean up and to invalidate); rewording the comment only (the probe still
-  runs per call); keeping such names in the bash line form (then it lists names the ledger lacks). Cost:
-  one jq run each time a script that sources the library starts in a fresh environment, also when it
-  never reads NUL-separated names.
+  loads, not on first use. Thus pipelines and command substitutions inherit the pick and do not probe jq again
+  each time.
+  - It exports the pick (`DL_JSON_Z_TOOL`) with the inputs that it depends on (`DL_JSON_Z_FOR`:
+    `DEV_LOOP_NO_JQ`, `DEV_LOOP_JSON_Z` and `PATH`). A child script that sources the library reuses the pick.
+    It picks again only when one of those differs.
+  - The bash fallbacks of `dl_json_list_z` and `dl_z_lines` both drop a name that holds a control character
+    (one helper, `_dl_z_plain`). Thus the line form lists exactly the names that the JSON form stores.
+- **Reason:** this is the simplest cache that survives subshells, with no state file. The overrides keep
+  working. One rule makes the components of a merge match its recorded files on a machine without jq or
+  python3.
+- **Alternatives:**
+  - Callers pick before each pipeline (every new caller must remember).
+  - A cache file in the state directory (state to clean up and to invalidate).
+  - To change only the words of the comment (the probe still runs per call).
+  - To keep such names in the bash line form (then it lists names that the ledger lacks).
+  - Cost of the decision: one jq run each time a script that sources the library starts in a fresh
+    environment, also when it never reads NUL-separated names.
 
 ## 2026-11-05 — Config-check edges (#25): keys as JSON strings, strict single documents
 
-- **Decision:** the config-change check lists top-level keys as JSON strings (`keys[] | @json`, and
-  `json.dumps(key, ensure_ascii=False)` with DEL escaped as jq does in the python3 fallback), so `""` and
-  keys with a newline are one line each and compared like any key. A message names a key bare when it is
-  a plain name and as its JSON string otherwise (`""`, `"a\nb"`), rather than documenting such keys as
-  unsupported. Both readers accept only exactly one JSON document: jq reads with `-s` and keeps a
-  one-element input, python3 rejects extra data. When neither side parses, the raw texts are compared.
-  python3 also treats `NaN` and `Infinity` as unparseable, while jq 1.7 and later reads them as null and a
-  large number: the two paths differ there, but the raw comparison means python3 flags every change jq
-  flags (stricter, never looser); a test pins that both flag such a change and neither flags no change. The first-config notice is printed by `gate-train.sh` per branch that adds the file,
-  with the branch name in parentheses after the text the issue asked for.
-- **Reason:** naming them correctly costs one encoding step in the existing pipeline, while "unsupported"
-  would leave a silent hole in a check that guards the gate's own rules; slurping is the one jq mode whose
-  verdict python3's `json.loads` can match.
-- **Alternatives:** NUL-separated key lists (needs the shared NUL helpers another ticket is changing in
-  `common.sh`); documenting newline keys as unsupported; `jq --seq` or `input` loops for strict parsing
-  (more code, the same verdict).
+- **Decision:** the config-change check lists top-level keys as JSON strings. It uses `keys[] | @json`, and
+  `json.dumps(key, ensure_ascii=False)` with DEL escaped as jq does in the python3 fallback. Thus `""` and
+  keys with a newline are one line each and compared like any key.
+  - A message names a key bare when it is a plain name and as its JSON string otherwise (`""`, `"a\nb"`). Such
+    keys are not documented as unsupported.
+  - Both readers accept only exactly one JSON document. jq reads with `-s` and keeps a one-element input.
+    python3 rejects extra data.
+  - When neither side parses, the raw texts are compared.
+  - python3 also treats `NaN` and `Infinity` as unparseable, while jq 1.7 and later reads them as null and a
+    large number. The two paths differ there. But the raw comparison means that python3 flags every change
+    that jq flags (stricter, never looser). A test pins that both flag such a change and neither flags no
+    change.
+  - `gate-train.sh` prints the first-config notice per branch that adds the file. The branch name is in
+    parentheses after the text that the issue asked for.
+- **Reason:** to name them correctly costs one encoding step in the existing pipeline. "Unsupported" would
+  leave a silent hole in a check that guards the gate's own rules. Slurping is the one jq mode whose verdict
+  python3's `json.loads` can match.
+- **Alternatives:**
+  - NUL-separated key lists (they need the shared NUL helpers that another ticket is changing in `common.sh`).
+  - To document newline keys as unsupported.
+  - `jq --seq` or `input` loops for strict parsing (more code, the same verdict).
 
 ## 2026-11-05 — Scenario store (#30): format, defaults and what doctor reports
 
-- **Decision:** the store is on when `.dev-loop.json` has a `scenarios` key (`{}` uses the defaults), and
-  it is not in `templates/dev-loop.json`, since its presence turns it on. `scenarios.dir` defaults to the
-  state directory's `scenarios` folder (`~/.dev-loop/<repo>/scenarios`, so `DEV_LOOP_HOME` moves it too);
-  a configured `dir` expands `~` and `<repo>` (the repository's folder name) and resolves a relative path
-  against the main worktree. The store holds every `*.md` file at any depth except under `.git` (it may be
-  a git repository). The front matter is a YAML subset read by awk: `key: value` lines at the start of a
-  line, the first occurrence of a key wins, values in single or double quotes are taken up to the closing
-  quote, ` # comments` after unquoted values are dropped, lists are `[a, b]`, CRLF line ends are accepted.
-  `required` must be exactly `true` or `false`; a missing `required` is invalid too. A duplicate `id` is
-  reported on each later file in path order. The required count counts every file with `required: true`,
-  valid or not. `doctor.sh` reports invalid files and thresholds outside 0..1 as MISSING; a store that
-  does not exist yet or lies inside the repository is a note, since nothing runs the scenarios yet.
-- **Reason:** the smallest parser that reads the documented format without a YAML library (portable
-  bash and awk); a missing `required` is more likely an oversight than a choice, and the judge needs to
-  know which scenarios must pass.
-- **Alternatives:** a YAML library through python3 (a dependency for five keys); `required` defaulting to
-  `false` (a forgotten line would silently demote a scenario); a missing store as MISSING (it would make
-  doctor red for a project that has just turned the key on; the dark preset of #2 makes it MISSING there).
+- **Decision:** the store is on when `.dev-loop.json` has a `scenarios` key (`{}` uses the defaults). The key
+  is not in `templates/dev-loop.json`, since its presence turns the store on.
+  - `scenarios.dir` defaults to the state directory's `scenarios` folder (`~/.dev-loop/<repo>/scenarios`, so
+    `DEV_LOOP_HOME` moves it too).
+  - A configured `dir` expands `~` and `<repo>` (the repository's folder name). A relative path resolves
+    against the main worktree.
+  - The store holds every `*.md` file at any depth except under `.git` (it may be a git repository).
+  - The front matter is a YAML subset that awk reads:
+    - It has `key: value` lines at the start of a line. The first occurrence of a key wins.
+    - Values in single or double quotes are taken up to the closing quote. ` # comments` after unquoted values
+      are dropped.
+    - Lists are `[a, b]`. CRLF line ends are accepted.
+  - `required` must be exactly `true` or `false`. A missing `required` is invalid too.
+  - A duplicate `id` is reported on each later file in path order.
+  - The required count counts every file with `required: true`, valid or not.
+  - `doctor.sh` reports invalid files and thresholds outside 0..1 as MISSING. A store that does not exist yet
+    or lies inside the repository is a note, since nothing runs the scenarios yet.
+- **Reason:** this is the smallest parser that reads the documented format without a YAML library (portable
+  bash and awk). A missing `required` is more likely an oversight than a choice, and the judge needs to know
+  which scenarios must pass.
+- **Alternatives:**
+  - A YAML library through python3 (a dependency for five keys).
+  - `required` with the default `false` (a forgotten line would silently demote a scenario).
+  - A missing store as MISSING. It would make doctor red for a project that has just turned the key on. The
+    dark preset of #2 makes it MISSING there.
 
 ## 2026-11-05 — Scenario isolation (#31): what the role guard refuses, and to whom
 
 - **Decision:** the scenario check runs before the identity-mode checks whenever `.dev-loop.json` has a
-  `scenarios` key (the shell wrapper's quick exit now looks for `"scenarios"` as well as `"identities"`),
-  and the identity-mode checks are unchanged. The refused agent types are a fixed set, `implementer`,
-  `test-engineer` and `code-reviewer` (plugin prefixes ignored); every other agent type and the main
-  session are allowed, so `guard.agents` does not affect it. It covers Read, Grep and Glob (the `path`, and
-  for Glob the pattern joined to it), Edit, Write, MultiEdit and NotebookEdit (`file_path`,
-  `notebook_path`), and Bash: a literal spelling of the store (absolute, symlink-resolved, `~`, `$HOME`,
-  `${HOME}`) anywhere in the command, then each word of each simple command, without a redirection prefix
-  and after each `=`, with `~` and `$VARS` expanded, relative to the working directory as changed by `cd`,
-  resolved through symlinks, and glob-expanded. A path that names a directory above the store is allowed.
-  The Python resolution mirrors `dl_scenarios_dir` (including `<repo>`, a non-string `dir` as compact
-  JSON, and the main worktree root from `git rev-parse --show-toplevel` when the common dir is not
-  `.git`, which also changes where the guard looks for the config in that rare layout); a smoke test
-  compares it with `paths.sh scenarios` for five configs from the main and a linked worktree.
-  `guard-role.py --scenarios-dir [DIR]` prints the resolved path for that test. No deny rule in
-  `templates/settings.json`.
-  Any error while checking a call by one of the three agent types (a NUL byte in a path, an odd event)
-  refuses it (fail closed), so a crash never lets it through or skips the identity checks after it. When
-  the event's cwd is outside any git repository, the config and the store come from `CLAUDE_PROJECT_DIR`
-  (the scenario check only; the identity checks read the config as before).
-- **Reason:** the smallest change that meets #31: the agent type is the only thing that tells the judge
-  from the implementer in one OS session, and deny rules cannot do that.
-- **Alternatives:** a configurable list of refused agents (no need yet); refusing searches of directories
-  above the store (would refuse ordinary `grep -r` of a home directory); shelling out to `paths.sh` from the
-  hook (a bash start per tool call, and it reads the config again).
+  `scenarios` key. The shell wrapper's quick exit now looks for `"scenarios"` as well as `"identities"`. The
+  identity-mode checks are unchanged.
+  - The refused agent types are a fixed set: `implementer`, `test-engineer` and `code-reviewer` (plugin
+    prefixes ignored). Every other agent type and the main session are allowed. Thus `guard.agents` does not
+    affect the check.
+  - The check covers these tools:
+    - Read, Grep and Glob (the `path`, and for Glob the pattern joined to it);
+    - Edit, Write, MultiEdit and NotebookEdit (`file_path`, `notebook_path`);
+    - Bash.
+  - For Bash it looks for a literal spelling of the store (absolute, symlink-resolved, `~`, `$HOME`,
+    `${HOME}`) anywhere in the command. Then it looks at each word of each simple command, without a
+    redirection prefix and after each `=`. The word has `~` and `$VARS` expanded, is relative to the working
+    directory as changed by `cd`, is resolved through symlinks, and is glob-expanded.
+  - A path that names a directory above the store is allowed.
+  - The Python resolution mirrors `dl_scenarios_dir`. This includes `<repo>` and a non-string `dir` as compact
+    JSON. It also includes the main worktree root from `git rev-parse --show-toplevel` when the common dir is
+    not `.git`. The last one also changes where the guard looks for the config in that rare layout.
+  - A smoke test compares the resolution with `paths.sh scenarios` for five configs from the main and a linked
+    worktree. `guard-role.py --scenarios-dir [DIR]` prints the resolved path for that test.
+  - There is no deny rule in `templates/settings.json`.
+  - Any error while the guard checks a call by one of the three agent types (a NUL byte in a path, an odd
+    event) refuses the call (fail closed). Thus a crash never lets it through or skips the identity checks
+    after it.
+  - When the event's cwd is outside any git repository, the config and the store come from
+    `CLAUDE_PROJECT_DIR`. This applies to the scenario check only. The identity checks read the config as
+    before.
+- **Reason:** this is the smallest change that meets #31. The agent type is the only thing that tells the
+  judge from the implementer in one OS session, and deny rules cannot do that.
+- **Alternatives:**
+  - A configurable list of refused agents (no need yet).
+  - To refuse searches of directories above the store (it would refuse ordinary `grep -r` of a home
+    directory).
+  - To call `paths.sh` from the hook (a bash start per tool call, and it reads the config again).
 
 ## 2026-11-05 — Scenario writer (#33): where its steps sit, what the issue shows, doctor's models line
 
-- **Decision:** the orchestrator's scenario steps are a new section 1b of the `dev-loop` skill (next to
-  ticket creation), not a step inside section 1. The writer runs once per ticket, after the issue exists
-  and before the implementer starts, as a fresh agent. The issue comment lists each new or changed
-  scenario as `id`, title, `required` and new or changed, never its body or file path, since the
-  implementer reads the issue. The writer stops instead of writing when `paths.sh scenarios` points
-  inside the repository. `doctor.sh` adds `scenario-writer` to its models line only when `scenarios` is on
-  or `models.scenario-writer` is set (an unknown value is reported then, also without `scenarios`), so the
-  output of a project without scenarios is unchanged.
-- **Reason:** the store's acceptance criterion says a project without `scenarios` sees no change, and its
-  smoke test checks that doctor prints no scenario lines then; titles are what the user needs to find a
+- **Decision:** the orchestrator's scenario steps are a new section 1b of the `dev-loop` skill (next to ticket
+  creation), not a step inside section 1.
+  - The writer runs once per ticket, after the issue exists and before the implementer starts, as a fresh
+    agent.
+  - The issue comment lists each new or changed scenario as `id`, title, `required` and new or changed. It
+    never shows the body or file path, since the implementer reads the issue.
+  - The writer stops instead of writing when `paths.sh scenarios` points inside the repository.
+  - `doctor.sh` adds `scenario-writer` to its models line only when `scenarios` is on or
+    `models.scenario-writer` is set. An unknown value is reported then, also without `scenarios`. Thus the
+    output of a project without scenarios is unchanged.
+- **Reason:** the store's acceptance criterion says that a project without `scenarios` sees no change. Its
+  smoke test checks that doctor prints no scenario lines then. Titles are what the user needs to find a
   scenario in the store to review it, and nothing more should reach the coding agents.
-- **Alternatives:** always listing `scenario-writer=inherit` (changes every project's doctor output);
-  listing nothing in the issue (the user would not know what to review); showing the scenario text in the
-  issue (leaks it to the implementer).
+- **Alternatives:**
+  - To always list `scenario-writer=inherit` (it changes every project's doctor output).
+  - To list nothing in the issue (the user would not know what to review).
+  - To show the scenario text in the issue (it leaks to the implementer).
 
 ## 2026-11-05 — Scenario stage (#32): contracts of run and judge, rejudge, sealed and affected rules
 
-- **Decision:** the stage is its own script, `scripts/scenario-stage.sh`, which `gate-train.sh` adds as
-  the last stage `scenarios` whenever `scenarios` is configured (so `parallel`, `fail_fast`, the log file
-  and the result line come for free); in sequential mode it is skipped when a check failed. `scenarios.run`
-  is started in its own process group; its first non-empty output line is the address
-  (`DL_SCENARIO_TARGET`), it may keep running or exit, it is stopped with a running judge (TERM to both process
-  groups, KILL after 2 s, so it fits in the gate's default 10 s grace period; under a 3 s grace the gate
-  may KILL the stage first and orphan the system's session, a limit we accept) when the stage ends, and ending or a silence of `scenarios.run_seconds` (120) before that line is red. The judge is a
-  shell command run once per scenario with `DL_SCENARIO_FILE`, `DL_SCENARIO_ID`, `DL_SCENARIO_TARGET` in
-  the environment; its verdict is its last stdout line starting with `{`, which must be a JSON object
-  with the scenario's own `id` and `satisfied` from 0 to 1; anything else, a non-zero exit, or a run
-  longer than `scenarios.judge_seconds` (600; its process group is stopped), scores 0.
-  The front matter's `required` counts, not the judge's. A run below `pass` is rejudged once and the better
-  run counts (for the decision and the mean). The mean is over every judged scenario. A scenario is sealed
-  when `cksum(id) mod 1000 < sealed * 1000`. With `affected`, a scenario runs when it is required or a
-  `spec` or `tags` item occurs (ignoring case) as a substring of a changed path. An invalid store is red
-  without naming files; an empty or missing store is green without starting the system. The default
-  judge is `claude -p "<prompt>" --agent dev-loop:scenario-judge [--model <models.scenario-judge>]
-  --no-session-persistence --permission-mode dontAsk --allowedTools=Read,Grep,Glob,Bash
-  --add-dir=<the scenario's folder>`: the prompt right after `-p` and `=` on the variadic options, which
-  would otherwise take the prompt as one more value.
-- **Reason:** the gate decides from plain numbers, so the agent can be replaced by any command and tested
-  with a fake; a per-id hash keeps the sealed set stable as the store grows and across affected subsets;
-  substring matching is the simplest rule that errs on judging more, not less; the stage log and the gate
-  summary are the only text meant for implementers, so they carry only ids, scores and `missing` lines.
-- **Alternatives:** inlining the stage in `gate-train.sh` (a larger script that other tickets edit); a
-  readiness probe or a `scenarios.stop` command (more config for what process groups already do); taking
-  the mean of the last runs (a flaky judge would lower the mean of a passing scenario); sealing the first
-  share in hash order (the set would change with the store's size); matching whole path segments (a
-  `spec: alerts` would miss `alert_rules.py`).
+- **Decision:** the stage is its own script, `scripts/scenario-stage.sh`. `gate-train.sh` adds it as the last
+  stage `scenarios` whenever `scenarios` is configured. Thus `parallel`, `fail_fast`, the log file and the
+  result line come for free. In sequential mode it is skipped when a check failed.
+  - The system:
+    - `scenarios.run` is started in its own process group. Its first non-empty output line is the address
+      (`DL_SCENARIO_TARGET`). It may keep running or exit.
+    - When the stage ends, it stops `scenarios.run` together with a running judge. It sends TERM to both
+      process groups, then KILL after 2 s. This fits in the gate's default 10 s grace period.
+    - Under a 3 s grace, the gate may KILL the stage first and orphan the system's session. We accept this
+      limit.
+    - It is red when `scenarios.run` ends, or is silent for `scenarios.run_seconds` (120), before that address
+      line.
+  - The judge:
+    - It is a shell command that runs once per scenario with `DL_SCENARIO_FILE`, `DL_SCENARIO_ID`,
+      `DL_SCENARIO_TARGET` in the environment.
+    - Its verdict is its last stdout line that starts with `{`. The line must be a JSON object with the
+      scenario's own `id` and `satisfied` from 0 to 1.
+    - Anything else scores 0. A non-zero exit scores 0. A run longer than `scenarios.judge_seconds` (600; its
+      process group is stopped) scores 0.
+    - The front matter's `required` counts, not the judge's.
+    - A run below `pass` is rejudged once and the better run counts (for the decision and the mean). The mean
+      is over every judged scenario.
+  - A scenario is sealed when `cksum(id) mod 1000 < sealed * 1000`.
+  - With `affected`, a scenario runs when it is required, or when a `spec` or `tags` item occurs (ignoring
+    case) as a substring of a changed path.
+  - An invalid store is red without naming files. An empty or missing store is green, and the system is not
+    started.
+  - The default judge is
+    `claude -p "<prompt>" --agent dev-loop:scenario-judge [--model <models.scenario-judge>] --no-session-persistence --permission-mode dontAsk --allowedTools=Read,Grep,Glob,Bash --add-dir=<the scenario's folder>`.
+    The prompt is right after `-p`, and the variadic options use `=`. Otherwise those options would take the
+    prompt as one more value.
+- **Reason:** the gate decides from plain numbers, so any command can replace the agent and a fake can test
+  the stage.
+  - A per-id hash keeps the sealed set stable as the store grows and across affected subsets.
+  - Substring matching is the simplest rule that errs on judging more, not less.
+  - The stage log and the gate summary are the only text meant for implementers. Thus they carry only ids,
+    scores and `missing` lines.
+- **Alternatives:**
+  - The stage inline in `gate-train.sh` (a larger script that other tickets edit).
+  - A readiness probe or a `scenarios.stop` command (more config for what process groups already do).
+  - To take the mean of the last runs (a flaky judge would lower the mean of a passing scenario).
+  - To seal the first share in hash order (the set would change with the store's size).
+  - To match whole path segments (a `spec: alerts` would miss `alert_rules.py`).
 
 ## 2026-11-05 — The factory preset (#34): one rule for "scenarios on", read in one place
 
-- **Decision:** `dl_factory` (in `scripts/lib/common.sh`, next to `cfg`) returns `dark` or `collaborative`;
-  any other value counts as collaborative and `doctor.sh` reports it. `dl_scenarios_setting` returns
-  whether scenarios are on and the source: `explicit` when the config has a top-level `scenarios` key
-  (`false`, `null`, `""` and the string `"false"` turn them off, anything else on), else `preset` (on) with `dark`, else
-  `default` (off). A new `cfg_has KEY` tells a key set to `null` from a missing one, which `cfg` cannot.
-  The dark store requirement is "at least one scenario file with `required: true` and no problems of its
-  own" (`dl_scenarios_ready`); it applies whenever the factory is dark and scenarios are on, explicit or
-  preset. The gate checks it in the scenario stage (one `scenarios red:` line, so it prints in the
-  summary); `doctor.sh` prints the `factory` line only when `factory` is set, so the output without it
-  stays as before.
-- **Reason:** the issue says an explicit option always wins over the preset, and the review of #30 asked
-  for `"scenarios": false` to mean off. One rule in one function keeps the gate, doctor and paths in
-  step; the role guard hook applies the same rule in Python.
-- **Alternatives:** a separate `scripts/lib/factory.sh` (one function did not need its own file);
-  failing the gate before the checks in `gate-train.sh` (a second place that decides about scenarios);
-  treating an unknown mode as an error everywhere (would stop the gate over a typo doctor already names).
+- **Decision:** `dl_factory` (in `scripts/lib/common.sh`, next to `cfg`) returns `dark` or `collaborative`.
+  Any other value counts as collaborative, and `doctor.sh` reports it.
+  - `dl_scenarios_setting` returns whether scenarios are on, and the source:
+    - `explicit` when the config has a top-level `scenarios` key (`false`, `null`, `""` and the string
+      `"false"` turn them off, anything else on);
+    - else `preset` (on) with `dark`;
+    - else `default` (off).
+  - A new `cfg_has KEY` tells a key set to `null` from a missing one, which `cfg` cannot do.
+  - The dark store requirement is "at least one scenario file with `required: true` and no problems of its
+    own" (`dl_scenarios_ready`). It applies whenever the factory is dark and scenarios are on, explicit or
+    preset.
+  - The gate checks it in the scenario stage (one `scenarios red:` line, so it prints in the summary).
+  - `doctor.sh` prints the `factory` line only when `factory` is set, so the output without it stays as
+    before.
+- **Reason:** the issue says that an explicit option always wins over the preset. The review of #30 asked for
+  `"scenarios": false` to mean off. One rule in one function keeps the gate, doctor and paths in step. The
+  role guard hook applies the same rule in Python.
+- **Alternatives:**
+  - A separate `scripts/lib/factory.sh` (one function did not need its own file).
+  - To fail the gate before the checks in `gate-train.sh` (a second place that decides about scenarios).
+  - To treat an unknown mode as an error everywhere (it would stop the gate over a typo that doctor already
+    names).
 
 ## 2026-11-07 — Scenario stage (#40): the red count leaves out sealed scenarios; setsid daemons escape the stop
 
 - **Decision:** the `<k> required unsatisfied` of the `scenarios red:` line counts only required scenarios
-  that are not sealed; a sealed required failure counts in `scenarios sealed: <n> judged, <k> unsatisfied`
-  only and still makes the stage red, so a train red only through a sealed scenario prints `0 required
-  unsatisfied`. A daemon that `scenarios.run` starts in a session of its own (`setsid`, a double fork)
-  leaves the process group the stage stops and keeps running; this is a documented limit (README,
-  Stopping), not handled by the stage.
-- **Reason:** counting a sealed required failure in `<k>` told the reader that a sealed scenario was
-  required, a small leak beyond the sealed count. Finding escaped daemons would need a process scan
-  (`ps`, `/proc`) that differs between Linux and macOS and could kill processes the stage did not start;
-  `scenarios.run` knows its own daemons and can stop them.
-- **Alternatives:** a separate sealed-required count on the sealed line (more detail about the sealed
-  share than the issue allows); dropping `<k>` from the red line (loses what the implementer needs);
-  a `scenarios.stop` command (more config for a case a `trap` in `scenarios.run` covers); a cgroup or
-  systemd scope for the system (Linux only).
+  that are not sealed.
+  - A sealed required failure counts in `scenarios sealed: <n> judged, <k> unsatisfied` only, and still makes
+    the stage red. Thus a train that is red only through a sealed scenario prints `0 required unsatisfied`.
+  - `scenarios.run` can start a daemon in a session of its own (`setsid`, a double fork). Such a daemon leaves
+    the process group that the stage stops, and keeps running. This is a documented limit (README, Stopping).
+    The stage does not handle it.
+- **Reason:** to count a sealed required failure in `<k>` told the reader that a sealed scenario was required.
+  This is a small leak beyond the sealed count.
+  - To find escaped daemons would need a process scan (`ps`, `/proc`). The scan differs between Linux and
+    macOS and could kill processes that the stage did not start. `scenarios.run` knows its own daemons and can
+    stop them.
+- **Alternatives:**
+  - A separate sealed-required count on the sealed line (more detail about the sealed share than the issue
+    allows).
+  - To drop `<k>` from the red line (it loses what the implementer needs).
+  - A `scenarios.stop` command (more config for a case that a `trap` in `scenarios.run` covers).
+  - A cgroup or systemd scope for the system (Linux only).
 
 ## 2026-11-07 — Planned-list hygiene in doctor (#45): what a row is, one gh call, 0 is off
 
