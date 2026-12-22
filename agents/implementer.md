@@ -133,12 +133,19 @@ dependencies. If any of these is missing, do not guess. Ask the orchestrator in 
      current-state doc is affected;
    - `## Architecture`: only when the branch adds baseline entries, edits card headers so that violations
      disappear, or changes `architecture` in `.dev-loop.json`. Say why each one cannot be avoided now, and
-     name the ticket that removes it;
+     name the ticket that removes it. In grey and dark mode, also name each other looser architecture rule here
+     (see below);
    - `## Config`: only when the branch changes `.dev-loop.json` in a key other than `architecture`. Say what
-     changes and why. In collaborative and grey mode, loosening a rule needs the user's OK. It is
-     a critical decision (the `dev-loop` skill, section 8b). Do not make it yourself: ask the orchestrator in
-     your report;
+     changes and why. In collaborative and grey mode, loosening a rule needs the user's OK;
    - `## Test evidence`: the exact commands you ran and their pass counts.
+
+   A gate rule or an architecture rule that becomes looser is a critical decision:
+   `<plugin>/skills/dev-loop/SKILL.md`, section 8b, item 1, has the list. What you do depends on `factory` in
+   `.dev-loop.json`:
+   - `grey`: do not make the change before the user's OK. Ask the orchestrator in your report, and write the OK in
+     the notes when you get it.
+   - `dark`: name the change and its reason in the notes and in your report. The gate does not record card
+     headers or baseline entries, so the orchestrator records them from your report.
 
 ## When review findings come back
 

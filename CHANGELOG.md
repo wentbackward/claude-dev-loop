@@ -19,7 +19,9 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
   - The new script `decisions.sh` keeps the decisions and the waiting questions in
     `~/.dev-loop/<repo>/decisions.jsonl`. In `dark`, the loop reports them when it stops, gate changes first. An
     entry stays until the user has seen it.
-  - The SessionStart hook shows what is not reported and what waits. `status.sh` prints the numbers.
+  - The SessionStart hook shows what is not reported and what waits. After a compaction, it gives the entries only
+    as context, so the loop does not mark them while the user is away. `status.sh` prints the numbers.
+  - In `grey`, a looser architecture rule (a baseline entry or a card header) also needs the user's OK.
   - In `dark`, the gate records each branch of a green train that changes `.dev-loop.json`.
   - `doctor.sh` names the three modes when the value is unknown. Without `factory`, or with `collaborative`,
     nothing changes.

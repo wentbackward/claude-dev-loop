@@ -306,20 +306,30 @@ They are not stop conditions: those stop the loop in all modes.
 |---------|--------------|
 | `decisions.sh add <kind> ticket=<n> what=... why=... alternative=... reverse=...` | Records a decision. `<kind>` is `gate`, `prd`, `architecture` or `cleanup`. All texts are necessary. `ticket` is optional. |
 | `decisions.sh ask <kind> ticket=<n> what=... recommend=...` | Records a question that waits for the user. `ticket`, `why` and `alternative` are optional. |
-| `decisions.sh report` | Prints the decisions that are not reported and the questions that wait. Gate changes are at the top. If there are none, it says so in one line. |
+| `decisions.sh report` | Prints the decisions that are not reported, the command that marks them, and the questions that wait. Gate changes are at the top. If there are none, it says so in one line. |
 | `decisions.sh reported <id>...` | Marks these decisions as reported. An unknown id marks nothing (exit 1). |
 | `decisions.sh answer <id> <text>` | Records the answer to a question. The question then no longer waits. |
 | `decisions.sh list` | Prints each entry with its state. |
 
 - **In `grey`**, the loop records the question and asks the user, with a recommendation. Only the work that
-  depends on the answer waits. A new session asks the question again.
+  depends on the answer waits. A new session asks the question again. The loop writes the answer on the ticket
+  before it runs `answer`, because no session shows an answered question again.
 - **In `dark`**, the loop records each decision when it makes it. When the loop stops, it shows the user all
-  decisions that are not reported, and then marks them. An entry that nobody saw stays for the next session.
+  decisions that are not reported, and then marks them. The last message gives each one in full. An entry that
+  nobody saw stays for the next session.
 - **The gate** in dark mode records each branch of a green train that changes `.dev-loop.json`. Thus the report
   does not depend only on an agent. The gate cannot know if a change makes a rule weaker, so it records each
-  change. Another gate run of the same head records nothing new.
-- **The SessionStart hook** shows the entries that are not reported and the questions that wait. It prints
-  nothing when there are none.
+  change. Another gate run of the same head records nothing new. If the gate cannot record, it ends with exit 2
+  and the train is not green.
+- **A looser architecture rule** in a card or in the baseline is not in that record. In grey mode, the
+  `code-reviewer` blocks it until the notes have the approval of the user. In dark mode, the implementer names it
+  in the notes, and the orchestrator records it.
+- **The SessionStart hook** prints the entries that are not reported and the questions that wait. It prints
+  nothing when there are none, and never the command that marks them.
+  - In a new session (`startup`, `resume` or `clear`), it tells Claude to show them to the user. Only the session
+    that runs the loop marks them.
+  - After a compaction, or with an unknown source, they are only context. The run reports them when it stops.
+  - If the file cannot be read, it says so and gives the path.
 - **`status.sh`** prints the two numbers (`decisions` in `--json`) in grey and dark mode, or when one of them is
   not 0.
 - The file has one JSON object for each line, and the script only adds lines. Several processes can write at the

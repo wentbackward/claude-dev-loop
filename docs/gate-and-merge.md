@@ -137,7 +137,8 @@ placeholders; `ok` or `see above` pass it. The reviewer reads and judges each `#
 `## Config` reason. In collaborative and grey mode, a change that loosens the rules of the gate needs the
 approval of the user. Examples are a weaker check, a removed check or a narrower docs map. In dark mode, the
 gate records each branch of a green train that changes `.dev-loop.json`, and the loop reports it to the user: see
-[Critical decisions](scenarios.md#critical-decisions).
+[Critical decisions](scenarios.md#critical-decisions). In grey mode, a looser architecture rule also needs the
+approval of the user.
 
 ## Union merge of append-only logs
 

@@ -1850,7 +1850,8 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     that text. Other texts link to it.
   - **The store** is one file, `decisions.jsonl`, that only grows. "Reported" and "answered" are new lines, not
     edits. Thus a reader never sees half a change, and `reported` marks only the ids that it gets. Writers take a
-    short lock: a file that bash creates with `set -C` (noclobber).
+    short lock: a file that bash creates with `set -C` (noclobber), with the pid of the writer. A waiter removes
+    it only when that process is gone.
   - **The gate in `dark`** records each branch that changes `.dev-loop.json`, `architecture` included, and only
     when the train is green. A red train cannot merge, so nothing was decided. The gate cannot judge if a rule
     becomes weaker, so it records each change. The key is the branch (without `-vN`) and the content of its
@@ -1859,9 +1860,16 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     blocks a looser rule until the notes have the user's OK, as in `collaborative`. A record would report the
     user's own decision back to the user.
   - **The first `.dev-loop.json`** on a base is not recorded: the user reviews the setup.
-  - **The report** shows the entries first, then marks them, then ends with one line for each. A message cannot
-    run a command after it ends. If the session stops between the two steps, the user sees an entry twice, but
-    never loses one.
+  - **The report** shows the entries first, then marks them, then gives them again in full in the last message. A
+    message cannot run a command after it ends, and a run without a user shows only its last message.
+  - **The SessionStart hook** reads `source`. Only `startup`, `resume` and `clear` ask the session to show the
+    entries. After `compact`, or with an unknown source, they are only context: the run continues, and the user may
+    be away. The hook never prints the command that marks them, because a session that only looks at the status
+    gets the same text.
+  - **Looser architecture rules** need the user's OK in `grey`, a card header included. The `code-reviewer` checks
+    this, not the gate. In `collaborative`, a reason stays sufficient, as before. In `dark`, the orchestrator records
+    them from the implementer's notes, because the gate records only `.dev-loop.json`.
+  - **An answer** goes on the ticket before `decisions.sh answer`. The store shows only open questions.
   - **`status.sh`** prints the numbers in grey and dark mode, or when one is not 0. Without `factory`, its output
     does not change.
 - **Reason:** the user decided the three modes in the issue. The dangerous errors are a lost decision and a mode
