@@ -338,7 +338,8 @@ user's OK.
 6. After the merge, the permission rules must follow the mode. Without this step, dark mode still stops with a
    question at `cleanup.sh --apply`. Do step 4 of section 3 again: run `permissions.sh` (a dry run), show the owner
    the list and the `!` apply line, and wait. Do this after each change of the mode, also back to `collaborative`.
-7. For `dark`, tell the user that tags and releases still ask. Set `"release": {"unattended": true}` only when the
+7. For `dark`, tell the user that tags and releases still ask. With the key below, only a change or a deletion of
+   one asks. Set `"release": {"unattended": true}` only when the
    user asks for releases without a question. Then the owner applies the rules again.
 
 ## 4. Check and commit

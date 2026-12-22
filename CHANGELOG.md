@@ -55,7 +55,7 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
   - `permissions.sh` now removes the ask rules that it wrote in an earlier version and that are no longer necessary.
     The dry run shows each one. Rules of the owner stay. But a rule with exactly the text of an old plugin rule goes,
     so read the dry run first.
-  - The set has 21 ask rules in place of 27, and each starts with the exact command. The git guard already refuses
+  - The set has 22 ask rules in place of 27, and each starts with the exact command. The git guard already refuses
     what the removed rules asked about: pushes of tags, of the base branch and of deletions, `git -c`,
     `--upload-pack`, `rebase --exec` and a forced worktree removal. When the guard does not work (`"guard": false`, no
     `python3`, or a Python older than 3.9), those rules stay.
@@ -67,7 +67,8 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
   - `git tag -l`, `git tag --list`, `gh release list`, `gh release view` and `git merge --ff-only <remote>/<base>` are
     allowed. To make, change or delete a tag or a release still asks.
   - In `dark`, `cleanup.sh --apply` does not ask.
-  - The new key `release.unattended` (default `false`) lets a project in `dark` publish without a question.
+  - The new key `release.unattended` (default `false`) lets a project in `dark` make a tag or a release without a
+    question. To change, replace or delete one still asks.
   - When the owner removed all ask rules of the plugin, `permissions.sh` does not add them again, and says so.
   - The deny rules do not change.
 - The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`

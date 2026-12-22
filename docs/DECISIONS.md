@@ -2159,9 +2159,10 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - An ask rule stays only when neither a deny rule nor the git guard stops the command. Each ask rule starts with
     the exact command. No ask rule starts with a wildcard while the guard is on.
   - When the guard does not work, `permissions.sh` still writes the old ask rules for pushes and git options, because
-    nothing else stops these commands. It asks the guard one harmless and one forbidden command to know this.
+    nothing else stops these commands. It asks the guard one harmless command and one that only the git check
+    refuses (`git -c a=b status`) to know this. The role check of identity mode also refuses some pushes.
   - The hook refuses a command that may run git when `python3` ends with a status other than 0 or 2. Claude Code
-    permits a call after such a status.
+    permits a call after such a status. It looks only at the command, because a path in the event can contain "git".
   - The guard refuses the push of a tag that the same line makes, and a push to `refs/` outside `refs/heads/`. The old
     rule `Bash(*git*push*refs/*)` asked for the second one. The loop never needs it.
   - `git tag` has rules for the options that change a tag, and for names that start with `v`. A light tag with
@@ -2174,8 +2175,12 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     shared file, the script adds no ask rule, also not to the local file, and says so. When only some are gone, the
     dry run lists them and `--apply` adds them.
   - The key for releases is `release.unattended`. It is a separate object, so that later release options have a
-    place. It has an effect only in `dark`, and only as the JSON value `true`. The gate records each change of it as a critical decision, as for all
-    keys of `.dev-loop.json`.
+    place. It has an effect only in `dark`, and only as the JSON value `true`. The gate records each change of it as a
+    critical decision, as for all keys of `.dev-loop.json`.
+  - The key makes allow rules from the ask rules for a new tag, `gh release create`, `new` and `upload`. Without an allow
+    rule, the default permission mode still asks. All other rules for tags and releases stay, and 7 more ask rules
+    find a force or a deletion later in an allowed command. The allow rules go when the key has no effect, but
+    only when `Bash(git tag --local-user*)` is one of them: an owner has no reason to write that rule.
 - **Reason:** a question stops the loop until a person answers. Rules with a wildcard at the start match text, so
   they stopped agents that wrote documents. The rules match the parts of a compound command (code.claude.com/docs/en/permissions,
   read on 2026-12-22). An allow rule cannot make an exception to an ask rule, so the read-only forms need ask rules that

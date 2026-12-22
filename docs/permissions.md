@@ -39,8 +39,9 @@ The setup and doctor skills show you this line and wait. They do not change the 
 - after a change of the mode (`factory`), `release.unattended` or `guard`;
 - after a change of `fast_check`, `checks` or `targeted`.
 
-**What the script removes.** It removes only ask rules that it wrote itself, in this or an earlier version, and that
-the present version and mode do not need. The dry run shows each one as `- ask <rule>`. All other rules and keys
+**What the script removes.** It removes only rules that it wrote itself, in this or an earlier version, and that the
+present version and mode do not need: ask rules, and the allow rules of `release.unattended`. The dry run shows each
+one as `- ask <rule>` or `- allow <rule>`. All other rules and keys
 stay. `Bash(git tag *)` can also be your own rule. The script removes it only when the old rule
 `Bash(*gh release *)` is in the same file. A rule of your own that has exactly the text of another old rule goes too: read
 the dry run before you apply it.
@@ -79,6 +80,7 @@ You commit this file. It gets the rules of `templates/settings.json` and the rul
 - the forms of `git tag` that make, change or delete a tag: `git tag v...`, and the options `-a`, `-s`, `-u`, `-m`,
   `-F`, `-f` and `-d` with their long forms;
 - `gh release create` (also as `new`), `edit`, `upload`, `delete` and `delete-asset`;
+- `gh release` with an option before the subcommand, such as `gh release -R <owner>/<repo> create v1.0`;
 - `git fetch` with a colon in its arguments, such as `git fetch . feat/x:main`. A refspec (a source and
   destination pair) can write or move a local branch. The command that
   [restores a branch](branch-lifecycle.md) also asks. A repository URL with a colon asks too: use the name of
@@ -93,7 +95,8 @@ with `"guard": false`, without `python3`, or with a Python older than 3.9. Those
 they also ask for a command that only quotes such a push.
 
 **The short set needs an active guard.** Run `permissions.sh --apply` again after you set `"guard": false`, or when
-`python3` is no longer there. When you disable the plugin, its hooks stop too, and no script can see this. Then the deny
+`python3` is no longer there. You commit the list, so it also assumes a `python3` that works on each machine of the
+project. When you disable the plugin, its hooks stop too, and no script can see this. Then the deny
 rules stay, but nothing asks before a push of the base branch or of a tag in bypass mode.
 
 **Deny** (matched at any position in a command):
@@ -137,8 +140,8 @@ all projects next to it.
 | bypass | Allow rules have no effect. Deny rules still block, and ask rules still ask. |
 
 In every permission mode, releases and tags ask, and force pushes and tag pushes are refused. The one exception is
-[`release.unattended`](#the-rules-and-the-factory-mode) in a `dark` project: releases and tags then do not ask. The
-limits are [below](#the-limits-of-the-rules). No allow rule applies to other
+[`release.unattended`](#the-rules-and-the-factory-mode) in a `dark` project: to make a release or a tag then does
+not ask. The limits are [below](#the-limits-of-the-rules). No allow rule applies to other
 actions outside the repository. In the default mode, they ask. In auto mode, the classifier judges them. In
 bypass mode, only the stop conditions in `CLAUDE.md` prevent them.
 
@@ -146,14 +149,18 @@ Claude Code merges the rules of all settings files. A deny rule in any file wins
 
 ### The rules and the factory mode
 
-| `factory` | Tags and releases | `cleanup.sh --apply` |
-|-----------|-------------------|----------------------|
-| `collaborative`, `grey` | Ask. | Asks. |
-| `dark` | Ask. | Does not ask. |
-| `dark` with `"release": {"unattended": true}` | Do not ask. | Does not ask. |
+| `factory` | Make a tag or a release | Change or delete a tag or a release | `cleanup.sh --apply` |
+|-----------|-------------------------|-------------------------------------|----------------------|
+| `collaborative`, `grey` | Asks. | Asks. | Asks. |
+| `dark` | Asks. | Asks. | Does not ask. |
+| `dark` with `"release": {"unattended": true}` | Allowed. | Asks. | Does not ask. |
 
 - The rules change only when the owner runs `permissions.sh --apply`. A change of the mode in `.dev-loop.json` alone
   does not change them. `doctor.sh` says when the rules and the mode do not fit.
+- With `release.unattended`, the ask rules for `gh release create`, `new` and `upload`, and for a new tag, become allow
+  rules. When the key has no effect, the next `permissions.sh --apply` makes them ask rules again.
+- These commands still ask with the key: `gh release edit`, `delete` and `delete-asset`, `gh release upload --clobber`,
+  `git tag` with `-f`, `--force`, `-d` or `--delete` at any position, and a release through `heavy.sh` or `as-role.sh`.
 - With `release.unattended`, the guard still refuses a push of a tag. The loop publishes with
   `gh release create <tag> --target <commit>`, which makes the tag on GitHub. In identity mode, the role guard
   refuses `gh release create` to all agents.
