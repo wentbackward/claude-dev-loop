@@ -361,7 +361,7 @@ heavy-job queue.
   2. If it is still red, bisect: gate the first half of the train, then the rest, until you find the culprit.
   3. Send the culprit's log excerpt to its implementer. Gate and merge the others without it.
   4. Open an issue for a real flake.
-- **Rebase conflict at <branch>**:
+- **Rebase conflict at <branch>** (also after a `TRAIN double entry in <file>: <entry>` line):
   1. Drop that branch from the train. Gate and merge the rest.
   2. Have its implementer rebase it on the new base and publish it with
      `${CLAUDE_PLUGIN_ROOT}/scripts/repush.sh <branch>`. Never force-push: a rebased branch is pushed under a
@@ -403,7 +403,12 @@ A ticket closed without a merge (dropped, superseded): close its PR. Then delete
 `cleanup.sh --apply` deletes it without asking (section 8a). Branches replaced by a merged `-vN` version are
 classified `superseded` and go with a plain `cleanup.sh --apply`.
 
-Stacked branches: after the lower branch merges, do these steps:
+Stacked branches, after the lower branch merges:
+
+- **With `merge.union_files`**, a rebase is usually not necessary. Gate the upper branch as it is: the gate
+  replays only its own commits. Do the steps below only when the train stops with exit 3 at that branch, or when
+  an entry of the lower branch changed its text after the upper branch started from it.
+- **Without `merge.union_files`**, always do the steps below.
 
 1. Have the upper one's implementer rebase it with
    `git rebase --onto <remote>/<base> <old lower head> <upper>`, so it never carries foreign commits. This

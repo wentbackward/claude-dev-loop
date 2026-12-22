@@ -49,8 +49,8 @@ The spec is `{{SPEC_PATH}}`. It is the source of truth.
 
 - Use at most 3 implementer agents, one ticket each, each in its own git worktree. The main session owns
   tickets, merges and deploys.
-- Merge in dependency order. Rebase stacked branches with `--onto`, so that they never carry foreign
-  commits.
+- Merge in dependency order. When a stacked branch needs a rebase, use `--onto`, so that it never carries
+  foreign commits.
 - Run heavy commands (full suite, e2e, long builds) only through the plugin's `heavy.sh` queue.
 
 ## Documentation

@@ -225,7 +225,8 @@ One entry per decision where the spec is silent. Newest last. Format: date, deci
   - A line is then a placeholder when it starts with one of these words (any case): `none`, `nothing`, `n/a`,
     `na`, `todo`, `tbd`, `tba`, `fixme`, `xxx`, `nil`, `null`, `no`, `empty`, `later`, `not applicable`,
     `not needed`, `none needed`, `no change(s)` or `nothing to report/add/say`.
-  - The word is followed by nothing or, after spaces, by a non-word character (`:`, `(`, `,`, `;`, a dash).
+  - The word counts only when nothing follows it or, after spaces, a non-word character does (`:`, `(`, `,`,
+    `;`, a dash).
   - So `none: no architecture change` and `No, core must ...` are not reasons. `none of the edges ...` and
     `no-op rename ...` (a hyphen right after the word joins it) are reasons.
   - HTML comment lines do not count.
@@ -1070,8 +1071,8 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 - **Reason:** the issue asks for a selector without a change to what the suite tests. To wrap each of the 4800
   lines' sections in a function would touch every section and conflict with every open branch that appends
   one.
-  - It runs the section with what it needs, instead of failing or documenting that it cannot run alone. Thus
-    the selector stays usable for every section.
+  - The selector runs a section with what it needs, instead of failing or documenting that the section cannot
+    run alone. Thus it stays usable for every section.
 - **Alternatives:**
   - To split the suite into one file per section (a large move, the same state problem).
   - To always run every earlier section (correct, but as slow as the full run for late sections).
@@ -1087,7 +1088,7 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 
 - **Decision:** the suites end through `dl_suite_end` (`scripts/lib/workdirs.sh`). It removes the work dir
   only on a green run.
-  - It also requires both of these:
+  - To remove it, it also requires both of these:
     - It is a real directory that the user owns, directly in `TMPDIR` (compared with symlinks resolved).
     - Its name is `dev-loop-smoke.` or `dev-loop-identity.` plus six letters or digits.
   - The gate learns red work dirs only from its own check logs (`(work dir PATH)`). It records them in
@@ -1780,3 +1781,37 @@ this: the merge now pushes a fast-forward merge commit, never forced.
 - **Alternatives:** one branch for each ticket (each merge would cause a rebase of the others); change the
   references in the skills to the new pages (other tickets own those files); an optional `make check` test for
   the table (#126).
+
+## 2026-12-21 — One rule for each contradiction in the skills and briefs (#139)
+
+- **Decision:** each item now has one rule in the skills, the briefs and the docs.
+  - **Hook entries:** in a migration, the owner deletes the duplicate `hooks` entries in
+    `.claude/settings.json`. The agent shows the entries, waits, and then deletes the unused hook scripts.
+  - **Tickets:** when `docs` has at least one aspect, the orchestrator creates only the next part of the
+    tickets (section 1a). Otherwise, it creates all the tickets of the spec at the start. `docs.prd` only
+    names the intent. Without it, the intent is the spec that `CLAUDE.md` names.
+  - **Scenarios:** the issue lists the id and title of each new or changed scenario that is not sealed, as
+    #33 decided. It never gets a result.
+  - **Red scenarios:** the feedback is only the `missing` text. It never says which scenario is red. For text
+    meant for implementers, this replaces "they carry only ids, scores and `missing` lines" of the #32 entry.
+    The stage still prints those lines.
+  - **Closed branches:** `cleanup.sh --include closed` needs the user's OK. With `factory: dark`, a plain
+    `--apply` deletes them without a question.
+  - **Before dark mode, and in a migration:** the agent shows the user the closed and stale lists. If the user
+    wants to keep one of these branches, the project stays `collaborative` until the user has sorted them.
+  - **Gate rules:** a change that loosens a gate rule needs the user's OK in collaborative mode.
+  - **Scenario judge:** it never changes the project or real data. It can change data only in the system under
+    test and its fakes, through their interfaces and controls, for the preconditions and the steps.
+  - The user confirmed two of these on 2026-12-21: the scenario titles on the issue, and that `dark` continues
+    without a question when a change loosens a gate rule. #154 adds a `grey` mode that asks, and a report of
+    the critical decisions in `dark` mode.
+- **Reason:** most of these rules are what the scripts or the reference docs already say.
+  - An agent may not change its own permissions.
+  - `dl_docs_on` counts empty `aspects` as docs off.
+  - `cleanup.sh` includes closed and stale branches in a dark factory.
+  - A judge cannot set up a precondition without a change to data.
+- **Alternatives:**
+  - Only a count of scenarios on the issue. The user then cannot find what to review.
+  - The user's OK for a looser gate rule also in dark mode. This is stricter, but `docs/gate-and-merge.md`
+    ("The `## Config` reason") and the reviewer criterion of #22 limit it to collaborative mode.
+  - All tickets at the start also with an aspect (against the slice loop).

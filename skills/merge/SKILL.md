@@ -66,6 +66,7 @@ exit 3 only in these cases:
 - The conflict is an add/add (both sides added the file).
 - The merge driver fails (git older than 2.43 too).
 - A merge driver set in the repository's or the user's attributes wins.
+- The base already has the full entry that the branch adds.
 
 Otherwise (both sides only added lines) the script keeps both hunks, as the gate does. A base that gained an
 entry there is exit 4.

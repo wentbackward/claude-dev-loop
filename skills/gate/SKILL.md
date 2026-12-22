@@ -14,8 +14,9 @@ one run instead of 2N. The machine never runs parallel full suites.
 ${CLAUDE_PLUGIN_ROOT}/scripts/gate-train.sh <branch-1> <branch-2> ...
 ```
 
-- Give the branches in merge order: dependencies first, and a stacked branch right after the branch it stacks
-  on.
+- Give the branches in merge order: dependencies first, so a stacked branch comes after the branch it stacks
+  on. Without `merge.union_files`, it must come right after that branch. With `merge.union_files`, other
+  branches can be between them.
 - Give only branches whose last review verdict is APPROVE and that are pushed to the remote.
 - Run it in the background (`run_in_background: true`): it takes as long as the full checks. Continue with
   other tickets. You are notified when it ends.
@@ -236,6 +237,11 @@ file that is not in `merge.union_files` always gets here. With `merge.union_file
 - The conflict is an add/add (both sides added the file).
 - The merge driver fails (git older than 2.43 too).
 - A merge driver set in the repository's or the user's attributes wins.
+- The base already has the full entry that the branch adds.
+
+With `merge.union_files`, a double entry also gets here, after a `TRAIN double entry in <file>: <entry>` line.
+An entry is then in the file more times than on the base and more times than on the branch. The usual cause is a
+stacked branch whose history does not show the stack.
 
 Otherwise (both sides only added lines) the stacking keeps both conflicting hunks whole, the base first, then
 the branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
