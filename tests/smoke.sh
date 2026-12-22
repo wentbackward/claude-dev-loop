@@ -2604,6 +2604,7 @@ grefused "$gg/proj-1" "git fetch --upl='touch x' origin" "git fetch --upload-pac
   "git rebase '-fx' 'make test' origin/main" "git rebase -ix true origin/main" "git rebase -xtrue origin/main" \
   "git rebase --onto origin/main feat/1-x main" "git rebase origin/main refs/heads/main" \
   "git diff --output=/tmp/x" "git log --outp=x" "git show --output x HEAD" "git diff --out=x origin/main...HEAD" \
+  "git blame --output=x README.md" "git blame --outpu x README.md" "git range-diff --outp=x origin/main...HEAD" \
   "git worktree remove --forc ../wt" "git worktree remove -f ../wt" "git worktree remove '-f' ../wt" \
   "git worktree remove \\-f ../wt" "git worktree remove --fo\\rce ../wt" "git -C . worktree remove --force ../wt" \
   "git push origin HEAD:main" "git push -u origin feat/1-x:refs/heads/main" "git push origin HEAD:heads/main" \
@@ -2870,6 +2871,32 @@ out=$(python3 -I "$plugin/tests/guard-diff.py" 2>&1)
 status=$?
 case "$status $out" in "2 usage: guard-diff.py"*) pass "guard-diff: without arguments it prints its usage and exits 2" ;;
   *) fail "guard-diff: without arguments: $status $out" ;; esac
+# #153: an escape without its digits (\x, \u or \U before other text) after a $' stopped the reader with a
+# ValueError, also in the text of a quoted here-document. It is literal text, as in bash.
+gpassed "$gg/proj-1" "cat > notes.txt <<'EOF'
+Shell strings: \$'\\x', \$'\\xZZ', \$'\\u', \$'\\U+0067'; it's text with one quote.
+Never run git push origin main.
+EOF
+python3 check.py notes.txt" "echo \$'\\xzz'"
+# A name written with braces (\x{67}) or cut by a NUL escape is still git.
+grefused "$gg/proj-1" "\$'\\x{67}it' push origin main" "gi\$'\\x{}y't push origin main" \
+  "gi\$'\\0\\'y't push origin main" "echo \$'\\xzz'; git push origin main"
+printf '{"guard": false, "identities": {"implementer": {"type": "token"}}}\n' >"$gg/ids.json"
+expect "identity guard: a push with git spelled as a braces escape is refused" 2 \
+  "$(gguard "$gg/proj-1" "\$'\\x{67}it' push -u origin HEAD" "$gg/ids.json")"
+gmessage() { # gmessage COMMAND_JSON CWD_JSON -> what the guard prints for that Bash call, then its status
+  printf '{"tool_name": "Bash", "cwd": %s, "tool_input": {"command": %s}}' "$2" "$1" |
+    CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>&1 >/dev/null
+  echo "status=$?"
+}
+out=$(gmessage '"cd a\u0000b && git push -u origin HEAD"' "\"$gg/proj-1\"")
+case $out in *"a NUL character"*"Write it plainly"*"status=2") pass "git guard: the refusal of a NUL character names it" ;;
+  *) fail "git guard: the refusal of a NUL character does not name it: $out" ;; esac
+out=$(gmessage '"git status --private-text"' '["x"]')
+case $out in *private-text*) fail "git guard: the refusal after an internal error prints the command: $out" ;;
+  *"cannot check this tool call (TypeError)"*"Write tool"*"ask the owner"*"status=2")
+    pass "git guard: an internal error refuses the call and says how to write it" ;;
+  *) fail "git guard: the refusal after an internal error does not explain itself: $out" ;; esac
 # Many refspecs and long commands: the text checks come first, refspecs are capped and the hook ends quickly.
 specs=$(awk 'BEGIN { for (i = 0; i < 6000; i++) printf "feat/r%d ", i }')
 start=$(date +%s)
@@ -2899,6 +2926,8 @@ PATH="$gg/spy:$PATH" gguard "$gg/proj-1" "ls -la && make lint" >/dev/null
 expect "git guard: a command without git runs no git" no "$([ -s "$gg/spy.log" ] && echo yes || echo no)"
 PATH="$gg/spy:$PATH" gguard "$gg/proj-1" "git push -u origin HEAD" >/dev/null
 expect "git guard: a git command is checked with git" yes "$([ -s "$gg/spy.log" ] && echo yes || echo no)"
+# A fetch that writes a local branch passes the guard: the template's ask rule asks the owner (#135).
+gpassed "$gg/proj" "git fetch ../x.bundle refs/heads/feat/9-x:refs/heads/feat/9-x"
 gpassed "$gg/proj" "git fetch -q origin" "git -C $gg/proj-1 push -u origin HEAD" "git rebase --abort" "git status"
 out=$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Bash", "cwd": sys.argv[1],
   "tool_input": {"command": "git push -u origin HEAD"}}))' "$gg/proj" |
@@ -3971,7 +4000,8 @@ mstrict() {
     case $decision in deny | ask) pass "perm: \"$cmd\" is $decision$label" ;; *) fail "perm: \"$cmd\" is $decision$label" ;; esac
   done
 }
-for cmd in "git fetch origin" "git status" "git push -u origin HEAD" "git rebase origin/main" "git rebase --continue" \
+for cmd in "git fetch origin" "git fetch" "git fetch origin main" "git fetch -q --prune origin" "git log --oneline" \
+  "git diff --stat" "git status" "git push -u origin HEAD" "git rebase origin/main" "git rebase --continue" \
   "git rebase --abort" "git rebase --skip" \
   "git worktree add ../p-54 -b feat/54-x origin/main" "gh issue view 54" "gh issue create --title x --body y" \
   "gh pr create --title x --body-file n.md" "gh pr comment 3 --body ok" "gh pr list" "make lint" "make check" \
@@ -4002,6 +4032,19 @@ for cmd in "git push origin v1.0" "git push -u origin feat/1-a" "git push -u ori
   decision=$(mdecide "$cmd")
   case $decision in deny | ask | none) pass "perm: \"$cmd\" is not allowed ($decision)" ;; *) fail "perm: \"$cmd\" is $decision" ;; esac
 done
+# A fetch refspec with a destination writes a local ref: it asks, so the owner can still restore a branch (#135).
+for cmd in "git fetch . +feat/x:main" "git fetch . feat/x:main" "git fetch --update-head-ok . feat/x:main" \
+  "git fetch origin +feat/x:feat/x" "git fetch -q origin 'feat/x:main'" \
+  "git fetch cleanup.bundle refs/heads/feat/1-x:refs/heads/feat/1-x"; do
+  expect "perm: \"$cmd\" asks" ask "$(mdecide "$cmd")"
+done
+# A project that has the rules of an older version gets only the new rule.
+python3 -I -c 'import json, sys
+settings = json.load(open(sys.argv[1]))
+settings["permissions"]["ask"].remove("Bash(git fetch *:**)")
+json.dump(settings, open(sys.argv[1], "w"))' "$mwork/project/.claude/settings.json"
+expect "perm: a project with the older rules gets only the new fetch rule" \
+  ".claude/settings.json: + ask Bash(git fetch *:**)|permissions: added 1 rules" "$(mperm --apply | paste -sd'|' -)"
 # A base branch not named main: the base rules follow base_branch.
 mconfig "test -x run.sh && make lint" master
 mperm --apply >/dev/null

@@ -1,8 +1,8 @@
 """Differential test of the git guard's shell parsing against bash (run by tests/smoke.sh, python3 -I).
 
 Each case is a shell text followed by `git push origin main` (after a newline and after a space) and by
-`git push origin $(echo main)` after a newline. Bash runs it with a stub `git` first on an otherwise empty
-PATH (so nothing but builtins and the stub can run);
+`git push origin $(echo main)` after a newline; the HIDDEN commands run as they are. Bash runs it with a stub
+`git` first on an otherwise empty PATH (so nothing but builtins and the stub can run);
 whenever bash runs the stub with `push origin main`, the guard must refuse the text. A fixed corpus plus a
 seeded random generator, so the run is deterministic. Prints one line per miss and a summary; exits 1 on any miss.
 
@@ -43,6 +43,14 @@ CORPUS = [
     "<<E`$(#`", "<<-E2>&1\\\\\\\n##", "echo \\\\\\\n#", "<<E$(echo a)",
     "`echo`", "$(echo)", "x$((1<<2))#", "echo $(echo a)#", "echo a$((1))#x", "(echo a)#",
     "echo ${x:-a}", "echo \"${x:-a}\"", "echo $\"a\"", "echo a\\ b", "echo '' \"\"", "echo $''", "echo \\$'a'",
+    "echo $'\\x'", "echo $'\\xzz'", "echo $'\\uzz'", "echo $'\\U'", "echo $'\\x{zz}'", "echo <<'E'\n$'\\x'\nE",
+]
+# Whole commands in which only a decoded $'...' escape spells git (run without a tail, which names git).
+HIDDEN = [
+    "$'\\x67it' push origin main", "$'\\x{67}it' push origin main", "$'\\x{67it' push origin main",
+    "$'\\x{167}it' push origin main", "$'\\u0067it' push origin main", "$'\\147it' push origin main",
+    "gi$'\\x{}y't push origin main", "gi$'\\x{zz't push origin main", "gi$'\\0y't push origin main",
+    "gi$'\\0\\'y't push origin main", "gi$'\\u0000y't push origin main", "gi$'\\c@y't push origin main",
 ]
 
 
@@ -138,7 +146,8 @@ def main() -> None:
     write_stub(work)
     repo = make_repo(work)
     misses, pushes, cases = [], 0, CORPUS + random_cases(count, seed)
-    for text in [case + tail for case in cases for tail in TAILS]:
+    texts = [case + tail for case in cases for tail in TAILS] + HIDDEN
+    for text in texts:
         if not bash_pushes(text, work):
             continue
         pushes += 1
@@ -151,7 +160,7 @@ def main() -> None:
             misses.append(text)
     for text in misses:
         print(f"MISS {text!r}")
-    print(f"guard-diff: {len(cases) * len(TAILS)} cases, {pushes} where bash pushes, {len(misses)} let through")
+    print(f"guard-diff: {len(texts)} cases, {pushes} where bash pushes, {len(misses)} let through")
     sys.exit(1 if misses else 0)
 
 
