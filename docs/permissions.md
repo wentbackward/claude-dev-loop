@@ -49,7 +49,8 @@ the dry run before you apply it.
 **If you removed the ask rules.** When the rules were applied before, and no ask rule of the plugin is left in
 `.claude/settings.json`, the script does not add them again. It says so in one line. To get them back, add one of them
 to the `ask` list, for example `Bash(git fetch *:**)`, and run the script again. If you removed only some of them, the
-dry run shows them as `+ ask <rule>`, and `--apply` adds them.
+dry run shows them as `+ ask <rule>`, and `--apply` adds them. Before you set `release.unattended`, read
+[what the key then does](#the-rules-and-the-factory-mode).
 
 **After a change of `base_branch` or `github.feature_patterns`,** the script does not know the old ask rules that name
 the old branch or pattern, such as `Bash(*git*push* master)`. Delete them yourself. Only versions up to 0.11.0, and
@@ -157,10 +158,13 @@ Claude Code merges the rules of all settings files. A deny rule in any file wins
 
 - The rules change only when the owner runs `permissions.sh --apply`. A change of the mode in `.dev-loop.json` alone
   does not change them. `doctor.sh` says when the rules and the mode do not fit.
-- With `release.unattended`, the ask rules for `gh release create`, `new` and `upload`, and for a new tag, become allow
+- With `release.unattended`, the ask rules for `gh release create` and `new`, and for a new tag, become allow
   rules. When the key has no effect, the next `permissions.sh --apply` makes them ask rules again.
-- These commands still ask with the key: `gh release edit`, `delete` and `delete-asset`, `gh release upload --clobber`,
+- These commands still ask with the key: `gh release edit`, `upload`, `delete` and `delete-asset`,
   `git tag` with `-f`, `--force`, `-d` or `--delete` at any position, and a release through `heavy.sh` or `as-role.sh`.
+  `gh release create` can attach the files, so the loop does not need `upload`.
+- If you removed the ask rules, the key adds only allow rules. Then nothing asks before a command that starts like a
+  new tag and also forces or deletes, such as `git tag v1.0 -f`.
 - With `release.unattended`, the guard still refuses a push of a tag. The loop publishes with
   `gh release create <tag> --target <commit>`, which makes the tag on GitHub. In identity mode, the role guard
   refuses `gh release create` to all agents.

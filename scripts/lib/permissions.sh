@@ -204,14 +204,14 @@ dl_perm_release_unattended() {
 # line. With release.unattended they are allow rules.
 dl_perm_creation_rules() {
   dl_perm_rules "$1/templates/settings.json" ask |
-    grep -E '^Bash\((git tag (v|-[asumF]|--(annotate|sign|local-user|message|file))\*|gh release (create|new|upload) \*)\)$'
+    grep -E '^Bash\((git tag (v|-[asumF]|--(annotate|sign|local-user|message|file))\*|gh release (create|new) \*)\)$'
 }
 
 # dl_perm_unattended_asks: the ask rules, one per line, for a command that an allowed creation rule matches and that
-# replaces or deletes a tag or a release file: the option comes later in the command, in a bundle or shortened.
+# replaces or deletes a tag: the option comes later in the command, in a bundle or shortened.
 dl_perm_unattended_asks() {
   printf 'Bash(%s)\n' "git tag * -f*" "git tag * --forc*" "git tag * -d*" "git tag * --d*" "git tag *-af*" \
-    "git tag *-sf*" "gh release upload * --clobber*"
+    "git tag *-sf*"
 }
 
 # dl_perm_guard_asks: ask rules, one per line, for what the git guard refuses (pushes of tags, of the base branch

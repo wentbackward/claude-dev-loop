@@ -2177,9 +2177,10 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - The key for releases is `release.unattended`. It is a separate object, so that later release options have a
     place. It has an effect only in `dark`, and only as the JSON value `true`. The gate records each change of it as a
     critical decision, as for all keys of `.dev-loop.json`.
-  - The key makes allow rules from the ask rules for a new tag, `gh release create`, `new` and `upload`. Without an allow
-    rule, the default permission mode still asks. All other rules for tags and releases stay, and 7 more ask rules
-    find a force or a deletion later in an allowed command. The allow rules go when the key has no effect, but
+  - The key makes allow rules from the ask rules for a new tag, `gh release create` and `new`. Without an allow
+    rule, the default permission mode still asks. All other rules for tags and releases stay, and 6 more ask rules
+    find a force or a deletion later in an allowed command. `gh release upload` still asks: `--clobber` replaces a
+    file, and `gh release create` can attach files. The allow rules go when the key has no effect, but
     only when `Bash(git tag --local-user*)` is one of them: an owner has no reason to write that rule.
 - **Reason:** a question stops the loop until a person answers. Rules with a wildcard at the start match text, so
   they stopped agents that wrote documents. The rules match the parts of a compound command (code.claude.com/docs/en/permissions,

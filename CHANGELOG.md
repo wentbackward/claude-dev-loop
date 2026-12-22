@@ -68,7 +68,7 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     allowed. To make, change or delete a tag or a release still asks.
   - In `dark`, `cleanup.sh --apply` does not ask.
   - The new key `release.unattended` (default `false`) lets a project in `dark` make a tag or a release without a
-    question. To change, replace or delete one still asks.
+    question. To change, replace or delete one still asks, and so does `gh release upload`.
   - When the owner removed all ask rules of the plugin, `permissions.sh` does not add them again, and says so.
   - The deny rules do not change.
 - The git guard no longer stops with "cannot check this tool call (ValueError)" on text with `$'` and a `\x`, `\u`

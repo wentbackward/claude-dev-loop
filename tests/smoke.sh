@@ -4367,7 +4367,7 @@ munattended='"factory": "dark", "release": {"unattended": true}'
 # mcreations: the decisions, on one line, for the commands that make a tag or a release.
 mcreations() {
   local cmd
-  for cmd in "gh release create v1.0 --target abc" "gh release new v1.0" "gh release upload v1.0 a.zip" "git tag v1.0" \
+  for cmd in "gh release create v1.0 --target abc" "gh release new v1.0" "git tag v1.0" \
     "git tag -a v1.0 -m x" "git tag -s v1.0 -F n.md"; do
     mdecide "$cmd"
   done | paste -sd' ' -
@@ -4383,12 +4383,12 @@ for nojq in "" 1; do
     '"factory": "dark", "release": {"unattended": "true"}' '"factory": "dark"'; do
     mfactory "$members"
     DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
-    expect "perm: a release and a tag ask with $members$label" "ask ask ask ask ask ask" "$(mcreations)"
+    expect "perm: a release and a tag ask with $members$label" "ask ask ask ask ask" "$(mcreations)"
     rules_before=$(msorted)
     mfactory "$munattended"
     DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
     expect "perm: with release.unattended in dark, a release and a tag are allowed$label" \
-      "allow allow allow allow allow allow" "$(mcreations)"
+      "allow allow allow allow allow" "$(mcreations)"
     mfactory "$members"
     DEV_LOOP_NO_JQ=$nojq mperm --apply >/dev/null
     expect "perm: the rules of release.unattended go when it has no effect ($members)$label" "$rules_before" \
@@ -4399,7 +4399,8 @@ mfactory "$munattended"
 mperm --apply >/dev/null
 expect "perm: doctor accepts the applied rules of release.unattended" "" "$(mdoctor | grep 'permissions: ')"
 for cmd in "gh release delete v1.0 --yes" "gh release delete-asset v1.0 a.zip" "gh release edit v1.0 --draft" \
-  "gh release upload v1.0 a.zip --clobber" "gh release -R o/r delete v1.0" "$mroot/scripts/heavy.sh gh release create v1.0" \
+  "gh release upload v1.0 a.zip" "gh release upload v1.0 a.zip --clobber" "gh release upload --clobber v1.0 a.zip" \
+  "gh release -R o/r delete v1.0" "$mroot/scripts/heavy.sh gh release create v1.0" \
   "git tag -d v1.0" "git tag --delete v1.0" "git tag -f v1.0" "git tag --force v1.0" "git tag -a v1.0 -f -m x" \
   "git tag v1.0 -f" "git tag v1.0 --force" "git tag -af v1.0 -m x" "git tag -s -d v1.0" "git tag v1.0 --del" \
   "git tag -a -m x --forc v1.0" "git tag v1.0 -af -m x" "git fetch . feat/x:main"; do
@@ -4413,7 +4414,7 @@ mset_asks "$mshared" "$(mrules "$mshared" ask | grep -vF 'git fetch' | jq -Rn '[
 mfactory ""
 mperm --apply >/dev/null
 expect "perm: one rule removed with release.unattended does not stop the questions of the next mode" \
-  "ask ask ask ask ask ask" "$(mcreations)"
+  "ask ask ask ask ask" "$(mcreations)"
 # An allow rule for a release that the owner wrote stays.
 python3 -I -c 'import json, sys
 settings = json.load(open(sys.argv[1]))

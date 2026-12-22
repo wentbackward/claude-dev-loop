@@ -273,7 +273,7 @@ apply them with `permissions.sh --apply`. The rules go into `.claude/settings.js
 `.claude/settings.local.json`:
 
 - The commands that the loop runs are allowed.
-- Releases and tags ask for your approval, unless you set `release.unattended` in `dark` mode.
+- Releases and tags ask for your approval. With `release.unattended` in `dark` mode, only to change or delete one asks.
 - Force pushes, `sudo`, `.env` files and role credentials are denied.
 
 See [Permission modes](#permission-modes).
@@ -429,8 +429,9 @@ with `<plugin>/scripts/permissions.sh --apply`. See [Permission modes](docs/perm
 for the purpose of each rule, and [The git guard](docs/permissions.md#the-git-guard) for the check on git
 commands.
 
-The rules follow the operating mode: in `dark`, `cleanup.sh --apply` does not ask. Tags and releases ask in all modes,
-unless you set [`release.unattended`](docs/configuration.md#factory-and-scenarios) in `dark`. Run
+The rules follow the operating mode: in `dark`, `cleanup.sh --apply` does not ask. Tags and releases ask in all modes.
+With [`release.unattended`](docs/configuration.md#factory-and-scenarios) in `dark`, to make one does not ask, but to
+change or delete one still asks. Run
 `permissions.sh --apply` again after an update of the plugin and after a change of the mode.
 
 ### Targeted commands
