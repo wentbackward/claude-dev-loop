@@ -1945,3 +1945,31 @@ this: the merge now pushes a fast-forward merge commit, never forced.
     process.
   - To move the dead lock away with `mv`. It can move the new lock of another process.
   - `flock` through Python or Perl. A system can have neither.
+
+## 2026-12-21 — Escapes in the guard's reader, and an ask rule for fetch refspecs (#153, #135)
+
+- **Decision:**
+  - The guard refuses a command with a `$'` and, after it, an escape for a zero byte. It also refuses a `$'`
+    together with a `\x`, `\u` or `\U` without a digit. Bash can end such a string early, so it can hide the name
+    git. Quotes and nesting do not count in the text that the first shell reads. The refusal names this reason.
+  - A here-document of a git command also counts as text for the next program in a pipe.
+  - Two cases pass: the full word `$'\0'` between separators, and the text of a quoted here-document that no shell
+    or unknown program reads.
+  - With `"guard": false`, the rule applies to the identity and scenario checks, without the here-document case.
+  - To find the name git, the guard also removes the `$` before a quote.
+  - A command that names git and contains a NUL character is refused as not plain.
+  - A fetch with a colon in its arguments asks, with the template rule `Bash(git fetch *:**)`. The guard does
+    not refuse it. The rule ends in `:**`, because Claude Code reads `:*` at the end as ` *`.
+  - The guard refuses `--output` also for `git blame` and `git range-diff`, because the template allows both
+    commands and both write the file.
+- **Reason:** the `ValueError` came from an escape without a digit. To read `\x{67}` as plain text would
+  remove the error and hide a git command. Two versions that decoded such strings missed nested ones. A refusal
+  costs one rewritten command, and a miss costs a push. A fetch into a local branch changes only this machine, and the guard
+  permits such changes. The owner also needs this command to restore a branch from a bundle, so a question is
+  correct.
+- **Alternatives:**
+  - To cut each string at its zero byte, as bash does. This must follow all quotes and nesting.
+  - A guard check that refuses such a fetch. The owner could then not approve the restore command.
+  - The rule `Bash(*git*fetch*:**)`, at any position. It also asks for a commit message that contains "fetch"
+    and a colon.
+  - An ask rule for `--output`. The guard already refuses the option, also when it is abbreviated.

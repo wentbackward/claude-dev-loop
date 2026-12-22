@@ -2604,6 +2604,7 @@ grefused "$gg/proj-1" "git fetch --upl='touch x' origin" "git fetch --upload-pac
   "git rebase '-fx' 'make test' origin/main" "git rebase -ix true origin/main" "git rebase -xtrue origin/main" \
   "git rebase --onto origin/main feat/1-x main" "git rebase origin/main refs/heads/main" \
   "git diff --output=/tmp/x" "git log --outp=x" "git show --output x HEAD" "git diff --out=x origin/main...HEAD" \
+  "git blame --output=x README.md" "git blame --outpu x README.md" "git range-diff --outp=x origin/main...HEAD" \
   "git worktree remove --forc ../wt" "git worktree remove -f ../wt" "git worktree remove '-f' ../wt" \
   "git worktree remove \\-f ../wt" "git worktree remove --fo\\rce ../wt" "git -C . worktree remove --force ../wt" \
   "git push origin HEAD:main" "git push -u origin feat/1-x:refs/heads/main" "git push origin HEAD:heads/main" \
@@ -2870,6 +2871,94 @@ out=$(python3 -I "$plugin/tests/guard-diff.py" 2>&1)
 status=$?
 case "$status $out" in "2 usage: guard-diff.py"*) pass "guard-diff: without arguments it prints its usage and exits 2" ;;
   *) fail "guard-diff: without arguments: $status $out" ;; esac
+# #153: an escape without its digits (\x, \u or \U before other text) after a $' stopped the reader with a
+# ValueError, also in the text of a quoted here-document. Such text is data when no shell runs it.
+gpassed "$gg/proj-1" "cat > notes.txt <<'EOF'
+Shell strings: \$'\\x', \$'\\xZZ', \$'\\u', \$'\\0y'; it's text with one quote.
+Never run git push origin main.
+EOF
+python3 check.py notes.txt"
+# A \$'...' string that a NUL escape may end early can hide git: the call is refused, also in text that another
+# program may run, and also when it hides nothing (echo).
+grefused "$gg/proj-1" "\$'\\x{67}it' push origin main" "gi\$'\\0\\'y't push origin main" "echo \$'\\xzz'" "grep 'a\$'\\x f" \
+  "echo \`gi\$'\\0\$'t push origin main\`" "ssh host \"gi\\\$'\\0y't push origin main\"" "ssh host <<'EOF'
+gi\$'\\0y't push origin main
+EOF" "echo \"gi\\\$'\\0y't push origin main\" | ssh host" "cat <<'E' | bash /dev/stdin
+gi\$'\\0y't push origin main
+E" "ssh host \"gi\\\$'\\0y't push origin main\" && cat <<'E'
+x
+E" "bash /dev/stdin <<'E'
+eval \"gi\\\$'\\\\\\
+0y't push origin main\"
+E" "git stripspace <<'E' | bash /dev/stdin
+gi\$'\\0y't push origin main
+E" "git stripspace <<'E' | bash /dev/stdin
+git push origin main
+E"
+# A commit message may hold such text, also when a program that only shows text reads the output.
+gpassed "$gg/proj-1" "git commit -F - <<'EOF'
+fix: read \$'\\0y' and git push origin main
+EOF" "git commit -F - <<'EOF' | tail -n 1
+fix: read \$'\\0y' and git push origin main
+EOF"
+# The full word \$'\0' hides nothing; joined to letters, also by line continuations, it does.
+gpassed "$gg/proj-1" "find . -print0 | while IFS= read -r -d \$'\\0' f; do echo \"\$f\"; done" \
+  "read -r -d \$'\\x00' f" "read -r f -d \$'\\000'"
+grefused "$gg/proj-1" "gi\\
+\$'\\0'\\
+t push origin main" "gi\$'\\0't push origin main"
+# A \$ that ends a quoted pattern is no glob for git.
+gpassed "$gg/proj-1" "for f in *.md; do grep -n 'g*\$' \"\$f\"; done" "for f in *.md; do grep -n '*t\$' \"\$f\"; done"
+printf '{"guard": false, "identities": {"implementer": {"type": "token"}}}\n' >"$gg/ids.json"
+expect "identity guard: a push with git spelled as a braces escape is refused" 2 \
+  "$(gguard "$gg/proj-1" "\$'\\x{67}it' push -u origin HEAD" "$gg/ids.json")"
+expect "identity guard: a merge with gh spelled with a \$\"...\" string is refused" 2 \
+  "$(gguard "$gg/proj-1" "g\$\"h\" pr merge 1" "$gg/ids.json")"
+expect "identity guard: a merge with gh hidden by a NUL escape in nested text is refused" 2 \
+  "$(gguard "$gg/proj-1" "((g\$'\\x{}\$'h pr merge 1) )" "$gg/ids.json")"
+expect "identity guard: \"\$var\" and \$\"text\" arguments still pass" 0 \
+  "$(gguard "$gg/proj-1" "gh pr view \"\$n\" && echo \$\"a text\" \"5\$\"" "$gg/ids.json")"
+# The refusal of text that can hide git names that reason, not a git command the call does not have.
+ghidden() { # ghidden LABEL COMMAND [CONFIG]: the refusal of COMMAND names the escape and the Write tool
+  local out
+  out=$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Bash", "cwd": sys.argv[1],
+    "tool_input": {"command": sys.argv[2]}}))' "$gg/proj-1" "$2" |
+    CLAUDE_PROJECT_DIR="$gg/proj-1" DEV_LOOP_CONFIG="${3:-}" "$plugin/hooks/guard-role.sh" 2>&1)
+  case $out in *"names git"* | *"naming git"* | *"cannot be parsed"*) fail "git guard: $1: the refusal names a wrong cause: $out" ;;
+    *"a \$' and an escape"*"Write tool"*) pass "git guard: $1: the refusal names the escape" ;;
+    *) fail "git guard: $1: the refusal does not explain itself: $out" ;; esac
+}
+ghidden "a \$'...' string" "echo \$'\\xzz'"
+ghidden "a Python script" "python3 - <<'E'
+print(re.sub(r'a\$', '\\x00', text))
+E"
+ghidden "\"guard\": false with identities" "echo \$'\\xzz'" "$gg/ids.json"
+# With "guard": false the refusal protects only the identity and scenario checks: without them the call passes.
+for config in '{"guard": false, "factory": "dark"}' '{"guard": false, "factory": "grey"}' '{"guard": false, "scenarios": {}}'; do
+  printf '%s\n' "$config" >"$gg/hidden.json"
+  ghidden "$config" "echo \$'\\xzz'" "$gg/hidden.json"
+done
+for config in '{"guard": false, "factory": "collaborative"}' '{"guard": false, "scenarios": false}'; do
+  printf '%s\n' "$config" >"$gg/hidden.json"
+  expect "git guard: $config lets text that can hide git pass" 0 \
+    "$(gguard "$gg/proj-1" "echo \$'\\xzz'" "$gg/hidden.json")"
+done
+gmessage() { # gmessage COMMAND_JSON CWD_JSON -> what the guard prints for that Bash call, then its status
+  printf '{"tool_name": "Bash", "cwd": %s, "tool_input": {"command": %s}}' "$2" "$1" |
+    CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>&1
+  echo "status=$?"
+}
+out=$(gmessage '"cd a\u0000b && git push -u origin HEAD"' "\"$gg/proj-1\"")
+case $out in *"a NUL character"*"Write it plainly"*"status=2") pass "git guard: the refusal of a NUL character names it" ;;
+  *) fail "git guard: the refusal of a NUL character does not name it: $out" ;; esac
+out=$(gmessage '"git status --private-text"' '["x"]')
+case $out in *private-text*) fail "git guard: the refusal after an internal error prints the command: $out" ;;
+  *"cannot check this tool call (TypeError)"*"Write tool"*"ask the owner"*"status=2")
+    pass "git guard: an internal error refuses the call and says how to write it" ;;
+  *) fail "git guard: the refusal after an internal error does not explain itself: $out" ;; esac
+case $(gmessage '"gi$\"t\" push origin main"' '["x"]') in *"cannot check this tool call"*"status=2")
+    pass "git guard: an internal error refuses a call that spells git with a \$\"...\" string" ;;
+  *) fail "git guard: an internal error lets a call pass that spells git with a \$\"...\" string" ;; esac
 # Many refspecs and long commands: the text checks come first, refspecs are capped and the hook ends quickly.
 specs=$(awk 'BEGIN { for (i = 0; i < 6000; i++) printf "feat/r%d ", i }')
 start=$(date +%s)
@@ -2892,6 +2981,11 @@ ln -s "$gg/proj-1" "$work/p71" # a path without "git" in it, so only the command
 expect "git guard: a \\u escape does not hide git from the fast path" 2 \
   "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "\\u0067it push origin main"}}' "$work/p71" |
     CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
+expect "git guard: a \$\"...\" string does not hide git from the fast path" 2 \
+  "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "gi$\\"t\\" push origin main"}}' "$work/p71" |
+    CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
+expect "git guard: a hidden name in an eval string does not pass the fast path" 2 \
+  "$(gguard "$work/p71" "eval gi\\\$\\'\\\\0y\\'t push origin main")"
 # A Bash call without git in it starts no git process (the hook stays cheap).
 mkdir -p "$gg/spy" && printf '#!/bin/sh\necho "$*" >>"%s"\nexec "%s" "$@"\n' "$gg/spy.log" "$(command -v git)" >"$gg/spy/git" &&
   chmod +x "$gg/spy/git"
@@ -2899,6 +2993,8 @@ PATH="$gg/spy:$PATH" gguard "$gg/proj-1" "ls -la && make lint" >/dev/null
 expect "git guard: a command without git runs no git" no "$([ -s "$gg/spy.log" ] && echo yes || echo no)"
 PATH="$gg/spy:$PATH" gguard "$gg/proj-1" "git push -u origin HEAD" >/dev/null
 expect "git guard: a git command is checked with git" yes "$([ -s "$gg/spy.log" ] && echo yes || echo no)"
+# A fetch that writes a local branch passes the guard: the template's ask rule asks the owner (#135).
+gpassed "$gg/proj" "git fetch ../x.bundle refs/heads/feat/9-x:refs/heads/feat/9-x"
 gpassed "$gg/proj" "git fetch -q origin" "git -C $gg/proj-1 push -u origin HEAD" "git rebase --abort" "git status"
 out=$(python3 -I -c 'import json, sys; print(json.dumps({"tool_name": "Bash", "cwd": sys.argv[1],
   "tool_input": {"command": "git push -u origin HEAD"}}))' "$gg/proj" |
@@ -3971,7 +4067,8 @@ mstrict() {
     case $decision in deny | ask) pass "perm: \"$cmd\" is $decision$label" ;; *) fail "perm: \"$cmd\" is $decision$label" ;; esac
   done
 }
-for cmd in "git fetch origin" "git status" "git push -u origin HEAD" "git rebase origin/main" "git rebase --continue" \
+for cmd in "git fetch origin" "git fetch" "git fetch origin main" "git fetch -q --prune origin" "git log --oneline" \
+  "git diff --stat" "git status" "git push -u origin HEAD" "git rebase origin/main" "git rebase --continue" \
   "git rebase --abort" "git rebase --skip" \
   "git worktree add ../p-54 -b feat/54-x origin/main" "gh issue view 54" "gh issue create --title x --body y" \
   "gh pr create --title x --body-file n.md" "gh pr comment 3 --body ok" "gh pr list" "make lint" "make check" \
@@ -4002,6 +4099,19 @@ for cmd in "git push origin v1.0" "git push -u origin feat/1-a" "git push -u ori
   decision=$(mdecide "$cmd")
   case $decision in deny | ask | none) pass "perm: \"$cmd\" is not allowed ($decision)" ;; *) fail "perm: \"$cmd\" is $decision" ;; esac
 done
+# A fetch refspec with a destination writes a local ref: it asks, so the owner can still restore a branch (#135).
+for cmd in "git fetch . +feat/x:main" "git fetch . feat/x:main" "git fetch --update-head-ok . feat/x:main" \
+  "git fetch origin +feat/x:feat/x" "git fetch -q origin 'feat/x:main'" \
+  "git fetch cleanup.bundle refs/heads/feat/1-x:refs/heads/feat/1-x"; do
+  expect "perm: \"$cmd\" asks" ask "$(mdecide "$cmd")"
+done
+# A project that has the rules of an older version gets only the new rule.
+python3 -I -c 'import json, sys
+settings = json.load(open(sys.argv[1]))
+settings["permissions"]["ask"].remove("Bash(git fetch *:**)")
+json.dump(settings, open(sys.argv[1], "w"))' "$mwork/project/.claude/settings.json"
+expect "perm: a project with the older rules gets only the new fetch rule" \
+  ".claude/settings.json: + ask Bash(git fetch *:**)|permissions: added 1 rules" "$(mperm --apply | paste -sd'|' -)"
 # A base branch not named main: the base rules follow base_branch.
 mconfig "test -x run.sh && make lint" master
 mperm --apply >/dev/null

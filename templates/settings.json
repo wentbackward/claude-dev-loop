@@ -52,6 +52,7 @@
       "Bash(*git*rebase* -x*)",
       "Bash(*git*fetch*--upload-pack*)",
       "Bash(*git*pull*--upload-pack*)",
+      "Bash(git fetch *:**)",
       "Bash(*git* -c *fetch*)",
       "Bash(*git* -c *pull*)"
     ],
