@@ -79,8 +79,8 @@ The exit status gives the result:
 |------|--------|
 | 0 | `TRAIN GREEN`. The merge can start. |
 | 1 | `TRAIN RED`. |
-| 2 | A usage or configuration error. |
-| 3 | A rebase conflict, or a double entry in a file of `merge.union_files`. |
+| 2 | A usage or configuration error, or a git step that failed. |
+| 3 | A rebase conflict, a double entry in a file of `merge.union_files`, or a [change in a merge commit](#changes-in-merge-commits). |
 
 **Never merge a red train**, also when the failure looks like a flake (a test that fails at random). Run the
 gate again. If it is still red, bisect: gate a half of the train, then the other half, until you find the
@@ -89,6 +89,43 @@ branch.
 **A branch that conflicts** leaves the train. The output names the files (`TRAIN conflict in: ...`). After the
 other branches merge, the implementer rebases the branch and publishes it as `<branch>-v2` with `repush.sh`.
 The loop never force-pushes.
+
+### Changes in merge commits
+
+The gate replays the commits of a branch with `git rebase`, which leaves out merge commits. A merge commit can
+have a change of its own: a new file, the solution of a conflict, or a merge with `-s ours`. The replay would lose
+this change.
+
+To prevent this, the gate makes each merge commit of the branch again from its parents. When the result is not the
+same, the train stops with exit 3 before the replay of that branch:
+
+```
+TRAIN merge commit of <branch> has a change of its own: <commit> (<subject>). The replay leaves out merge commits: ...
+TRAIN rebase conflict at <branch>
+```
+
+What to do:
+
+1. Write down the old head of the branch, then rebase the branch. This rebase also leaves out the merge commit.
+2. Compare the two heads: `git diff <old head> <new head>`. Only new changes of the base may stay in this diff.
+3. Put each other difference in a normal commit. If the merge commit removed something, for example with `-s ours`,
+   the rebase brings it back: add a normal commit that removes it again. `git show <commit>` does not show such a
+   removal.
+4. Publish the branch with `repush.sh`.
+
+More facts:
+
+- A merge that git can make again without help, such as a clean merge of the base, does not stop the train.
+- `merge-train.sh` records the full hash of each merge commit that it makes, in `merge-commits.txt` in the state
+  directory (`paths.sh state`). The gate accepts exactly these commits, because their tree is a gated tree. On a
+  different machine, or without this file, such a commit can stop the train.
+- The gate makes the merges in a temporary worktree, `dev-loop-merge.*` in `TMPDIR`. It makes one only when a branch
+  has a merge commit to check, and removes it before the checks or when the gate stops. After `kill -9` it can stay:
+  delete the directory. git then removes the entry itself (`git worktree prune`, which `git gc` also runs).
+- git can fail to make the merge for a different reason, for example a full disk. The gate then ends with exit 2 and
+  prints the error of git. The branch does not need a rebase.
+- The train also stops when a later commit of the branch removed the change again.
+- The merge step does not need this check: it replays the gated commits, which contain no merge commit.
 
 ## Gate options
 
@@ -258,7 +295,7 @@ For each branch, the script does these steps:
 3. It prepares the head of the branch:
    - If the branch already contains the base and has that tree, it stays as it is.
    - If the branch is behind the base, the script adds a merge commit with the gated tree. The parents are the
-     gated head and the base. It pushes the commit as a plain fast-forward (a push that only adds commits),
+     gated head and the base. The script records the hash, so a later gate accepts the commit. It pushes the commit as a plain fast-forward (a push that only adds commits),
      never forced.
 4. It opens the PR from the notes file, if there is none. It removes a `#` at the start of the title.
 5. It squash-merges exactly that head. The squash commit has the gated tree.

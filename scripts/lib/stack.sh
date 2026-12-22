@@ -1,7 +1,7 @@
 # shellcheck shell=bash
-# The commits a train branch owns when it is stacked on another branch, and the check for double entries in
-# the merge.union_files logs. Used by gate-train.sh. Source scripts/lib/common.sh first; run the functions in
-# the gate worktree.
+# The commits a train branch owns when it is stacked on another branch, and the checks for changes that only a
+# merge commit has and for double entries in the merge.union_files logs. Used by gate-train.sh. Source
+# scripts/lib/common.sh first; run the functions in the gate worktree.
 #
 # A squash merge gives the changes of a branch a new commit on the base, so a branch stacked on it still has
 # the original commits. To replay them again makes a union merge add their entries twice. The gate leaves out a
@@ -37,6 +37,65 @@ dl_report_replay() {
     echo "left out of $1: $count commit(s) that an earlier branch of the train has: $left"
   fi
   [ "$(git rev-list --count "$4..$5")" -gt 0 ] || echo "NOTE $1 replays no commits: it adds nothing to the train"
+}
+
+# dl_make_merge_worktree COMMIT: make the temporary worktree of this gate run (DL_MERGE_WORKTREE/tree), one time.
+# Merges go there and never into the gate worktree, which can hold work that is not committed.
+dl_make_merge_worktree() {
+  [ -z "$DL_MERGE_WORKTREE" ] || return 0
+  DL_MERGE_WORKTREE=$(mktemp -d "${TMPDIR:-/tmp}/dev-loop-merge.XXXXXX") || dl_die "cannot make a temporary directory"
+  git worktree add -q --detach "$DL_MERGE_WORKTREE/tree" "$1" >/dev/null || dl_die "cannot make a temporary worktree"
+}
+
+# dl_remove_merge_worktree: remove the temporary worktree and its entry in git, when this run made one. The second
+# --force is for an entry that is still locked, when a signal stops "git worktree add".
+dl_remove_merge_worktree() {
+  [ -n "$DL_MERGE_WORKTREE" ] || return 0
+  git worktree remove --force --force "$DL_MERGE_WORKTREE/tree" >/dev/null 2>&1
+  rm -rf "$DL_MERGE_WORKTREE"
+  DL_MERGE_WORKTREE=""
+}
+
+# dl_merge_tree COMMIT OTHER...: the tree that git makes when it merges each OTHER into COMMIT, in the temporary
+# worktree; fails with 1 on a conflict, and with 2 and the output of git when git cannot do the merge. It is a real
+# merge that is not committed, because "git merge-tree --write-tree" needs git 2.38.
+dl_merge_tree() {
+  local commit=$1 tree="$DL_MERGE_WORKTREE/tree" out rc=2
+  shift
+  if out=$(git -C "$tree" checkout -q --force --detach "$commit" 2>&1); then
+    if out=$(git -C "$tree" merge --no-ff --no-commit --no-verify-signatures --allow-unrelated-histories "$@" 2>&1); then
+      out=$(git -C "$tree" write-tree 2>&1) && rc=0
+    elif [ -n "$(git -C "$tree" ls-files --unmerged)" ] ||
+      git -C "$tree" rev-parse -q --verify MERGE_HEAD >/dev/null; then
+      out="" rc=1
+    fi
+  fi
+  printf '%s\n' "$out"
+  return "$rc"
+}
+
+# dl_report_merge_changes NAME START HEAD BASE: name each merge commit of branch NAME, from START to HEAD and not
+# on BASE, that is not what git makes of its parents: it has a change of its own, and a replay leaves out merge
+# commits. The merge commits that merge-train.sh recorded are accepted by their hash: their tree is a gated one.
+# Fails when a commit is named; ends the script when git cannot list or make the merges.
+dl_report_merge_changes() {
+  local merges commit parents made tree rc=0
+  merges=$(git rev-list --merges --parents --reverse "$2..$3" "^$4") || dl_die "cannot list the merge commits of $1"
+  while read -r commit parents; do
+    [ -n "$commit" ] || continue
+    grep -qxF -- "$commit" "$(dl_merge_commits_file)" 2>/dev/null && continue
+    tree=$(git rev-parse "$commit^{tree}") || dl_die "cannot read the merge commit $commit of $1"
+    dl_make_merge_worktree "$commit"
+    # shellcheck disable=SC2086  # one word for each parent
+    made=$(dl_merge_tree $parents)
+    [ $? -ne 2 ] || dl_die "git cannot make the merge commit $commit of $1 again: $made"
+    [ "$made" != "$tree" ] || continue
+    echo "TRAIN merge commit of $1 has a change of its own: $(git log -1 --format='%h (%s)' "$commit")." \
+      "The replay leaves out merge commits. Rebase the branch, and compare: git diff <old head> <new head>." \
+      "Put each change of the merge commit in a normal commit, also a removal. Then publish the branch with repush.sh"
+    rc=1
+  done <<<"$merges"
+  return "$rc"
 }
 
 # dl_double_entry FILE BELOW HEAD RESULT: the first line of an entry that FILE has more times in RESULT (the

@@ -293,6 +293,12 @@ dl_train_file() {
   printf '%s/train-green.txt\n' "$DL_STATE"
 }
 
+# dl_merge_commits_file: where merge-train.sh records each merge commit it makes (one full hash per line), before
+# the push, so the gate knows them again.
+dl_merge_commits_file() {
+  printf '%s/merge-commits.txt\n' "$DL_STATE"
+}
+
 # dl_ensure_gate_worktree: create the gate worktree (detached at the base) if it does not exist yet.
 dl_ensure_gate_worktree() {
   local gate

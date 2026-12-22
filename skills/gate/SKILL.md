@@ -246,20 +246,31 @@ An entry is then in the file more times than on the base and more times than on 
 stacked branch whose lower branch merged in an earlier train: the gate leaves out only the commits that an
 earlier branch of the same train has.
 
-Otherwise (both sides only added lines) the stacking keeps both conflicting hunks whole, the base first, then
-the branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
+A change that only a merge commit of the branch has also gets here, after a
+`TRAIN merge commit of <branch> has a change of its own: <commit> ...` line. Examples are a new file, the solution
+of a conflict, and a merge with `-s ours`. The replay leaves out merge commits, so it would lose the change. A
+merge that git can make again without help does not stop the train. The gate also accepts the merge commits that
+`merge-train.sh` made and recorded.
+
+When both sides only added lines to a file of `merge.union_files`, and no case above applies, the stacking keeps
+both conflicting hunks whole, the base first, then the branch. A Markdown heading that both hunks begin with, such as `## Unreleased`, is kept once.
 
 What to do:
 
 1. Drop that branch and gate the others.
 2. After they merge, have its implementer rebase it onto the new base. When it was stacked, use
    `git rebase --onto <remote>/<base> <old base> <branch>`. That form is not in the allow list, so it asks for
-   permission.
+   permission. For a change in a merge commit, the implementer then compares `git diff <old head> <new head>`: the
+   rebase leaves out the merge commit too. Each change of the merge commit goes into a normal commit, also a
+   removal, because the rebase brings the removed work back.
 3. Never force-push it. Publish it with `${CLAUDE_PLUGIN_ROOT}/scripts/repush.sh <branch>`. This pushes
    `<branch>-v2` (then `-v3`, ...) and carries the notes file over.
 4. Review and gate that new name. Leave the old branch alone until `cleanup.sh` removes it as superseded.
 
-**Exit 2**: a configuration problem. The message names it (often: no `checks` in `.dev-loop.json`).
+**Exit 2**: a configuration problem, or a git step that failed. The message names it. Common causes:
+
+- There is no `checks` in `.dev-loop.json`.
+- A file in the gate worktree is in the way of a checkout. Move that file and run the gate again.
 
 The gate runs in its own worktree (`gate_worktree`, default `<worktrees_dir>/gate` or `../<repo>-gate`),
 detached. It never touches the main checkout or the implementers' worktrees. It rebases branches only locally,
