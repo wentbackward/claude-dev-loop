@@ -1946,6 +1946,63 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - To move the dead lock away with `mv`. It can move the new lock of another process.
   - `flock` through Python or Perl. A system can have neither.
 
+## 2026-12-21 — Escapes in the guard's reader, and an ask rule for fetch refspecs (#153, #135)
+
+- **Decision:**
+  - The guard refuses a command with a `$'` and, after it, an escape for a zero byte. It also refuses a `$'`
+    together with a `\x`, `\u` or `\U` without a digit. Bash can end such a string early, so it can hide the name
+    git. Quotes and nesting do not count in the text that the first shell reads. The refusal names this reason.
+  - A here-document of a git command also counts as text for the next program in a pipe.
+  - Two cases pass: the full word `$'\0'` between separators, and the text of a quoted here-document that no shell
+    or unknown program reads.
+  - With `"guard": false`, the rule applies to the identity and scenario checks, without the here-document case.
+  - To find the name git, the guard also removes the `$` before a quote.
+  - A command that names git and contains a NUL character is refused as not plain.
+  - A fetch with a colon in its arguments asks, with the template rule `Bash(git fetch *:**)`. The guard does
+    not refuse it. The rule ends in `:**`, because Claude Code reads `:*` at the end as ` *`.
+  - The guard refuses `--output` also for `git blame` and `git range-diff`, because the template allows both
+    commands and both write the file.
+- **Reason:** the `ValueError` came from an escape without a digit. To read `\x{67}` as plain text would
+  remove the error and hide a git command. Two versions that decoded such strings missed nested ones. A refusal
+  costs one rewritten command, and a miss costs a push. A fetch into a local branch changes only this machine, and the guard
+  permits such changes. The owner also needs this command to restore a branch from a bundle, so a question is
+  correct.
+- **Alternatives:**
+  - To cut each string at its zero byte, as bash does. This must follow all quotes and nesting.
+  - A guard check that refuses such a fetch. The owner could then not approve the restore command.
+  - The rule `Bash(*git*fetch*:**)`, at any position. It also asks for a commit message that contains "fetch"
+    and a colon.
+  - An ask rule for `--output`. The guard already refuses the option, also when it is abbreviated.
+
+## 2026-12-21 — The PRD changes before the tickets (#140)
+
+- **Decision:**
+  - The full rule is only in the `dev-loop` skill, section 1c. Other texts link to it. It applies when `docs.prd`
+    names a file, also without a docs aspect.
+  - A PRD change goes in the first commit of a ticket's branch only when one ticket builds it, the PRD needs no
+    new section, and no other open ticket or branch needs the text. Otherwise, it gets its own `docs/` branch.
+  - The ticket holds the exact old and new text and the user's reason under `## PRD change`, with the user's OK in
+    `collaborative` and `grey`. The implementer and the reviewer do not see the chat, so they work from the ticket.
+  - A ticket that removes a feature has `PRD: <section> (dropped)`. `PRD: none` would hide the removal from the
+    reviewer.
+  - A new requirement for an archived section gets a new section in the live PRD. The archive does not change.
+  - The `doc-auditor` puts PRD findings in its report and opens no tickets for them.
+  - `doctor.sh` does not check for a missing `PRD:` line.
+  - The scenarios of a drop that no ticket builds are switched off with the name `<name>.md.off`. The scripts read
+    only `*.md`, so no script changes. `required: false` is not sufficient: the score of such a scenario stays in the
+    mean, and a score of 0 can make each train red.
+- **Reason:**
+  - The user owns the intent. A ticket for a PRD finding could make an implementer write a requirement that nobody
+    gave, most of all in `dark`.
+  - A script cannot know which tickets are features, because projects have no common label or title for them. The
+    orchestrator adds the line before the work starts, the reviewer blocks a feature without it, and the auditor
+    finds the rest.
+- **Alternatives:**
+  - Always a separate `docs/` branch. This costs one more review and gate for each small change.
+  - Always the ticket's branch. Other tickets then cannot see the text before that branch merges.
+  - A `doctor.sh` note for each open ticket without a `PRD:` line. It gives a note for each ticket from before this
+    rule, and it cannot find a wrong section name.
+
 ## 2026-12-21 — Quality tools (#160): a page, not scripts
 
 - **Decision:**

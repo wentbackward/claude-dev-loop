@@ -21,12 +21,12 @@
 #             a live train, the base, recent, moved on after its PR, or not a loop branch
 #
 # Without --apply it is a dry run: it still fetches (with --prune) and writes the classification to
-# <logs_dir>/cleanup-<time>.tsv, and deletes nothing. --apply deletes "merged", "helper" and
+# <logs_dir>/cleanup-<time>-<pid>.tsv, and deletes nothing. --apply deletes "merged", "helper" and
 # "superseded", locally and on the remote; "closed" needs --include closed and "stale" --include stale
 # (the user's OK), unless "factory" is "dark". Each deletion is conditional on the tip that was
 # classified. Before deleting, every tip the base does not contain is saved to
-# ~/.dev-loop/<repo>/archive/branches-<time>.bundle and checked there; restore with git fetch <bundle>
-# refs/heads/<branch>:refs/heads/<branch> (a remote-only branch:
+# ~/.dev-loop/<repo>/archive/branches-<time>-<pid>.bundle and checked there; restore with
+# git fetch <bundle> refs/heads/<branch>:refs/heads/<branch> (a remote-only branch:
 # refs/remotes/<remote>/<branch>:refs/heads/<branch>). --apply also moves the notes files of merged PRs
 # and of superseded branches whose branch is gone to notes/merged/, and removes, after cleanup.keep_days
 # (default 30), notes there and old gate logs and cleanup reports (never other files in the logs
@@ -36,8 +36,8 @@
 # Worktrees of merged branches (the ledger or a merged PR at the tip; not "the base contains it") that
 # merge-train.sh kept for their changes are listed too: path, branch, modified and untracked files (the
 # first names), and "remove" or "keep" with the reason. --apply --include worktrees archives each "remove"
-# one first, to a new ~/.dev-loop/<repo>/archive/worktrees-<time>/<branch>/ (changes.patch and
-# staged.patch against HEAD, untracked.tar, manifest.txt with a restore line) and checks the archive,
+# one first, to a new ~/.dev-loop/<repo>/archive/worktrees-<time>-<pid>/<branch>/ (changes.patch
+# and staged.patch against HEAD, untracked.tar, manifest.txt with a restore line) and checks the archive,
 # checks that the worktree still matches it, moves it aside and checks again, then removes it and deletes
 # its branch at the merged tip (bundled like the others). Always kept: the main checkout and the gate
 # worktree (real paths), a locked one, one with submodules, per-worktree refs or another worktree inside,
@@ -249,7 +249,7 @@ classify() {
   fi
 }
 
-report=$(dl_logs_dir)/cleanup-$(date +%Y%m%d-%H%M%S).tsv
+report=$(dl_logs_dir)/cleanup-$(date +%Y%m%d-%H%M%S)-$$.tsv
 mkdir -p "$(dirname "$report")" || dl_die "cannot create $(dirname "$report")"
 {
   git for-each-ref --format='%(refname:strip=2) %(objectname) %(committerdate:unix)' refs/heads |
@@ -505,7 +505,7 @@ archive_worktree() {
       printf '  (the base contains %s)\n' "$3"
     else
       printf '  (the base does not contain %s: first git fetch <bundle> refs/heads/%s:refs/heads/%s, from the\n' "$3" "$2" "$2"
-      printf '  branches-<time>.bundle this run of cleanup.sh printed)\n'
+      printf '  branches-<time>-<pid>.bundle this run of cleanup.sh printed)\n'
     fi
     printf 'modified:\n'
     git --no-optional-locks -C "$path" status --porcelain --untracked-files=no
@@ -549,7 +549,8 @@ drop_archive() {
 
 # The worktrees marked remove: each checked again, archived and checked, checked once more, then removed.
 if [[ "$include" == *" worktrees "* ]] && grep -q $'\tremove$' "$work/kept-worktrees"; then
-  archive_dir=$DL_STATE/archive/worktrees-$(date +%Y%m%d-%H%M%S)
+  # The pid keeps two runs in the same second apart: mkdir can report success to both.
+  archive_dir=$DL_STATE/archive/worktrees-$(date +%Y%m%d-%H%M%S)-$$
   while IFS=$'\t' read -r name tip path verdict; do
     [ "$verdict" = remove ] || continue
     slot=""
@@ -619,7 +620,7 @@ if [ -s "$work/delete" ]; then
   awk -F'\t' -v r="$DL_REMOTE" '{print ($2 == "local" ? "refs/heads/" : "refs/remotes/" r "/") $3}' "$work/delete" |
     grep -vxF -f "$work/contained" >"$work/archive-refs"
   if [ -s "$work/archive-refs" ]; then
-    archive=$DL_STATE/archive/branches-$(date +%Y%m%d-%H%M%S).bundle
+    archive=$DL_STATE/archive/branches-$(date +%Y%m%d-%H%M%S)-$$.bundle
     mkdir -p "$(dirname "$archive")"
     { cat "$work/archive-refs"; echo "^$base"; } | git bundle create "$archive" --stdin >/dev/null 2>"$work/bundle.err" ||
       { cat "$work/bundle.err" >&2; dl_die "could not write the archive bundle; nothing deleted"; }

@@ -66,32 +66,6 @@
       "Bash(make check)"
     ],
     "ask": [
-      "Bash(git tag *)",
-      "Bash(*gh release *)",
-      "Bash(*git*push*--tags*)",
-      "Bash(*git*push*--follow-tags*)",
-      "Bash(*git*push*refs/*)",
-      "Bash(*git*push*--mirror*)",
-      "Bash(*git*push*--all*)",
-      "Bash(*git*push*--delete*)",
-      "Bash(*git*push* -d *)",
-      "Bash(*git*push* -d)",
-      "Bash(*git*worktree*remove*--force*)",
-      "Bash(*git*worktree*remove* -f*)",
-      "Bash(*git*rebase*--exec*)",
-      "Bash(*git*rebase* -x*)",
-      "Bash(*git*fetch*--upload-pack*)",
-      "Bash(*git*pull*--upload-pack*)",
-      "Bash(*git* -c *fetch*)",
-      "Bash(*git* -c *pull*)",
-      "Bash(*git*push* main)",
-      "Bash(*git*push* main *)",
-      "Bash(*git*push*:main)",
-      "Bash(*git*push*:main *)",
-      "Bash(*git*push* :feat/*)",
-      "Bash(*git*push* :fix/*)",
-      "Bash(*git*push* :chore/*)",
-      "Bash(*git*push* :docs/*)"
     ]
   },
   "enabledPlugins": {

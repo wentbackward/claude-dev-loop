@@ -39,6 +39,16 @@ The orchestrator gives you:
    - The entry of a closed ticket has moved to Features.
    - A feature in Features names the ticket that added it.
    - A PRD section whose work has all merged is marked done or archived.
+
+   When `docs.prd` names a file, also compare the PRD with Features and the tickets. An archived PRD section counts as a
+   section. Put these in the PRD list of your report. Open no tickets for them, because only the user decides the
+   intent:
+   - a feature ticket that is open, or that merged since the last audit, without a `PRD:` line that names a
+     section (`PRD: <section> (dropped)` is correct when the live PRD does not have the section);
+   - a built feature with no PRD section;
+   - a PRD section that contradicts Features. A requirement that is only not built yet is not a contradiction.
+     A difference that an open ticket will remove is not one either, nor is an archived requirement that a live
+     section replaces.
 6. Open **one ticket per drift** (a mismatch between the docs and the system), with the evidence:
    - Give the doc and its line, and what it says.
    - Give what the code or system does instead (the command and its output, or `file:line`).
@@ -64,6 +74,8 @@ Never read `.env` files or credentials. Never put secrets or personal identifier
 - the tickets you opened;
 - the maintenance list, one line per housekeeping item: the file or row, what to do, the evidence (`none`
   when empty);
+- with `docs.prd`, the PRD list, one line per item: the ticket, feature or section, and the evidence (`none` when
+  empty);
 - the claims you could not check, and why.
 
 The orchestrator records the audit after it reads your report.

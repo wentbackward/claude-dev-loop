@@ -86,6 +86,30 @@ full PRD at the start. Without an aspect, it makes all the tickets of the spec a
 5. When all the work of a PRD section merged, the section is marked as done or archived
    (`docs-archive.sh spec`).
 
+## When a requirement changes
+
+This applies only with `docs.prd`. Without it, nothing changes.
+
+The PRD is your text. When you give a new requirement, change one or drop one, the loop updates the PRD first, and
+then the tickets. You can do this at any time, also while tickets are in work. The full rule is in the
+[`dev-loop` skill, section 1c](../skills/dev-loop/SKILL.md). In short:
+
+- **The loop writes only what you asked for.** Its own choices go to `docs/DECISIONS.md`.
+- **You see the change.** In `collaborative` and `grey` mode, the loop shows you the exact old and new text, and
+  you agree before it merges. In `dark` mode, the loop does not ask. It reports the change when it stops: see
+  [Critical decisions](scenarios.md#critical-decisions).
+- **The new text replaces the old text**, so that the PRD has no contradictions. `docs/DECISIONS.md` keeps the
+  reason.
+- **The branch:** a change that one ticket builds, in a section that exists, is in the first commit of that
+  ticket. All other changes get their own `docs/` branch first: for example a new feature, a change that another
+  ticket or branch also needs, a requirement for later, or a dropped requirement that is not built.
+- **An archived section** does not change. The live PRD gets a new section with the same name and a link to the
+  archive.
+- **Each ticket has a `PRD:` line:** for example `PRD: export` for a feature, and `PRD: none` for bug fixes,
+  refactoring and maintenance. The `code-reviewer` compares a feature branch with that section.
+- **Before the loop closes a ticket as not planned**, it checks that the PRD holds the intent, or that you
+  dropped it.
+
 ## The doc audit
 
 The `doc-auditor` agent compares each current-state doc and component card with the code. Where it is safe, it
@@ -93,6 +117,9 @@ also compares them with the running system (CLI help, endpoints, configuration k
 
 - It opens one ticket for each difference, with the evidence. Housekeeping goes in its report as a maintenance
   list.
+- With `docs.prd`, its report also has a PRD list: feature tickets and built features without a PRD section, and
+  PRD sections that contradict Features. The loop asks you about them, because the intent is yours. In `dark`
+  mode, the list is in the last message.
 - It is read-only because its brief says so. Its tools include Bash, which can write, and the role guard
   covers only GitHub writes.
 - It runs every `audit_every` merges (default 10), when the user asks, and before a release.

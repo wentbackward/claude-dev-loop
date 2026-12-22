@@ -227,7 +227,9 @@ Both items are merged, and the commands operate on a new machine.
 
 **The spec and `docs.prd`:** `docs.prd` is an optional key in `.dev-loop.json`. It names the spec files again,
 for the optional [current-state docs](docs/current-state-docs.md). A PRD (product requirements document) is a
-spec for this purpose. Without `docs.prd`, the loop uses the spec that `CLAUDE.md` names.
+spec for this purpose. Without `docs.prd`, the loop uses the spec that `CLAUDE.md` names. With it, the loop
+[updates the PRD first](docs/current-state-docs.md#when-a-requirement-changes) when you give, change or drop a
+requirement.
 
 When `docs` has at least one aspect, the loop compares the spec with the list of built features. It then makes
 tickets for the next part of the difference. Without an aspect, it makes all the tickets of the spec at the

@@ -256,8 +256,8 @@ the only history (why).
       `map` (`"docs": {"aspects": {"features": "docs/features.md"}, "map": []}`). Nothing turns red, and files
       over the budget are only notes.
    2. Split a mixed "built + planned" features file. Built items go into Features. Unbuilt items go into the
-      PRD named in `docs.prd` (the intent). An unbuilt item goes into the planned list only when it is sliced
-      into a ticket.
+      PRD named in `docs.prd` (the intent). For an item that the user did not give, first follow the `dev-loop`
+      skill's section 1c. An unbuilt item goes into the planned list only when it is sliced into a ticket.
    3. Archive finished specs (`docs-archive.sh spec <file>`) and compact the journal once
       (`docs-archive.sh journal`): a dry run first, then `--apply`. Then write the journal's
       `## Standing decisions` section (the decisions still in force, one line each, linking their entries).
