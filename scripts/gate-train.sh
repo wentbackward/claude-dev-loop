@@ -64,6 +64,9 @@
 # DEV_LOOP_WORK_DIR_SETTLE_MINUTES (default 10) (lib/workdirs.sh: only a suite's own mktemp dir in TMPDIR,
 # owned by the user, never a symlink).
 #
+# With "factory": "dark", a green train records each of its branches that changes .dev-loop.json as a critical
+# decision (decisions.sh), so the user's report does not depend on the orchestrator.
+#
 # Exit: 0 TRAIN GREEN (recorded for merge-train.sh), 1 TRAIN RED, 2 usage/config, 3 rebase conflict or double entry
 # (the output names the branch: drop it from the train, rebase it after the others merge).
 set -u
@@ -625,6 +628,35 @@ run_parallel() {
   for ((i = $1; i < $2; i++)); do result_line "$i"; done
 }
 
+# record_decisions BRANCH...: in dark mode, record each branch that changes its .dev-loop.json (any key,
+# "architecture" too) as a critical decision for the user's report, with the reasons of its notes. The key is the
+# branch and the content of the file, so another gate of the same head, or of a -vN of it, records nothing new.
+# The first .dev-loop.json on a base is not recorded: the user reviews the setup.
+record_decisions() {
+  local branch from="$DL_REMOTE/$DL_BASE" keys note ticket why
+  dl_factory_decides || return 0
+  for branch in "$@"; do
+    keys=$(dl_gate_rules_changed "$from" "train-$branch")
+    if git cat-file -e "$from:.dev-loop.json" 2>/dev/null &&
+      [ "$(git show "$from:.dev-loop.json" | dl_json_normalized architecture)" != \
+        "$(git show "train-$branch:.dev-loop.json" 2>/dev/null | dl_json_normalized architecture)" ]; then
+      keys+="${keys:+$'\n'}architecture"
+    fi
+    if [ -n "$keys" ]; then
+      note=$(dl_note_file "$branch")
+      ticket=$(dl_notes_ticket "$note" "$branch")
+      why=$(dl_notes_section "$note" config; dl_notes_section "$note" architecture)
+      "$scripts_dir/decisions.sh" add gate ticket="$ticket" \
+        what="$branch changes .dev-loop.json ($(printf '%s\n' "$keys" | paste -sd, - | sed 's/,/, /g'))" \
+        why="${why:-no reason in the notes}" alternative="do not merge the branch" \
+        reverse="revert its merge, or put back these keys from: git show $(git rev-parse "$DL_REMOTE/$DL_BASE"):.dev-loop.json" \
+        key="gate-config $(printf '%s' "$branch" | sed -E 's/-v[0-9]+$//') $(git rev-parse -q --verify "$DL_REMOTE/$branch:.dev-loop.json" || echo deleted)" >/dev/null ||
+        dl_die "cannot record the critical decision of $branch"
+    fi
+    from="train-$branch"
+  done
+}
+
 all_green=yes
 run_sequential 0 "$first_check"
 if [ "$parallel" = true ]; then
@@ -657,6 +689,7 @@ dl_prune_work_dirs "$DL_STATE/gate-work-dirs.txt" ${stage_logs[@]+"${stage_logs[
 
 git checkout -q --detach "$DL_REMOTE/$DL_BASE"
 if [ -n "$all_green" ]; then
+  record_decisions "$@"
   printf '%s' "$records" >"$train_file"
   echo "TRAIN GREEN"
   exit 0

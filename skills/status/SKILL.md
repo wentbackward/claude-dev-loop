@@ -24,6 +24,12 @@ same information as one object.
 With `schedule` in `.dev-loop.json`, it also shows the overdue, due and upcoming items of the durable schedule
 (`schedule: <n> overdue, <n> due, <n> upcoming ...`). Name the overdue items to the user.
 
+In grey and dark mode, it also shows
+`critical decisions: <n> not reported, <n> questions waiting`. It shows this line in each mode when one of the
+numbers is not 0. When a question waits, tell the user: some work waits for the answer.
+`${CLAUDE_PLUGIN_ROOT}/scripts/decisions.sh report` prints the entries. Do not mark them as reported here: only
+the report at the stop of the loop does that.
+
 ## Report
 
 Start with the last line, the verdict, in plain words. Then give the evidence for it:

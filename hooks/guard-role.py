@@ -4,7 +4,7 @@ the agent's own role.
 
 Best effort, local only: the deterministic guarantees come from GitHub (token permissions and rulesets).
 A no-op without .dev-loop.json. The git check runs in every loop project unless "guard": false; the
-scenario check only when scenarios are on ("scenarios", or "factory": "dark"); the GitHub checks only when
+scenario check only when scenarios are on ("scenarios", or "factory": "grey" or "dark"); the GitHub checks only when
 "identities" is configured. Exit 2 refuses the tool call. `--git-only` runs only the git check (guard-role.sh
 passes it when the project has neither scenarios nor identities). `guard-role.py --scenarios-dir [DIR]` prints the
 store path as resolved from DIR (for tests).
@@ -127,13 +127,13 @@ def load_config(cwd: str) -> dict:
 def scenarios_on(config: dict) -> bool:
     """True when scenarios are on, as dl_scenarios_setting in scripts/lib/scenarios.sh: an explicit
     "scenarios" key decides (null, false, "" and the string "false", which cfg prints alike, are off),
-    else "factory": "dark" turns them on."""
+    else "factory": "grey" or "dark" turns them on."""
     if not isinstance(config, dict):
         return False
     if "scenarios" in config:
         value = config["scenarios"]
         return not (value is None or value is False or value in ("", "false"))
-    return config.get("factory") == "dark"
+    return config.get("factory") in ("grey", "dark")
 
 
 def scenarios_dir(config: dict, cwd: str) -> str:

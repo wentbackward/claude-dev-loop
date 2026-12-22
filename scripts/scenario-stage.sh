@@ -173,8 +173,8 @@ if [ "$invalid" -gt 0 ]; then
   echo "scenarios red: $invalid invalid scenario file(s) in the store (doctor.sh names them)"
   exit 1
 fi
-if [ "$(dl_factory)" = dark ] && ! dl_scenarios_ready "$store"; then
-  echo "scenarios red: factory dark needs a scenario store with at least one valid required scenario ($store)"
+if dl_factory_scenarios && ! dl_scenarios_ready "$store"; then
+  echo "scenarios red: factory $(dl_factory) needs a scenario store with at least one valid required scenario ($store)"
   exit 1
 fi
 if [ -z "$files" ]; then

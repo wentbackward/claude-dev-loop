@@ -2,7 +2,7 @@
 # Print the dev-loop paths of the current repository, so prompts and notes use absolute paths.
 #
 # Usage: paths.sh notes <branch> | notes-dir | logs | events | gate | worktree <n> | worktrees | state | doc-audit |
-#        architect | scenarios | schedule | config | root
+#        architect | scenarios | schedule | decisions | config | root
 set -u
 scripts_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=lib/common.sh
@@ -12,6 +12,8 @@ dl_help "$0" "${1:-}"
 . "$scripts_dir/lib/scenarios.sh"
 # shellcheck source=lib/schedule.sh
 . "$scripts_dir/lib/schedule.sh"
+# shellcheck source=lib/decisions.sh
+. "$scripts_dir/lib/decisions.sh"
 
 dl_load_config
 [ -n "$DL_ROOT" ] || dl_die "not inside a git repository"
@@ -41,7 +43,8 @@ case "${1:-}" in
     ;;
   scenarios) dl_scenarios_dir ;;
   schedule) dl_schedule_file ;;
+  decisions) dl_decisions_file ;;
   config) printf '%s\n' "$DL_CONFIG" ;;
   root) printf '%s\n' "$DL_ROOT" ;;
-  *) dl_die "usage: paths.sh notes <branch> | notes-dir | logs | events | gate | worktree <n> | worktrees | state | doc-audit | architect | scenarios | schedule | config | root" ;;
+  *) dl_die "usage: paths.sh notes <branch> | notes-dir | logs | events | gate | worktree <n> | worktrees | state | doc-audit | architect | scenarios | schedule | decisions | config | root" ;;
 esac

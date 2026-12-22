@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # What is the loop doing? The gate, the heavy slots, the loop worktrees, the last merge, the open tickets,
 # the orchestrator's last event, the overdue, due and upcoming items of the durable schedule (with "schedule"
-# in the config; schedule.sh) and a verdict, from any terminal or session, without waking the session.
+# in the config; schedule.sh), the critical decisions that are not reported and the questions that wait
+# (decisions.sh; in grey and dark mode, or when there are any) and a verdict, from any terminal or session, without waking the session.
 #
 # Usage: status.sh [--json] [--no-gh]
 #
@@ -60,7 +61,9 @@
 #    "orchestrator": {"event", "detail", "ticket", "age_seconds"}|null,
 #    "schedule": {"file", "timezone": str|null, "overdue": n, "due": n, "upcoming": n,
 #                 "items": [{"class": "OVERDUE|DUE|UPCOMING", "time", "line", "ticket": n|null,
-#                            "window": str|null, "what"}]} (only with "schedule" in the config)}
+#                            "window": str|null, "what"}]} (only with "schedule" in the config),
+#    "decisions": {"unreported": n|null, "waiting": n|null} (only in grey and dark mode, or when there are any;
+#                 null: the file cannot be read)}
 # Exit: 0, 2 usage or not in a repository.
 set -u
 scripts_dir=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -464,6 +467,19 @@ if dl_schedule_on; then
   schedule_json="{\"file\":$(dl_json_string "$(dl_schedule_file)"),\"timezone\":$(jstr "$s_tz"),\"overdue\":$s_overdue,\"due\":$s_due,\"upcoming\":$s_upcoming,\"items\":[$s_json]}"
 fi
 
+# --- The critical decisions that are not reported, and the questions that wait for the user. ---
+# shellcheck source=lib/decisions.sh
+. "$scripts_dir/lib/decisions.sh"
+decisions_line="" decisions_json=""
+if ! d_counts=$(dl_decisions_counts); then
+  decisions_line="critical decisions: unknown (cannot read $(dl_decisions_file))"
+  decisions_json='{"unreported":null,"waiting":null}'
+elif [ "$d_counts" != "0 0" ] || [ "$(dl_factory)" != collaborative ]; then
+  read -r d_unreported d_waiting <<<"$d_counts"
+  decisions_line="critical decisions: $d_unreported not reported, $d_waiting $([ "$d_waiting" = 1 ] && echo question || echo questions) waiting"
+  decisions_json="{\"unreported\":$d_unreported,\"waiting\":$d_waiting}"
+fi
+
 # --- The verdict. ---
 threshold=$((stall_minutes * 60))
 state="" what="" wait_over=false wait_reason=""
@@ -520,8 +536,9 @@ if [ -n "$json" ]; then
     "$([ -n "$gate_running" ] && echo true || echo false)" "$gate_died" "$(jnum "$gate_pid")" \
     "$(printf '%s\n' "$gate_train" | tr ' ' '\n' | dl_json_list)" "$(jnum "$gate_elapsed")" "$stage_json"
   printf '"heavy":{"slots":%s,"held":[%s],"waiting":[%s]},' "$(jnum "$heavy_slots")" "$held_json" "$waiting_json"
-  printf '"worktrees":[%s],"last_merge":%s,"open_tickets":%s,"orchestrator":%s%s}\n' \
-    "$worktree_json" "$last_merge_json" "$(jnum "$open_tickets")" "$orch_json" "${schedule_json:+,\"schedule\":$schedule_json}"
+  printf '"worktrees":[%s],"last_merge":%s,"open_tickets":%s,"orchestrator":%s%s%s}\n' \
+    "$worktree_json" "$last_merge_json" "$(jnum "$open_tickets")" "$orch_json" "${schedule_json:+,\"schedule\":$schedule_json}" \
+    "${decisions_json:+,\"decisions\":$decisions_json}"
   exit 0
 fi
 
@@ -539,5 +556,6 @@ if dl_schedule_on; then
   echo "$schedule_line"
   for line in "${schedule_lines[@]+"${schedule_lines[@]}"}"; do echo "$line"; done
 fi
+[ -z "$decisions_line" ] || echo "$decisions_line"
 [ -z "$agents_text" ] || echo "agents in flight: $agents_text"
 echo "verdict: $verdict"

@@ -170,8 +170,8 @@ See [Scenarios](scenarios.md).
 
 | Key | Default | Meaning |
 |-----|---------|---------|
-| `factory` | `collaborative` | The operating mode, `collaborative` or `dark`. `dark` turns `scenarios` on by default. It also lets `cleanup.sh --apply` delete closed and stale branches. |
-| `scenarios` | off (on with `"factory": "dark"`) | A block turns the scenario store and the scenario stage on. `false` or `null` keeps them off. |
+| `factory` | `collaborative` | The operating mode: `collaborative`, `grey` or `dark`. `grey` and `dark` turn `scenarios` on by default. `grey` asks the user before a [critical decision](scenarios.md#critical-decisions). `dark` makes the decision and reports it, and lets `cleanup.sh --apply` delete closed and stale branches. Any other value counts as `collaborative`, and `doctor.sh` reports it. |
+| `scenarios` | off (on with `"factory": "grey"` or `"dark"`) | A block turns the scenario store and the scenario stage on. `false` or `null` keeps them off. |
 | `scenarios.dir` | `~/.dev-loop/<repo>/scenarios` | The store of the holdout scenarios. |
 | `scenarios.run` | none | The command that starts the system for the scenario stage. Its first output line tells how to connect to the system. |
 | `scenarios.run_seconds` | `120` | The time that the stage waits for that first line. |

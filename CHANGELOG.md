@@ -11,6 +11,22 @@ All notable changes to this plugin. Versions follow [Semantic Versioning](https:
     double entry, the train stops with exit 3 and names the file. Rebase the branch with `git rebase --onto`.
   - The gate prints `TRAIN double entry in <file>: <entry>` when it finds the double after the replay.
   - The gate prints a note when a branch replays no commits.
+- A `grey` factory mode that asks, and a report of the critical decisions in `dark` mode (#154).
+  - `"factory": "grey"` has the defaults of `dark` for scenarios. It asks the user before a critical decision,
+    and only the work that depends on the answer waits. `cleanup.sh --apply` deletes closed and stale branches
+    only with `--include`, as in `collaborative`.
+  - Section 8b of the `dev-loop` skill has the one list of critical decisions.
+  - The new script `decisions.sh` keeps the decisions and the waiting questions in
+    `~/.dev-loop/<repo>/decisions.jsonl`. In `dark`, the loop reports them when it stops, gate changes first. An
+    entry stays until the user has seen it.
+  - The SessionStart hook shows what is not reported and what waits. Only the report at the stop marks a decision
+    as reported. `status.sh` prints the numbers.
+  - In `grey`, a looser architecture rule (a baseline entry or a card header) also needs the user's OK.
+  - In `dark`, the gate records each branch of a green train that changes `.dev-loop.json`.
+  - `doctor.sh` names the three modes when the value is unknown. Without `factory`, or with `collaborative`,
+    nothing changes.
+  - The permission rules of the loop include `decisions.sh`. After the update, the owner runs
+    `permissions.sh --apply` again.
 - The doctor says what to do outside a git repository (#129). The `MISSING a git repository` line now also
   gives the steps for a new project: create the repository and its GitHub remote, then run the `setup`
   skill. The fix table of the `doctor` skill has a row for this line. The exit status stays 1.

@@ -43,9 +43,11 @@ Skip any question whose answer you already have. Ask for:
 - the fast check and the full check commands, if no Makefile or CI shows them;
 - the spec location, if you found none;
 - the cost cap and the project-specific dangers, for the stop conditions;
-- the operating mode, once, default `collaborative`, in one line: "collaborative: you may read every PR; dark:
-  you review scenarios and outcomes, not code, and the gate also judges the running system against holdout
-  scenarios".
+- the operating mode, once, default `collaborative`. Offer the three modes, each in one line:
+  - collaborative: you may read every PR;
+  - grey: you review scenarios and outcomes, not code. The gate also judges the running system against holdout
+    scenarios. The loop asks you before each critical decision (the `dev-loop` skill, section 8b);
+  - dark: as grey, but the loop makes the critical decisions, and reports them when it stops.
 
 ## 3. Write
 
@@ -70,9 +72,9 @@ Skip any question whose answer you already have. Ask for:
    - `schedule`: keep the template's block (the machine's time zone, 7 days ahead). Then every session starts
      with the due and upcoming items of the durable schedule. Set `timezone` when the project's times follow
      another zone (a market's or a service's). Remove the block for a project with no time-bound work.
-   - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `dark`, do step 3d
-     before the first gate. Leave it out for now when the user wants to keep closed or stale branches (steps 3a
-     and 3d), or when the main checkout has no `.dev-loop.json` yet (step 3d).
+   - `"factory"`: the mode that the user chose. Leave it out for `collaborative`. For `grey` or `dark`, do
+     step 3d before the first gate. Leave `dark` out for now when the user wants to keep closed or stale
+     branches (steps 3a and 3d), or when the main checkout has no `.dev-loop.json` yet (step 3d).
    - `"worktrees_dir": "../<repo>-worktrees"` for a new project, with the repository's name for `<repo>`. The
      implementer worktrees go to `<dir>/<n>` and the gate to `<dir>/gate`. Step 4 lists this one directory in
      `permissions.additionalDirectories`, so auto mode edits there without a prompt. For an existing project,
@@ -176,10 +178,10 @@ The plugin replaces the copies. The project-specific knowledge in them stays.
      2. Show the user the counts and the closed and stale lists. Ask which of the two lists to delete. A list
         with a branch that they want to keep is declined.
      3. If the user declines a list, do not set `"factory": "dark"` yet, and remove it if it is set. In dark
-        mode, every `--apply` deletes both lists without a question. Keep `collaborative` until the user has sorted
-        the branches. Then go dark with step 3d. Until then, scenarios are off without a `scenarios` block.
+        mode, every `--apply` deletes both lists without a question. Keep `collaborative` or `grey` until the
+        user has sorted the branches. Then go dark with step 3d.
      4. Run the dry run again. Its last line names the mode that `--apply` uses. After a declined list, continue
-        only when it says `collaborative factory`.
+        only when it says `collaborative factory` or `grey factory`.
      5. Run it with `--apply`. Add `--include closed` or `--include stale` only for a list that the user agreed
         to delete.
 4. Record the migration in `docs/DECISIONS.md`: what was retired, and where the project specifics went.
@@ -260,27 +262,28 @@ dependency inside those rules. The known violations only shrink: this is the rat
    that the lower layer defines, or split a composition root per layer. `doctor.sh` then prints the component
    map with sizes and budgets.
 
-## 3d. Go dark (`"factory": "dark"`; also later, when the user switches)
+## 3d. Go grey or dark (`"factory": "grey"` or `"dark"`; also later, when the user switches)
 
-The change from `collaborative` to `dark` is a normal config change on a branch (`chore: go dark`), with a
-`## Config` reason in its notes:
+The change of the mode is a normal config change on a branch (`chore: go grey` or `chore: go dark`), with a
+`## Config` reason in its notes. For `grey`, skip step 1: `grey` never deletes these branches without the
+user's OK.
 
 1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh --verbose` (a dry run) and show the user the full closed and
    stale lists. In dark mode, the loop deletes these branches, and each branch that becomes closed or stale
    later, without a question.
-   - If the user wants to keep one of them, stop here. Stay `collaborative` until they have sorted the branches.
-     Then start this step again.
+   - If the user wants to keep one of them, stop here. Stay in the present mode until they have sorted the
+     branches. Then start this step again. `grey` is also possible.
    - If the dry run stops with exit 2 because the main checkout has no `.dev-loop.json` yet, merge the setup in
      `collaborative` first. Then start this step again.
 2. Check the scenario store: `${CLAUDE_PLUGIN_ROOT}/scripts/paths.sh scenarios` prints its path (outside every
-   worktree). Create it if it is missing. Keep an explicit `"scenarios": false` only if the user wants dark
-   without scenarios.
+   worktree). Create it if it is missing. Keep an explicit `"scenarios": false` only if the user wants the
+   mode without scenarios.
 3. Run the `scenario-writer` agent (the `dev-loop` skill's section 1b) for each open ticket, so every ticket
    has its scenarios before it starts. At least one scenario must be `required: true`.
-4. Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must print `factory dark, scenarios on (...)` and no
-   `MISSING factory dark` line.
-5. Add an entry to `docs/DECISIONS.md`: the date, the switch to `dark`, why, and what the user now reviews
-   (scenarios and outcomes instead of diffs).
+4. Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It must print `factory <mode>, scenarios on (...)` and no
+   `MISSING factory` line.
+5. Add an entry to `docs/DECISIONS.md`: the date, the switch to `grey` or `dark`, why, and what the user now
+   reviews (scenarios and outcomes instead of diffs, and the critical decisions).
 
 ## 4. Check and commit
 

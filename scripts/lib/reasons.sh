@@ -62,6 +62,17 @@ dl_notes_reason() {
     END { exit !found }' "$1"
 }
 
+# dl_notes_section FILE SECTION: the text of the notes file's "## SECTION" section (any case), its non-empty
+# lines joined with spaces; nothing without the file or the section.
+dl_notes_section() {
+  [ -f "$1" ] || return 0
+  awk -v section="$2" '
+    /^##?[ \t]/ { heading = tolower($0); sub(/^#+[ \t]+/, "", heading); sub(/[ \t]+$/, "", heading)
+                  on = ($0 ~ /^##[ \t]/ && heading == section); next }
+    on && NF { text = text (text == "" ? "" : " ") $0 }
+    END { if (text != "") print text }' "$1"
+}
+
 # _DL_JSON_PY: the python3 fallback's strict reader, as jq -s reads: load() is the one JSON document on
 # stdin, or exits quietly when there is none, more than one or trailing garbage. It also exits on NaN and
 # Infinity, which jq (1.7 and later) reads as null and a large number: the file is then unparseable and

@@ -28,6 +28,8 @@ The command is read-only. It never writes, sends signals or locks anything.
   `idle` event.
 - **The schedule**, with `schedule` in the configuration: the overdue, due and upcoming items of the
   [durable schedule](schedule.md).
+- **The critical decisions**, in grey and dark mode, or when there are any: how many are not reported, and how
+  many questions wait for the user. See [Critical decisions](scenarios.md#critical-decisions).
 - **The verdict**, on the last line.
 
 `--json` prints one object for programs. The start of `scripts/status.sh` lists its fields. New versions only

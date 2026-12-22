@@ -331,7 +331,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | agent | `architect` | Reviews the architecture from the merge evidence. Proposes refactoring tickets and steps on the extraction ladder (from a clean layer, to a package, to a separate service). Read-only. |
 | agent | `scenario-writer` | Writes the holdout scenarios for a ticket, from the spec. These are user scenarios that the coding agents never see. See [Scenarios](docs/scenarios.md). |
 | agent | `scenario-judge` | Judges one holdout scenario against the running system. The gate runs it. Never changes the project. Changes data only in the system that it judges and its fakes. |
-| hook | SessionStart (`session-start.sh`) | Shows the overdue, due and upcoming items of the [schedule](docs/schedule.md) when a session starts. |
+| hook | SessionStart (`session-start.sh`) | When a session starts, shows the [critical decisions](docs/scenarios.md#critical-decisions) that are not reported, the questions that wait, and the overdue, due and upcoming items of the [schedule](docs/schedule.md). |
 | hook | PreToolUse (`guard-role.sh`), the role guard | Refuses git commands that a stop condition forbids. With `targeted`, checks the arguments of targeted commands. With scenarios on, hides the scenario store from the coding agents. In identity mode, lets GitHub writes through only with the role of the agent. See [Permissions](docs/permissions.md). |
 | hook | PostToolUse (`format-on-edit.sh`) | Runs `format` on each edited file. |
 | hook | Stop (`stop-gate.sh`), the stop gate | Blocks the stop while `fast_check` is red or work is not committed. Gives up after 5 consecutive blocks. See [The stop gate](docs/gate-and-merge.md#the-stop-gate). |
@@ -348,6 +348,7 @@ This table is complete. It lists each skill, agent, hook and script of the plugi
 | script | `event.sh` | Records a step of the orchestrator in the event log. |
 | script | `paths.sh` | Prints the paths that the loop uses for this project. |
 | script | `schedule.sh` | Keeps the durable schedule. |
+| script | `decisions.sh` | Keeps the critical decisions until the user has seen them, and the questions that wait for the user. |
 | script | `permissions.sh` | Adds the permission rules of the loop to the project settings. Dry run by default. |
 | script | `docs-check.sh` | Checks that a range of commits keeps the current-state docs true. |
 | script | `docs-archive.sh` | Moves old journal entries and finished specs to `docs/archive/`. Dry run by default. |
@@ -379,7 +380,7 @@ the role guard.
 | [Branch lifecycle](docs/branch-lifecycle.md) | When branches, worktrees, notes and logs go away |
 | [Current-state docs](docs/current-state-docs.md) | Docs that each merge keeps true, journals and the archive |
 | [Architecture](docs/architecture.md) | Component cards, the ratchet (a check that refuses new violations without a written reason), the architect |
-| [Scenarios](docs/scenarios.md) | Holdout scenarios, the `factory` preset (`collaborative` or `dark`) |
+| [Scenarios](docs/scenarios.md) | Holdout scenarios, the `factory` preset (`collaborative`, `grey` or `dark`), critical decisions |
 | [Identities](docs/identities.md) | One GitHub identity for each role |
 
 ### Configuration
@@ -387,6 +388,17 @@ the role guard.
 `.dev-loop.json` is in the root of the repository, and you commit it. Each key is optional, but the gate needs
 `checks`. See [Configuration](docs/configuration.md) for all keys and defaults, which include the architecture
 thresholds.
+
+### Operating modes
+
+The key `factory` selects how much the loop decides without you:
+
+- `collaborative` (default): you can read each PR, and the loop asks before it makes a gate rule weaker.
+- `grey`: you review scenarios and results, not code. The loop asks you before each critical decision.
+- `dark`: as `grey`, but the loop makes the critical decisions, and reports them when it stops.
+
+The stop conditions are the same in all modes. See
+[Factory preset](docs/scenarios.md#factory-preset-collaborative-grey-or-dark).
 
 ### Permission modes
 

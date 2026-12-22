@@ -18,8 +18,8 @@ judges each train against them, on the running system.
 ```
 
 Without a `scenarios` key, nothing changes. `"scenarios": {}` turns the scenarios on with the defaults.
-`"scenarios": false` or `null` keeps them off. `"factory": "dark"` turns them on by default: see
-[Factory preset](#factory-preset-collaborative-or-dark).
+`"scenarios": false` or `null` keeps them off. `"factory": "grey"` or `"dark"` turns them on by
+default: see [Factory preset](#factory-preset-collaborative-grey-or-dark).
 
 ## The scenario store
 
@@ -83,7 +83,7 @@ When scenarios are on, `gate-train.sh` runs `scripts/scenario-stage.sh` as the s
 - With `parallel`, it runs at the same time as the checks. `fail_fast` stops it like a check.
 - It runs in the gate worktree, on the top of the train. It is a heavy job, unless the `scenarios` block has
   `"heavy": false`.
-- An empty store starts nothing and judges nothing. In a dark factory, an empty store is red.
+- An empty store starts nothing and judges nothing. In a grey or dark factory, an empty store is red.
 
 ### Start the system: `scenarios.run`
 
@@ -193,7 +193,8 @@ its own session, with `setsid` or a double fork, continues to run. To prevent th
 ## Isolation: the agent-type guard
 
 The role guard hook (PreToolUse) keeps the store from the coding agents. It operates when scenarios are on: a
-`scenarios` block, or `"factory": "dark"` without `"scenarios": false`. Identity mode is not necessary.
+`scenarios` block, or `"factory": "grey"` or `"dark"` without `"scenarios": false`. Identity mode is not
+necessary.
 
 - **Refused:** `Read`, `Grep`, `Glob`, `Edit`, `Write`, `MultiEdit`, `NotebookEdit` and Bash calls of the
   `implementer`, `test-engineer` and `code-reviewer` that name a path inside `scenarios.dir`.
@@ -244,45 +245,99 @@ makes a ticket and before the implementer starts. See the `dev-loop` skill, sect
 - **`doctor.sh`** lists `scenario-writer` in its models line when scenarios are on or `models.scenario-writer`
   is set.
 
-## Factory preset: collaborative or dark
+## Factory preset: collaborative, grey or dark
 
-The plugin has two operating modes. The core loop is the same in both: tickets, implementers in worktrees, the
-batch gate, ordered merges, the heavy-job queue, identity mode and the role guard. Dark mode adds the scenario
-stage. It also changes what the human reviews.
+The plugin has three operating modes. The core loop is the same in all of them: tickets, implementers in
+worktrees, the batch gate, ordered merges, the heavy-job queue, identity mode and the role guard. Grey and dark
+mode add the scenario stage. They also change what the human reviews.
+
+- `collaborative` is for a user who wants to read the code.
+- `grey` is for a user who does not want to review code, but wants to make the critical decisions.
+- `dark` is for a user who only wants to know the critical decisions afterwards.
 
 ```json
-"factory": "dark"
+"factory": "grey"
 ```
 
-| | `collaborative` (default) | `dark` |
-|---|---|---|
-| `scenarios` | Off. | On. The gate is red until the store has at least one valid required scenario. |
-| What the human reviews | PRs, the text of the spec, decisions. | Scenarios (new and changed, in the issue), results, the reports of the verifier. |
-| PR review | The `code-reviewer` agent. The human can read any PR. | Only the `code-reviewer` agent. The orchestrator does not ask the human about diffs. |
-| Scenario changes | Optional. | The `scenario-writer` writes them when a ticket is made. A ticket starts only when its scenarios exist. |
-| `cleanup.sh --apply` | Deletes closed and stale branches only with `--include` (the approval of the user). | Also deletes them. |
-| Stale planned tickets (docs maintenance) | Closed as not planned after the approval of the user. | Closed without a question. |
+| | `collaborative` (default) | `grey` | `dark` |
+|---|---|---|---|
+| `scenarios` | Off. | On. The gate is red until the store has at least one valid required scenario. | As `grey`. |
+| What the human reviews | PRs, the text of the spec, decisions. | Scenarios (new and changed, in the issue), results, the reports of the verifier. | As `grey`. |
+| PR review | The `code-reviewer` agent. The human can read any PR. | Only the `code-reviewer` agent. The orchestrator does not ask the human about diffs. | As `grey`. |
+| Scenario changes | Optional. | The `scenario-writer` writes them when a ticket is made. A ticket starts only when its scenarios exist. | As `grey`. |
+| [Critical decisions](#critical-decisions) | The rows below, and the approval of the user for a weaker gate rule. | The loop asks the user before each one. | The loop makes them, and reports them when it stops. |
+| `cleanup.sh --apply` | Deletes closed and stale branches only with `--include` (the approval of the user). | As `collaborative`. | Also deletes them. |
+| Stale planned tickets (docs maintenance) | Closed as not planned after the approval of the user. | As `collaborative`. | Closed without a question. |
 
 - **The preset only sets defaults.** An explicit option always wins. `"scenarios": false` or `null` keeps
-  scenarios off in a dark factory. A `scenarios` block sets the store and the stage as usual.
-- **These are the same in both modes:** the time of deploys, and the stop conditions. The stop conditions are:
+  scenarios off in a grey or dark factory. A `scenarios` block sets the store and the stage as usual.
+- **These are the same in all modes:** the time of deploys, and the stop conditions. The stop conditions are:
   - credentials and the cost cap;
   - contradictions in the spec that change stored data or behaviour that users rely on;
   - real money or orders, and production data;
   - the deletion of history, and security settings.
-- Dark means that no human reviews the code. It does not mean that no human is responsible.
+- Grey and dark mean that no human reviews the code. They do not mean that no human is responsible.
 - **`doctor.sh`** prints `factory <mode>, scenarios on|off (preset|explicit|default)` when `factory` is set.
-  - It reports any other value as `MISSING factory: ...`.
-  - It reports a dark factory without a valid required scenario as `MISSING factory dark: ...`. The scenario
-    stage then ends red with
-    `scenarios red: factory dark needs a scenario store with at least one valid required scenario`.
-- **The role guard** uses the same rule. In a dark factory, it hides the default store from the coding agents,
+  - It reports any other value as `MISSING factory: ...`. The loop then operates as `collaborative`.
+  - It reports a grey or dark factory without a valid required scenario as `MISSING factory <mode>: ...`. The
+    scenario stage then ends red with
+    `scenarios red: factory <mode> needs a scenario store with at least one valid required scenario`.
+- **The role guard** uses the same rule. In a grey or dark factory, it hides the default store from the coding agents,
   unless `scenarios` is explicitly off.
 
-**To change to dark mode**, make a normal configuration change on a branch. The go-dark step of the `setup`
-skill first shows the closed and stale branches, because dark mode deletes them. If the user wants to keep one,
-the step stops there, and the project stays `collaborative`. Otherwise, the step checks the store and runs the
-`scenario-writer` for the open tickets. It records the change in `docs/DECISIONS.md`.
+**To change to grey or dark mode**, make a normal configuration change on a branch. Step 3d of the `setup` skill
+tells how:
 
-The functions are `dl_factory` and `cfg_has` (`scripts/lib/common.sh`), and `dl_scenarios_setting` and
+- For dark mode, it first shows the closed and stale branches, because dark mode deletes them. If the user wants
+  to keep one, the step stops there, and the mode does not change.
+- It then checks the store and runs the `scenario-writer` for the open tickets.
+- It records the change in `docs/DECISIONS.md`.
+
+### Critical decisions
+
+The [`dev-loop` skill, section 8b](../skills/dev-loop/SKILL.md) has the only list of critical decisions. In
+short, they are about a weaker gate rule, deleted branches and closed tickets, the PRD, and the architecture.
+They are not stop conditions: those stop the loop in all modes.
+
+`<plugin>/scripts/decisions.sh` keeps them in `~/.dev-loop/<repo>/decisions.jsonl`
+(`<plugin>/scripts/paths.sh decisions`), outside git. A restart or a context summary does not lose them.
+
+| Command | What it does |
+|---------|--------------|
+| `decisions.sh add <kind> ticket=<n> what=... why=... alternative=... reverse=...` | Records a decision. `<kind>` is `gate`, `prd`, `architecture` or `cleanup`. All texts are necessary. `ticket` is optional. |
+| `decisions.sh ask <kind> ticket=<n> what=... recommend=...` | Records a question that waits for the user. `ticket`, `why` and `alternative` are optional. |
+| `... key=<text>` with `add` or `ask` | Records an entry only once for each key. `add` then says that the entry is there. `ask` refuses (exit 1), and prints the answer or that the question waits. |
+| `decisions.sh report` | Prints the decisions that are not reported, the command that marks them, and the questions that wait. Gate changes are at the top. If there are none, it says so in one line. |
+| `decisions.sh reported <id>...` | Marks these decisions as reported. An unknown id marks nothing (exit 1). |
+| `decisions.sh answer <id> <text>` | Records the answer to a question. The question then no longer waits. |
+| `decisions.sh list` | Prints each entry with its state. |
+
+- **In `grey`**, the loop records the question and asks the user, with a recommendation. Only the work that
+  depends on the answer waits. A new session asks the question again. The loop writes the answer on the ticket
+  before it runs `answer`, because no session shows an answered question again.
+- **In `dark`**, the loop records each decision when it makes it. When the loop stops, it shows the user all
+  decisions that are not reported, and then marks them. The last message gives each one in full. An entry that
+  nobody saw stays for the next session.
+- **The gate** in dark mode records each branch of a green train that changes `.dev-loop.json`. Thus the report
+  does not depend only on an agent. The gate cannot know if a change makes a rule weaker, so it records each
+  change. Another gate run of the same head records nothing new. If the gate cannot record, it ends with exit 2
+  and the train is not green.
+- **A looser architecture rule** in a card or in the baseline, and a weaker check in another file (a Makefile, a
+  linter configuration, a CI file), are not in that record. In grey mode, the
+  `code-reviewer` blocks them until the notes have the approval of the user. In dark mode, the implementer names
+  them in the notes, and the orchestrator records them.
+- **Only the report at the stop marks entries.** A session shows them at its start and marks nothing, because the
+  user may be away. The report at the stop repeats them.
+- **The SessionStart hook** prints the entries that are not reported and the questions that wait. It prints
+  nothing when there are none, and never the command that marks them.
+  - In a new session (`startup`, `resume` or `clear`), it tells Claude to show them to the user.
+  - After a compaction, or with an unknown source, they are only context. The run reports them when it stops.
+  - If the file cannot be read, it says so and gives the path.
+- **`status.sh`** prints the two numbers (`decisions` in `--json`) in grey and dark mode, or when one of them is
+  not 0.
+- The file has one JSON object for each line, and the script only adds lines. Several processes can write at the
+  same time.
+
+The functions are `dl_factory`, `dl_factory_scenarios`, `dl_factory_decides` and `cfg_has`
+(`scripts/lib/common.sh`), and `dl_scenarios_setting` and
 `dl_scenarios_ready` (`scripts/lib/scenarios.sh`).

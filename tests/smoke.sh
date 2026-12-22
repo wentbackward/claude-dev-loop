@@ -960,6 +960,17 @@ git fetch -q "$bundle" refs/heads/feat/24-replayed:refs/heads/restored 2>/dev/nu
   fail "the bundle does not restore feat/24-replayed"
 git branch -q -D restored 2>/dev/null
 
+jq '. + {factory: "grey"}' .dev-loop.json >"$work/grey.json"
+out=$(DEV_LOOP_CONFIG="$work/grey.json" "$plugin/scripts/cleanup.sh" 2>&1)
+expect "a grey dry run names its mode and what needs --include" \
+  "cleanup: dry run (grey factory); --apply deletes merged, helper and superseded; closed and stale need --include" \
+  "$(echo "$out" | tail -n 1)"
+DEV_LOOP_CONFIG="$work/grey.json" "$plugin/scripts/cleanup.sh" --apply >/dev/null 2>&1
+expect "a grey factory never deletes closed or stale branches without --include" \
+  "feat/26-closed fix/27-dropped spike-old" \
+  "$(git branch --list --format='%(refname:short)' feat/26-closed fix/27-dropped spike-old | paste -sd' ' -)"
+git ls-remote --exit-code origin feat/26-closed >/dev/null 2>&1 &&
+  pass "a grey factory keeps the closed remote branch without --include" || fail "closed remote branch deleted in grey mode"
 "$plugin/scripts/cleanup.sh" --apply --include stale >/dev/null 2>&1
 expect "--include stale deletes the stale branch" "" "$(git branch --list spike-old)"
 jq '. + {factory: "dark"}' .dev-loop.json >"$work/dark.json"
@@ -3128,9 +3139,9 @@ printf '%s\n' "$section_1b" | grep -qF "dl_scenario_sealed" && printf '%s\n' "$s
   fail "section 1b does not keep sealed scenarios off the issue"
 git checkout -q -f main
 
-# 16g. Factory preset (#34): "factory" is collaborative (default) or dark; dark turns scenarios on by default
-# (an explicit "scenarios", false and null included, wins), needs a store with a valid required scenario
-# (doctor MISSING, gate TRAIN RED), and keeps one list of stop conditions for both modes.
+# 16g. Factory preset (#34, #154): "factory" is collaborative (default), grey or dark; grey and dark turn scenarios
+# on by default (an explicit "scenarios", false and null included, wins), need a store with a valid required scenario
+# (doctor MISSING, gate TRAIN RED), and keep one list of stop conditions for all modes.
 cd "$work/project" || exit 1
 git fetch -q origin
 git checkout -q -B feat/34-dark origin/main
@@ -3152,19 +3163,21 @@ factory_lib() {
 fconfig none ""
 fconfig collab '"factory": "collaborative"'
 fconfig dark '"factory": "dark"'
+fconfig grey '"factory": "grey"'
 fconfig night '"factory": "night"'
+fconfig caps '"factory": "Dark"'
 fconfig dark-off '"factory": "dark", "scenarios": false'
 fconfig dark-null '"factory": "dark", "scenarios": null'
 fconfig dark-on '"factory": "dark", "scenarios": {"dir": "'"$fstore"'"}'
 fconfig plain-off '"scenarios": false'
 fconfig plain-null '"scenarios": null'
 fconfig plain-on '"scenarios": {}'
-for name in none collab dark night; do
+for name in none collab grey dark night caps; do
   expect "dl_factory reads factory ($name), with jq and with python3" \
-    "$(case $name in dark) echo "dark|dark" ;; *) echo "collaborative|collaborative" ;; esac)" \
+    "$(case $name in dark | grey) echo "$name|$name" ;; *) echo "collaborative|collaborative" ;; esac)" \
     "$(factory_lib "$name" 'dl_factory' | tr -d '\n')"
 done
-for pair in none:"off default" collab:"off default" dark:"on preset" dark-off:"off explicit" dark-null:"off explicit" \
+for pair in none:"off default" collab:"off default" dark:"on preset" grey:"on preset" caps:"off default" dark-off:"off explicit" dark-null:"off explicit" \
   dark-on:"on explicit" plain-off:"off explicit" plain-null:"off explicit" plain-on:"on explicit"; do
   name=${pair%%:*} want=${pair#*:}
   expect "scenarios with config $name: $want, with jq and with python3" "$want|$want" \
@@ -3181,11 +3194,15 @@ fdoctor() { out=$(DEV_LOOP_CONFIG="$work/factory-$1.json" "$plugin/scripts/docto
 fdoctor none
 expect "doctor without factory prints no factory line" 0 "$(printf '%s\n' "$out" | grep -cE '^ +factory |factory:')"
 fdoctor night
-printf '%s\n' "$out" | grep -qF 'MISSING factory: "night" is not collaborative or dark' &&
-  pass "doctor reports a factory that is neither collaborative nor dark" || fail "no MISSING for factory night"
+printf '%s\n' "$out" | grep -qF 'MISSING factory: "night" is not collaborative, grey or dark' &&
+  pass "doctor reports an unknown factory and names the three modes" || fail "no MISSING for factory night"
 fdoctor collab
 printf '%s\n' "$out" | grep -qE '^ +factory +collaborative, scenarios off \(default\)$' &&
   pass "doctor prints the collaborative mode" || fail "no collaborative factory line: $out"
+fdoctor grey
+expect "doctor prints the grey mode with the preset, and wants a scenario store as for dark" "1 1" \
+  "$(printf '%s\n' "$out" | grep -cE '^ +factory +grey, scenarios on \(preset\)$') $(
+    printf '%s\n' "$out" | grep -c '^MISSING factory grey: no scenario store with a valid required scenario')"
 fdoctor dark
 printf '%s\n' "$out" | grep -qE '^ +factory +dark, scenarios on \(preset\)$' &&
   pass "doctor marks scenarios set by the dark preset with (preset)" || fail "no (preset) mark: $out"
@@ -3222,6 +3239,9 @@ fgate dark
 expect "a dark factory without a scenario store ends TRAIN RED" "1 TRAIN RED" "$rc $(printf '%s\n' "$out" | tail -n 1)"
 printf '%s\n' "$out" | grep -qE '^scenarios red: factory dark needs a scenario store with at least one valid required scenario' &&
   pass "the red train gives the reason" || fail "no dark store reason in: $out"
+fgate grey
+expect "a grey factory without a scenario store ends TRAIN RED with the reason" "1 TRAIN RED 1" \
+  "$rc $(printf '%s\n' "$out" | tail -n 1) $(printf '%s\n' "$out" | grep -c '^scenarios red: factory grey needs a scenario store')"
 fgate dark-off
 expect "a dark factory with scenarios false has no scenario stage" "0 TRAIN GREEN 0" \
   "$rc $(printf '%s\n' "$out" | tail -n 1) $(printf '%s\n' "$out" | grep -ci scenario)"
@@ -3253,6 +3273,7 @@ dguard() {
 }
 expect "guard: a dark factory without a scenarios key hides the default store from the implementer" 2 \
   "$(dguard '{"factory": "dark"}')"
+expect "guard: a grey factory hides the default store from the implementer" 2 "$(dguard '{"factory": "grey"}')"
 expect "guard: a dark factory with scenarios false lets the implementer read it" 0 \
   "$(dguard '{"factory": "dark", "scenarios": false}')"
 expect "guard: scenarios null and a collaborative factory leave the guard off" "0 0" \
@@ -3260,7 +3281,7 @@ expect "guard: scenarios null and a collaborative factory leave the guard off" "
 fconfig dark-off-text '"factory": "dark", "scenarios": "false"'
 fconfig plain-off-text '"scenarios": "false"'
 same=0
-for name in none collab dark night dark-off dark-null dark-on plain-off plain-null plain-on dark-off-text plain-off-text; do
+for name in none collab grey dark night caps dark-off dark-null dark-on plain-off plain-null plain-on dark-off-text plain-off-text; do
   lib=$(factory_lib "$name" 'dl_scenarios_on && echo 2 || echo 0' | cut -d'|' -f1 | tr -d '\n')
   at=$(DEV_LOOP_CONFIG="$work/factory-$name.json" python3 -I "$plugin/hooks/guard-role.py" --scenarios-dir "$work/project")
   hook=$(printf '{"tool_name": "Read", "cwd": "%s", "agent_type": "dev-loop:implementer", "tool_input": {"file_path": "%s/a.md"}}' \
@@ -3268,7 +3289,7 @@ for name in none collab dark night dark-off dark-null dark-on plain-off plain-nu
     "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)
   [ "$lib" = "$hook" ] && same=$((same + 1)) || echo "  config $name: dl_scenarios_on says $lib, the guard $hook"
 done
-expect "guard: the hook and dl_scenarios_on agree on every factory and scenarios config" 12 "$same"
+expect "guard: the hook and dl_scenarios_on agree on every factory and scenarios config" 14 "$same"
 git checkout -q -f main
 
 # 16h. Planned-list hygiene (#45): with docs.planned, doctor reads each planned row's ticket through one batched
@@ -7671,6 +7692,212 @@ parts 2
 expect "parts: an empty section list is red" 1 "$rc"
 parts 0
 expect "parts: a job number that is not positive is a usage error" 2 "$rc"
+
+# 39. Critical decisions (#154): decisions.sh keeps the critical decisions and the waiting questions in
+# ~/.dev-loop/<repo>/decisions.jsonl until they are reported or answered; the SessionStart hook and status.sh
+# show them, and a dark gate records each branch that changes .dev-loop.json.
+dwork="$work/decide"
+git init -q --bare "$dwork/origin.git"
+git clone -q "$dwork/origin.git" "$dwork/decide" 2>/dev/null
+cd "$dwork/decide" || exit 1
+printf '{"base_branch": "main", "checks": [{"name": "unit", "command": "true", "heavy": false}]}\n' >.dev-loop.json
+git add . && git commit -q -m "chore: start" && git push -q -u origin main
+dfile="$DEV_LOOP_HOME/decide/decisions.jsonl"
+decide() { "$plugin/scripts/decisions.sh" "$@"; }
+# dhook [SOURCE]: the output of the SessionStart hook for this source (none: an input without "source").
+dhook() {
+  printf '{"hook_event_name":"SessionStart"%s}\n' "${1:+,\"source\":\"$1\"}" |
+    CLAUDE_PROJECT_DIR="$dwork/decide" "$plugin/hooks/session-start.sh" 2>&1
+}
+# dids: the ids that the report's own "reported" command names.
+dids() { decide report | sed -n 's/.*decisions\.sh reported //p'; }
+# dheads: the first line of each entry of the report.
+dheads() { decide report | grep -E '^[0-9]+\. '; }
+dline() { "$plugin/scripts/status.sh" --no-gh | grep '^critical decisions:'; }
+expect "decisions: paths.sh decisions names the file under the loop's state dir" "$dfile" "$("$plugin/scripts/paths.sh" decisions)"
+expect "decisions: with none, the report says so in one line" "critical decisions: none to report" "$(decide report)"
+expect "decisions: with none and no mode set, the hook and status print nothing" "|" "$(dhook)|$(dline)"
+
+# Free text that could break the format: quotes, a tab, a line break, JSON, a backslash, not ASCII.
+hostile=$(printf 'drop "lint"\tnow\n{"type": "reported"} \\n \303\251')
+decide add cleanup ticket=3 what="deleted feat/3-old" why="stale" alternative="keep it" reverse="fetch the bundle" >/dev/null
+decide add gate ticket='#12' what="$hostile" why="too slow" alternative="a faster lint" reverse="revert PR 40" >/dev/null
+decide add prd what="export is CSV only" why="simplest" alternative="also PDF" reverse="new ticket" >/dev/null
+before=$(cat "$dfile")
+for bad in "gate what=x why=y alternative=z" "gate what=x why=y alternative=z reverse=" \
+  "nokind what=x why=y alternative=z reverse=r" "gate ticket=abc what=x why=y alternative=z reverse=r" \
+  "gate what=x why=y alternative=z reverse=r extra=1"; do
+  # shellcheck disable=SC2086  # the words are the arguments
+  decide add $bad >/dev/null 2>&1
+  expect "decisions: add refuses an incomplete or unknown entry ($bad)" 2 $?
+done
+expect "decisions: a refused entry writes nothing" "$before" "$(cat "$dfile")"
+out=$(decide report)
+expect "decisions: the report puts the gate change first, whatever the order of recording" \
+  "1. [gate] #12 2. [prd] export 3. [cleanup] #3" "$(dheads | awk '{print $1, $2, $3}' | paste -sd' ' -)"
+expect "decisions: hostile text stays one readable entry" \
+  "$(printf '1. [gate] #12 drop "lint" now {"type": "reported"} \\n \303\251')" "$(dheads | head -n 1)"
+expect "decisions: an entry shows why, the alternative and how to reverse it" "too slow|a faster lint|revert PR 40" \
+  "$(echo "$out" | sed -n '/^1\. /,/^2\. /p' | sed -n -e 's/^ *why: //p' -e 's/^ *alternative: //p' -e 's/^ *reverse: //p' | paste -sd'|' -)"
+expect "decisions: python3 prints the same report as jq" "$out" "$(DEV_LOOP_NO_JQ=1 decide report)"
+expect "decisions: the hook gives a new session what the last one did not report" 3 "$(dhook | grep -cE '^[0-9]+\. ')"
+# A compaction is in the middle of a run: the user may be away, so nothing may tell the session to show and mark.
+for source in "" compact other; do
+  hook=$(dhook "$source")
+  expect "decisions: the hook with source '$source' gives the entries only as context, to report when the loop stops" "3 1 0 0" \
+    "$(echo "$hook" | grep -cE '^[0-9]+\. ') $(echo "$hook" | grep -c 'when the loop stops') $(
+      echo "$hook" | grep -c 'decisions\.sh reported') $(echo "$hook" | grep -c 'Show the user')"
+done
+for source in startup resume clear; do
+  hook=$(dhook "$source")
+  expect "decisions: the hook of a new session ($source) has the user see the entries, and marks nothing at the start" "3 1 1 0" \
+    "$(echo "$hook" | grep -cE '^[0-9]+\. ') $(echo "$hook" | grep -c 'Show the user') $(
+      echo "$hook" | grep -c 'only the report at the stop marks') $(echo "$hook" | grep -c 'decisions\.sh reported')"
+done
+expect "decisions: neither the report nor the hook marks anything" "$out" "$(decide report)"
+
+# Marking: only the entries that were shown; one recorded in between stays.
+ids=$(dids)
+decide add architecture what="split the store" why="cycle" alternative="an interface" reverse="move it back" >/dev/null
+# shellcheck disable=SC2086  # the ids are separate arguments
+decide reported $ids nonsense >/dev/null 2>&1
+expect "decisions: reported with an unknown id fails and marks nothing" "1 4" "$? $(dheads | grep -c .)"
+# shellcheck disable=SC2086
+decide reported $ids >/dev/null
+expect "decisions: a decision recorded after the report is still reported next time" \
+  "1. [architecture] split the store" "$(dheads)"
+expect "decisions: status counts what is not reported" "critical decisions: 1 not reported, 0 questions waiting" "$(dline)"
+
+# Questions wait on disk until they are answered.
+decide ask gate what="drop lint?" >/dev/null 2>&1
+expect "decisions: a question needs a recommendation" 2 $?
+decide ask gate ticket=12 what="Remove the lint check?" recommend="keep it" why="it finds real bugs" >/dev/null
+qid=$(decide report | sed -n 's/.*decisions\.sh answer \([^ ]*\) .*/\1/p')
+out=$(dhook)
+echo "$out" | grep -qF '1. [gate] #12 Remove the lint check?' && echo "$out" | grep -qF 'recommended: keep it' &&
+  pass "decisions: a new session gets the waiting question with its recommendation" || fail "no question in: $out"
+expect "decisions: status counts the waiting questions, also in --json" \
+  'critical decisions: 1 not reported, 1 question waiting {"unreported":1,"waiting":1}' \
+  "$(dline) $("$plugin/scripts/status.sh" --json --no-gh | jq -c .decisions)"
+decide reported "$qid" >/dev/null 2>&1
+expect "decisions: a question cannot be marked as reported" 1 $?
+decide answer "$qid" "no, keep it" >/dev/null
+expect "decisions: an answered question no longer waits, and list keeps the answer" "0 1" \
+  "$(decide report | grep -c 'Remove the lint') $(decide list | grep -c '^answered .*Remove the lint check?.*no, keep it')"
+decide answer "$qid" again >/dev/null 2>&1
+expect "decisions: an answered question cannot be answered again" 1 $?
+# A question with a key is asked once: not while it waits, and not after the answer.
+ask_old() { decide ask cleanup ticket=26 what="Delete feat/26-old?" recommend=yes key="cleanup feat/26-old abc" 2>&1; }
+ask_old >/dev/null
+again=$(ask_old)
+rc=$?
+expect "decisions: the same question is refused while it waits, with its ticket" "1 1 1" \
+  "$rc $(echo "$again" | grep -c 'waiting.*#26') $(dheads | grep -c 'Delete feat/26-old')"
+decide answer "$(decide report | sed -n 's/.*decisions\.sh answer \([^ ]*\) .*/\1/p')" "no, I need it" >/dev/null
+again=$(ask_old)
+rc=$?
+expect "decisions: the same question is refused after its answer, with the answer" "1 1 0" \
+  "$rc $(echo "$again" | grep -c 'answered.*no, I need it') $(dheads | grep -c 'Delete feat/26-old')"
+decide add cleanup what="deleted feat/26-old" why=w alternative=a reverse=r key="cleanup feat/26-old abc" >/dev/null
+expect "decisions: a decision is recorded also when a question had the same key" 1 "$(dheads | grep -c 'deleted feat/26-old')"
+
+# Writers at the same time, with long text: every entry survives whole.
+long=$(printf '%020000d' 0)
+writers=()
+for n in 1 2 3 4 5 6 7 8; do
+  decide add prd ticket="$n" what="parallel $long" why=w alternative=a reverse=r >/dev/null &
+  writers+=("$!")
+done
+wait "${writers[@]}"
+expect "decisions: entries written at the same time are all kept, and every line is JSON" "8 0" \
+  "$(dheads | grep -c '#[1-8] parallel') $(jq -R 'fromjson? // "BAD"' "$dfile" | grep -c '"BAD"')"
+printf '{"type": "decision", "id": "torn' >>"$dfile"
+decide add prd what="after a torn line" why=w alternative=a reverse=r >/dev/null
+out=$(decide report)
+expect "decisions: a torn line does not swallow the next entry, and the report says that a line is unreadable" "1 1" \
+  "$(echo "$out" | grep -c 'after a torn line') $(echo "$out" | grep -c '^warning: 1 unreadable line')"
+printf '{"type": "decision"\n' >"$dfile"
+hook=$(dhook startup)
+expect "decisions: with only an unreadable line, the hook names the file and claims no list" "1 0" \
+  "$(echo "$hook" | grep -cF "$dfile") $(echo "$hook" | grep -c 'above')"
+
+# The lock: a waiter removes the lock of a dead writer, never that of a live one.
+true &
+dead=$!
+wait "$dead"
+# dlock PID: take a lock that this process holds, without the waits; "taken" or "refused", and the holder after it.
+dlock() {
+  echo "$1" >"$dwork/lock"
+  bash -c '. "$0/scripts/lib/common.sh"; . "$0/scripts/lib/decisions.sh"; sleep() { :; }
+    if _dl_decisions_lock "$1"; then echo taken; else echo "refused $(cat "$1")"; fi' "$plugin" "$dwork/lock"
+}
+expect "decisions: a waiter takes the lock of a dead writer, and never removes the lock of a live one" \
+  "taken refused $$" "$(dlock "$dead") $(dlock "$$" 2>/dev/null)"
+expect "decisions: a writer that gives up names the lock file and its process" 1 \
+  "$(dlock "$$" 2>&1 >/dev/null | grep -F "$dwork/lock" | grep -cw "$$")"
+
+# The gate, per mode: only dark records, once per change, and only for a green train.
+rm -f "$dfile"
+git checkout -q -b feat/7-rules
+jq '.fail_fast = true | .architecture = {"max_lines": 900}' .dev-loop.json >"$dwork/rules.json"
+cp "$dwork/rules.json" .dev-loop.json && git commit -q -am "chore: rules (Refs #7)" && git push -q -u origin feat/7-rules
+git checkout -q -b feat/8-plain origin/main && echo x >x.txt && git add x.txt && git commit -q -m "feat: x" &&
+  git push -q -u origin feat/8-plain
+git checkout -q main
+printf 'chore: rules\n\n## Config\nStop early to save time.\n\n## Architecture\nThe parser is big.\n\n## Docs\nnone\n' \
+  >"$("$plugin/scripts/paths.sh" notes feat/7-rules)"
+# dgate MODE [COMMAND]: gate $dtrain in MODE with this check; prints the last line.
+dtrain="feat/7-rules feat/8-plain"
+dgate() {
+  jq --arg m "$1" --arg c "${2:-true}" '. + {factory: $m, scenarios: false} | .checks[0].command = $c' \
+    .dev-loop.json >"$dwork/mode.json"
+  # shellcheck disable=SC2086  # the branches are separate arguments
+  DEV_LOOP_CONFIG="$dwork/mode.json" "$plugin/scripts/gate-train.sh" $dtrain 2>&1 | tail -n 1
+}
+drecorded() { if [ -s "$dfile" ]; then echo recorded; else echo none; fi; }
+for mode in collaborative grey Dark; do
+  expect "decisions: the gate records nothing in mode $mode" "TRAIN GREEN none" "$(dgate "$mode") $(drecorded)"
+done
+expect "decisions: a red dark train records nothing (nothing can merge)" "TRAIN RED none" "$(dgate dark false) $(drecorded)"
+dgate dark >/dev/null
+expect "decisions: a dark gate records the branch that changes .dev-loop.json, with its keys and ticket, and no other" \
+  "1. [gate] #7 feat/7-rules changes .dev-loop.json (fail_fast, architecture)" "$(dheads)"
+expect "decisions: the gate's entry gives the reasons of the notes" "Stop early to save time. The parser is big." \
+  "$(decide report | sed -n 's/^ *why: //p')"
+dgate dark >/dev/null
+expect "decisions: a second gate of the same head records it once" 1 "$(dheads | grep -c .)"
+# shellcheck disable=SC2046  # the ids are separate arguments
+decide reported $(dids) >/dev/null
+dgate dark >/dev/null
+expect "decisions: a gate run after the report does not report the same change again" \
+  "critical decisions: none to report" "$(decide report)"
+
+# A branch that takes the file away changes every rule.
+git checkout -q -b fix/9-deleted origin/main && git rm -q .dev-loop.json && git commit -q -m "fix: rm" &&
+  git push -q -u origin fix/9-deleted
+git checkout -q -b fix/10-renamed origin/main && git mv .dev-loop.json old.json && git commit -q -m "fix: mv" &&
+  git push -q -u origin fix/10-renamed
+git checkout -q main
+for dtrain in fix/9-deleted fix/10-renamed; do
+  printf 'fix: rules\n\n## Config\nThe loop moves elsewhere.\n' >"$("$plugin/scripts/paths.sh" notes "$dtrain")"
+  rm -f "$dfile"
+  expect "decisions: a dark gate records a branch that takes .dev-loop.json away ($dtrain)" \
+    "TRAIN GREEN 1. [gate] #${dtrain//[!0-9]/} $dtrain changes .dev-loop.json (base_branch, checks)" "$(dgate dark) $(dheads)"
+done
+
+# A store that cannot be read or written is never "no decisions", and never a green dark train.
+dtrain="feat/7-rules"
+rm -f "$dfile" && mkdir "$dfile"
+decide add gate what=x why=y alternative=z reverse=r >/dev/null 2>&1
+rc=$?
+decide report >/dev/null 2>&1
+expect "decisions: add and report fail when the store cannot be used" "2 2" "$rc $?"
+hook=$(dhook startup)
+expect "decisions: the hook then names the file and claims no list" "yes 0" \
+  "$(echo "$hook" | grep -qF "$dfile" && echo yes) $(echo "$hook" | grep -c 'above')"
+expect "decisions: a dark gate that cannot record is not green, and leaves no train to merge" "0 no train" \
+  "$(dgate dark | grep -c 'TRAIN GREEN') $([ -e "$DEV_LOOP_HOME/decide/train-green.txt" ] && echo train || echo no train)"
+rmdir "$dfile"
 
 cd "$work/project" || exit 1
 dl_suite_end smoke "$work" "$passed" "$failed"

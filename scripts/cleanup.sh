@@ -76,7 +76,7 @@ keep_days=$(cfg cleanup.keep_days 30)
 [[ "$stale_days" =~ ^[0-9]+$ && "$keep_days" =~ ^[0-9]+$ ]] ||
   dl_die "cleanup.stale_days and cleanup.keep_days must be whole days"
 factory=$(dl_factory)
-[ "$factory" = dark ] && include+="closed stale "
+dl_factory_decides && include+="closed stale "
 git fetch -q --prune "$DL_REMOTE" || dl_die "git fetch $DL_REMOTE failed"
 base="$DL_REMOTE/$DL_BASE"
 work=$(mktemp -d)
@@ -458,7 +458,7 @@ if [ -s "$work/kept-worktrees" ]; then
 fi
 
 if [ -z "$apply" ]; then
-  if [ "$factory" = dark ]; then what="merged, helper, superseded, closed and stale"; else
+  if dl_factory_decides; then what="merged, helper, superseded, closed and stale"; else
     what="merged, helper and superseded; closed and stale need --include"
   fi
   echo "cleanup: dry run ($factory factory); --apply deletes $what"

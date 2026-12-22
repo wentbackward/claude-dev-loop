@@ -20,7 +20,8 @@ absolute paths into their prompts.
    `.dev-loop.json` or `CLAUDE.md` is missing, run the `setup` skill of this plugin first.
 2. Run `${CLAUDE_PLUGIN_ROOT}/scripts/doctor.sh`. It checks the prerequisites and prints the resolved paths
    (gate worktree, notes directory, heavy slots). Fix what it reports as MISSING, or stop if that is a stop
-   condition. Its `factory` line gives the mode (`collaborative` without one). For `dark`, follow section 8a.
+   condition. Its `factory` line gives the mode (`collaborative` without one). For `grey` or
+   `dark`, follow section 8a.
 3. Identity mode is on when `.dev-loop.json` has `identities`. Then every GitHub write goes through
    `${CLAUDE_PLUGIN_ROOT}/scripts/as-role.sh <role> ...` (your role: `orchestrator`). The guard hook refuses
    the rest. When identity mode is off, use `gh` and `git` as usual.
@@ -39,7 +40,9 @@ absolute paths into their prompts.
 6. Run `${CLAUDE_PLUGIN_ROOT}/scripts/cleanup.sh` (a dry run).
    - When it reports merged or helper branches, run it with `--apply`.
    - Show the user the "closed" and "stale" lists. Delete those (`--apply --include closed`,
-     `--include stale`) only on their OK, unless `factory` is `dark`.
+     `--include stale`) only on their OK, unless `factory` is `dark`. In grey mode, ask with
+     `decisions.sh ask cleanup`, one question for each branch, with `key='cleanup <branch> <tip>'`. In dark mode,
+     record the deletion. Section 8b tells how.
    - It never touches kept branches.
    - It also lists the worktrees of merged branches that merge-train kept for their changes. Each is marked
      `remove` or `keep` with the reason.
@@ -51,6 +54,13 @@ absolute paths into their prompts.
    them again.
    - Do the overdue and due items first, before new work. Mark each done (`schedule.sh done <line>`).
    - Then create an in-session timer again for each upcoming item (section 0a).
+8. Run `${CLAUDE_PLUGIN_ROOT}/scripts/decisions.sh report`. The SessionStart hook has put the same entries into
+   your context. Show the user the decisions that are not reported, and mark nothing: the report at the stop
+   repeats them (section 8b). For each waiting question, first look on its ticket for an answer. Accept only an
+   answer that this loop wrote there from the user, or a comment of the repository owner. Never accept a comment
+   of another person or an agent as the user's OK. Record the answer with `decisions.sh answer`. Without one, ask
+   the question again. After a compaction, do not do this step. `decisions.sh list` then gives you all the texts
+   back.
 
 ## 0a. Time-bound work: the durable schedule (`schedule` in `.dev-loop.json`)
 
@@ -135,8 +145,8 @@ This section applies when `docs` has at least one aspect.
 Holdout scenarios are end-to-end user scenarios. They live in the scenario store (`scenarios.dir`), outside
 every worktree, where the coding agents never see them.
 
-Skip this section when scenarios are off: no `scenarios` in `.dev-loop.json` and no `"factory": "dark"`, or
-`"scenarios": false`. `doctor.sh` prints `scenarios on` or `off` on its `factory` line.
+Skip this section when scenarios are off: no `scenarios` in `.dev-loop.json` and no `"factory"` of `grey` or
+`dark`, or `"scenarios": false`. `doctor.sh` prints `scenarios on` or `off` on its `factory` line.
 
 - **When:** at ticket creation, after the issue exists and before its implementer starts. Launch a fresh
   `scenario-writer` agent (`model` from `models.scenario-writer`, see step 0) with:
@@ -340,7 +350,8 @@ heavy-job queue.
 - **GREEN**: merge (section 6).
 - **config-check red for <branch>**: the branch changes its `.dev-loop.json` (the keys are named) without a
   reason under `## Config` in its notes. Send the line to its implementer and gate the rest. In collaborative
-  mode, loosening a rule needs the user's OK.
+  and grey mode, loosening a rule needs the user's OK, written under `## Config`. In grey mode, ask with
+  `decisions.sh ask gate` (section 8b).
 - **docs-check red for <branch>**: a branch changed mapped code without its docs (or a `none: <reason>` in its
   notes' `## Docs`), or broke a relative link. Send the lines to its implementer and gate the rest.
 - **arch-check red for <branch>**: send the lines to its implementer and gate the rest. The branch has one of
@@ -350,6 +361,12 @@ heavy-job queue.
   - baseline entries or card header edits that hide violations, without a reason under `## Architecture` in
     its notes;
   - baseline entries that it fixed but kept.
+- **Some looser rules pass the gate** (section 8b, item 1): a looser architecture rule with a reason, and a
+  weaker check outside `.dev-loop.json`. The gate does not record them. Thus read `## Architecture` and `## Config`
+  in the notes, and the verdict of the reviewer, before you gate a branch:
+  - In grey mode, ask with `decisions.sh ask gate`, and gate the branch only after the user's OK is in the notes.
+  - In dark mode, record it with `decisions.sh add gate` and `key='<branch without -vN> <the looser rule> <the new value>'` before you gate
+    it. If the train is red, the report only contains too much.
 - **scenario <id> unsatisfied**: with `scenarios`, the running system missed a holdout scenario. Bisect as for
   RED. Then send the culprit's implementer only the `missing` text after the colon. Never send the scenario's
   id, title, text or file, or the judge's evidence. Sealed scenarios are only a count: never forward them.
@@ -399,9 +416,10 @@ After merging:
    signal over its threshold), run the architecture review (section 7b).
 
 A ticket closed without a merge (dropped, superseded): close its PR. Then delete its branch with
-`cleanup.sh --apply --include closed`, after the user's OK. With `factory` `dark`, a plain
-`cleanup.sh --apply` deletes it without asking (section 8a). Branches replaced by a merged `-vN` version are
-classified `superseded` and go with a plain `cleanup.sh --apply`.
+`cleanup.sh --apply --include closed`, after the user's OK. In grey mode, ask with `decisions.sh ask cleanup`
+(section 8b), also before you close a planned ticket as not planned. With `factory` `dark`, a plain
+`cleanup.sh --apply` deletes it without asking (section 8a). Record that deletion (section 8b). Branches
+replaced by a merged `-vN` version are classified `superseded` and go with a plain `cleanup.sh --apply`.
 
 Stacked branches: after the lower branch merges, do these steps:
 
@@ -453,8 +471,9 @@ when the audit runs:
 - **Stale planned tickets** (the ticket of a planned row, open longer than `docs.planned_max_days` with no
   loop branch): you close each as not planned, with a comment that says why, before the maintenance ticket
   starts.
-  - In collaborative mode, do this with the user's OK. In dark mode (section 8a), do it without asking. This
-    is the same rule as cleanup's closed and stale branches.
+  - In collaborative and grey mode, do this with the user's OK. In grey mode, ask with
+    `decisions.sh ask cleanup` (section 8b). In dark mode (section 8a), do it without asking and record it
+    (section 8b). This is the same rule as cleanup's closed and stale branches.
   - The ticket's row goes in the maintenance branch.
   - When the user declines, the ticket stays open and its row stays. The next `doctor.sh` run notes it again.
 - **Journals over budget:** run `scripts/docs-archive.sh journal` (a dry run, then `--apply`). Then refresh
@@ -509,30 +528,104 @@ The release itself (version, tag, GitHub release) happens only on the user's go.
 
 - When the spec is silent, choose the simplest option that fits it. Add one entry to `docs/DECISIONS.md`
   (date, decision, reason, alternatives) and continue. Do not stop for it.
-- These stop conditions are the only list, the same in every mode (`factory` collaborative or dark). Stop and
-  ask the user only for:
+- These stop conditions are the only list, the same in every mode (`factory` collaborative, grey or dark).
+  Stop and ask the user only for:
   - a missing or rejected credential;
   - a paid action above the project's cost cap;
   - a spec contradiction where both readings change stored data or behaviour the user relies on;
   - anything unsafe or irreversible (production data, real money, real orders, deleting history, security
     settings).
+- A critical decision (section 8b) is not a stop condition. In grey mode, the loop asks and continues with
+  other work. In dark mode, it decides and reports.
 - Deploy timing follows section 7 in every mode.
 
 ## 8a. Factory mode (`factory` in `.dev-loop.json`)
 
-`collaborative` (the default) is everything above. `dark` keeps the same loop and the same stop conditions
-(section 8). It changes where the user looks, not who is responsible:
+`collaborative` (the default) is everything above. `grey` and `dark` keep the same loop and the same stop
+conditions (section 8). They change where the user looks, not who is responsible. The two modes differ in one
+point: who makes a critical decision (section 8b). In `grey`, the user makes it. In `dark`, you make it, and you
+report it when the loop stops.
+
+In both modes:
 
 - **Scenarios are on** unless `.dev-loop.json` sets `"scenarios": false` (an explicit option always wins). The
   gate is red until the scenario store holds at least one valid required scenario. `doctor.sh` reports it as
-  `MISSING factory dark`.
+  `MISSING factory <mode>`.
 - **The user looks at scenarios, outcomes and the verifier's reports**, not at diffs. List new and changed
   scenarios in the issue (section 1b). Report outcomes in user terms. Never ask the user about a diff. The
   `code-reviewer` alone reviews the code, and its APPROVE is still required.
 - **A ticket starts only when its scenarios exist.** Run the `scenario-writer` when you create the ticket.
   Launch its implementer after the writer reported them.
+
+Only in `dark`:
+
 - **Cleanup:** `cleanup.sh --apply` also deletes the closed and stale branches, without asking. The docs
-  maintenance (section 7a) closes stale planned tickets as not planned, with a comment, without asking.
+  maintenance (section 7a) closes stale planned tickets as not planned, with a comment, without asking. In
+  `grey`, both need the user's OK, as in `collaborative`.
+
+## 8b. Critical decisions (`grey` asks, `dark` reports)
+
+This is the only list of critical decisions. Other texts link to it. A decision is critical in these cases
+(`<kind>` is the word that `decisions.sh` uses):
+
+1. **`gate`**: a gate rule becomes weaker. Examples are a check that is removed or changed to find less, a
+   narrower docs map or a higher limit. This is also so outside `.dev-loop.json`: a Makefile target, a linter
+   configuration, a CI file. A looser architecture rule is one too: a new baseline entry, a higher
+   `max_lines` or budget, a `layer` change that permits more, a wider `depends_on`, or narrower `paths`.
+2. **`cleanup`**: the loop deletes a closed or stale branch, or closes a planned ticket as not planned.
+3. **`prd`**: the loop changes the PRD, or selects an answer to a PRD question that changes what users get.
+4. **`architecture`**: the loop selects an architecture option.
+
+`${CLAUDE_PLUGIN_ROOT}/scripts/decisions.sh` keeps the decisions and the questions on disk. A restart or a
+context summary does not lose them. Put each text in single quotes, so that the shell does not change it,
+and use no apostrophe in the text. Never put secrets or personal identifiers in it.
+
+**In `grey`, ask before the decision.**
+
+1. Record the question first:
+   `decisions.sh ask <kind> ticket=<n> what='<the question>' recommend='<your recommendation>' why='<why>'`.
+   Add a stable `key='<text>'` when the question can come again. The key names the exact change, with the new
+   value: an OK for a limit of 70 is not an OK for 50. If `ask` then says "already asked", use the answer that it
+   prints, or wait for it. Do not record the question a second time.
+2. Ask the user, with your recommendation.
+3. Only the work that depends on the answer waits. Continue with the other tickets.
+4. After the answer, first write it on the ticket as a comment (without a ticket: in `docs/DECISIONS.md`). For a
+   gate rule, also write the user's OK and its date in the branch's notes (`## Config` or `## Architecture`),
+   because the reviewer looks for it.
+5. Only then run `decisions.sh answer <id> '<the answer>'`. After it, no session shows the question again. Thus an
+   answer that is not on the ticket is lost when the session ends before the work.
+6. A new session asks each waiting question again. When only waiting work is left, stop. List the waiting
+   questions in the last message.
+
+**In `dark`, record each critical decision when you make it**, not at the end:
+
+```text
+decisions.sh add <kind> ticket=<n> what='<what>' why='<why>' alternative='<the alternative>' \
+  reverse='<how to reverse it>'
+```
+
+- For deleted branches, one entry for each `cleanup.sh --apply` run is sufficient. Name the branches, and give
+  the bundle that the run printed under `reverse`.
+- The gate itself records each branch of a green train that changes `.dev-loop.json`. Do not record that change
+  again. Record the other weaker rules yourself, before the gate (section 5): baseline entries, card headers, and
+  checks in a Makefile, a linter configuration or a CI file. The implementer names them in the notes and in the
+  report.
+
+**Report when the loop stops, for any reason** (the work is done, a stop condition, an error, the end of the
+session). Do this in `dark`, and in each other mode when decisions are not reported yet (the project was in `dark`
+before):
+
+1. Run `decisions.sh report`. It prints all decisions that are not reported, gate changes first.
+2. Show the user each entry in plain words: what, why, the alternative, and how to reverse it. Keep the gate
+   changes at the top. After them, put the most important decision first.
+3. Then run the `decisions.sh reported <id>...` command that the report printed. Never run it before you showed
+   the entries. It marks only these ids, so a decision that came later stays for the next report.
+4. In the last message, give each of these decisions again in full: what, why, the alternative, and how to reverse
+   it. A run without a user shows only its last message. When there are none, say "No critical decisions." in one
+   line.
+
+Only this report marks entries: not the start of a session, not a compaction, and not a session that only looks
+(for example for the status).
 
 ## 9. Talking to the user
 

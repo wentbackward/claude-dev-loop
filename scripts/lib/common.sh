@@ -169,10 +169,22 @@ sys.exit(0 if isinstance(value, dict) and sys.argv[2] in value else 1)
   fi
 }
 
-# dl_factory: the operating mode, "dark" or "collaborative" (the default; any other value of "factory" counts
-# as collaborative, and doctor.sh reports it).
+# dl_factory: the operating mode, "dark", "grey" or "collaborative" (the default; any other value of "factory"
+# counts as collaborative, the careful mode, and doctor.sh reports it).
 dl_factory() {
-  if [ "$(cfg factory collaborative)" = dark ]; then echo dark; else echo collaborative; fi
+  local mode
+  mode=$(cfg factory collaborative)
+  case $mode in dark | grey) printf '%s\n' "$mode" ;; *) echo collaborative ;; esac
+}
+
+# dl_factory_scenarios: true in the modes that turn scenarios on by default and need a store (grey and dark).
+dl_factory_scenarios() {
+  [ "$(dl_factory)" != collaborative ]
+}
+
+# dl_factory_decides: true in the only mode that makes a critical decision without the user (dark).
+dl_factory_decides() {
+  [ "$(dl_factory)" = dark ]
 }
 
 # cfg_len PATH: the length of an array in the project config.
