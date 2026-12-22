@@ -74,6 +74,8 @@ branches:
   `git fetch <bundle> refs/heads/<branch>:refs/heads/<branch>`. For a branch that was only on the remote, use
   `refs/remotes/<remote>/<branch>` as the source.
 - If the base contains the tip, the tip is not in a bundle. Run `git branch <branch> <tip>`.
+- If the report is gone (see `cleanup.keep_days` below), `git bundle list-heads <bundle>` lists the tips in a
+  bundle, and the base holds the others.
 
 `cleanup.sh` removes old gate logs and cleanup reports after `cleanup.keep_days`. It never touches other files
 in the logs directory. `doctor.sh` notes the leftovers that it can count without GitHub. Cleanup needs git 2.9

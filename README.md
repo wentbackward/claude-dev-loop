@@ -60,7 +60,7 @@ Do these steps in this sequence. Each step links to its details.
 | Platform | Support |
 |----------|---------|
 | Linux | Supported. |
-| macOS | Supported, with the differences below. |
+| macOS | Supported, with the differences below. Nobody has tested it on a real Mac yet. [#143](https://github.com/wentbackward/claude-dev-loop/issues/143) asks for help with that test. |
 | Windows | Native Windows is not supported. The plugin needs `bash` and Unix tools. |
 | WSL (Linux on Windows) | Not tested. No test in this repository covers it. The Linux requirements apply there. |
 
