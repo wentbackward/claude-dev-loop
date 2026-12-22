@@ -62,7 +62,12 @@ You commit this file. It gets the rules of `templates/settings.json` and the rul
 - `git worktree remove --force` or `-f`;
 - `git rebase --exec` or `-x`;
 - `git fetch` and `git pull` with `--upload-pack` or after `git -c <key>=<value>`. Each of these can run
-  another command.
+  another command;
+- `git fetch` with a colon in its arguments, such as `git fetch . feat/x:main`. A refspec (a source and
+  destination pair) can write or move a local branch. The command that
+  [restores a branch](branch-lifecycle.md) also asks. A repository URL with a colon asks too: use the name of
+  the remote. This rule matches only a command that starts with `git fetch`, so it does not ask for a commit
+  message that contains "fetch" and a colon.
 
 **Deny** (matched at any position in the same way):
 
@@ -155,8 +160,9 @@ that is different:
 - **A wildcard cannot exclude arguments.** `git push -u origin feat/*` would also match
   `git push -u origin feat/x:main` or `... --tags`. Thus only the exact push is allowed. The ask and deny
   rules find dangerous arguments as a second line.
-- **Other wildcard allow rules have the same limit.** `git diff`, `git log` and `git show` accept
-  `--output=<file>`, which writes a file. `git fetch +<ref>:<ref>` force-updates a local branch.
+- **Other wildcard allow rules have the same limit.** `git diff`, `git log`, `git show`, `git blame` and
+  `git range-diff` accept `--output=<file>`, which writes a file. The git guard refuses that option. With
+  `"guard": false`, nothing stops it.
 - **Text rules miss other spellings** of an option. The git guard also checks the parsed command.
 - **The `Read` and `Edit` deny rules for `.env` apply only to those tools.** They do not stop a Bash command
   such as `cat .env`. In the default mode, that command asks. The rule in `CLAUDE.md` not to read `.env` files
@@ -189,9 +195,33 @@ with `.dev-loop.json`. Scenarios and identities are not necessary. `"guard": fal
 base branch is `base_branch` (default `main`). The hook needs `python3`: without it, the guard does nothing.
 
 **A command names git** when it contains the text `git`, in upper or lower case, so `GIT_*` variables count
-too. The guard first removes quotes, backslashes, braces, commas and line continuations, and decodes `$'...'`
-escapes. A glob that can match `git` (`gi?`, `g[i]t`) also counts. The plain-line rule does not apply to
-commands that do not name git.
+too. The guard first removes quotes, a `$` before a quote, backslashes, braces, commas and line continuations,
+and decodes `$'...'` escapes. A glob that can match `git` (`gi?`, `g[i]t`) also counts. The plain-line rule does
+not apply to commands that do not name git.
+
+**A `$'...'` string that may end early** also counts, because it can hide the name: bash reads `gi$'\0x't` as
+`git`. The guard does not try to read such a string. It refuses a command that has a `$'` and, after it, an escape
+for a zero byte (`\0`, `\x0`, `\c@`, `\u0`, `\U0`, `\400`, ...). It also refuses a `$'` together with a `\x`, `\u`
+or `\U` that has no digit after it, such as `\x{67}`. In the text that the first shell reads, quotes and nesting
+do not change this rule: a pattern such as `'foo$'` also contains `$'`. Text that a second shell reads can still
+hide a name in other ways, for example `g""it` in a here-document for `bash`.
+
+Two cases pass:
+
+- the full word `$'\0'` (also `$'\00'`, `$'\000'`, `$'\x0'` and `$'\x00'`) between separators, as in
+  `read -r -d $'\0' f`;
+- the text of a here-document with a quoted end word, when no shell or unknown program reads it.
+
+With `"guard": false`, this rule applies only when identities or scenarios are on, because their checks also read the
+command. The here-document exception then does not apply.
+
+Harmless commands that the guard refuses, with a plain form to use:
+
+| Refused | Use |
+|---------|-----|
+| `echo $'\xzz'` | `printf '%s\n' '\xzz'` |
+| `grep 'foo$' "$f" \| tr '\0' '\n'` | `tr '\0' '\n' < "$f" \| grep 'foo$'` when the order permits it, or two separate Bash calls |
+| `python3 - <<'EOF'` with a script that contains `'foo$'` and `'\x00'` | Write the script to a file with the Write tool, then run `python3 <file>` |
 
 ### Only plain command lines pass
 
@@ -210,7 +240,7 @@ It refuses:
 - **Expansions and groups:** a `$` outside single quotes, or a backtick (variables, `$( )`, `${ }`, `$[ ]`,
   `$'...'`). Also a `{`, `}`, `(` or `)` outside quotes (brace expansion, groups, subshells, functions).
 - **Other syntax:** a single `&`, a quote without its pair, a compound command (`if`, `for`, `while`, `case`,
-  `!`, `[[`, ...), and a here-document without its end line.
+  `!`, `[[`, ...), a here-document without its end line, and a NUL character.
 - **A program that runs a command string:**
   - `alias`, `eval`, `builtin`, `command`, `exec`, `source`, `.`, `trap`, `watch`, `script`, `flock`, `su`,
     `sudo`, `busybox`, `xargs`, `parallel`;
@@ -238,7 +268,7 @@ the loop are already plain.
 - For a program that it does not know, each word `git` (or `git-<name>`) starts a git command, at any
   position.
 - It separates grouped short flags. It completes long option prefixes for `fetch`, `pull`, `rebase`, `diff`,
-  `log`, `show`, `worktree remove` and `push`. A prefix that can mean a dangerous option counts as that
+  `log`, `show`, `blame`, `range-diff`, `worktree remove` and `push`. A prefix that can mean a dangerous option counts as that
   option.
 
 ### What it refuses
@@ -257,7 +287,7 @@ The guard refuses these commands with exit 2. It prints the command, the stop co
   `--exec`.
 - **Rebase:** `rebase --exec`/`-x`, and a rebase that rewrites the base branch. The rewritten branch is the
   branch argument, else the branch that is checked out. `--continue`, `--abort`, `--skip` and `--quit` pass.
-- **Output files:** `diff`, `log` or `show` with `--output`.
+- **Output files:** `diff`, `log`, `show`, `blame` or `range-diff` with `--output`.
 - **Forced worktree removal:** `worktree remove --force`/`-f`. The owner runs it with the `!` prefix of Claude
   Code, as the migration step of the setup skill says: `! git worktree remove --force --force <path>`.
 - **Another repository:** a push or rebase with `--git-dir` or `--work-tree`.
@@ -279,7 +309,8 @@ in less than one second. A Bash call that does not name git starts no git proces
 **When the guard itself fails:**
 
 - A crash or an interrupt on a command that names git or a targeted runner refuses the command. An interrupt
-  before the guard read the event also refuses it.
+  before the guard read the event also refuses it. The message gives the type of the error, not the command. It
+  also says how to write the command: put long text in a file with the Write tool.
 - The guard refuses a Bash event that it cannot read (cut off, or not UTF-8) when its text names git.
 - It reads a `tool_input` that is not an object as the command.
 
@@ -307,9 +338,9 @@ The guard reads only the text of the command. By design, it does not find:
 - git aliases, hooks, `push.default` or `remote.<name>.push` that are already in the configuration of the
   repository;
 - the `CDPATH` of the session shell;
-- local changes of the base branch: `git branch -f <base>`, `git update-ref refs/heads/<base>` and
-  `git reset --hard`. They pass on purpose, because nothing leaves the machine. The guard refuses a later push
-  of the base.
+- local changes of the base branch: `git branch -f <base>`, `git update-ref refs/heads/<base>`,
+  `git reset --hard` and `git fetch . <branch>:<base>`. They pass on purpose, because nothing leaves the
+  machine. The guard refuses a later push of the base. For the fetch, a permission rule asks.
 
 ## The protection of the remote
 
