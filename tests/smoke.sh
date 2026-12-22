@@ -8291,11 +8291,13 @@ mreset() { # mreset CHECKOUT_ARGS...: end the unfinished work of the person, the
 git worktree add -q -b person "$mperson" origin/main
 mrefuses "a worktree on another branch" "$mperson" "branch person"
 for args in "-B person" --detach; do
+  text="unfinished merge"
+  [ "$args" = --detach ] || text="branch person"
   # shellcheck disable=SC2086  # separate arguments
   mreset $args origin/main
   git -C "$mperson" merge -q --no-commit --no-ff side/a >/dev/null 2>&1
   echo "by a person" >>"$mperson/code.txt"
-  mrefuses "an unfinished merge ($args)" "$mperson" "unfinished merge"
+  mrefuses "an unfinished merge ($args)" "$mperson" "$text"
   # shellcheck disable=SC2086
   mreset $args feat/solved
   git -C "$mperson" rebase -q origin/main >/dev/null 2>&1

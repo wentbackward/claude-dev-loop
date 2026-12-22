@@ -299,13 +299,55 @@ dl_merge_commits_file() {
   printf '%s/merge-commits.txt\n' "$DL_STATE"
 }
 
-# dl_ensure_gate_worktree: create the gate worktree (detached at the base) if it does not exist yet.
+# dl_gate_owned HEAD: HEAD is what the gate has in its worktree: nothing (detached), or a train-* or replay-* branch.
+dl_gate_owned() {
+  case ${1#refs/heads/} in "" | train-?* | replay-?*) return 0 ;; *) return 1 ;; esac
+}
+
+# dl_gate_foreign DIR: say why the worktree DIR is not the gate's own; prints nothing when it is. The gate only
+# rebases there, and only its own branches, so other unfinished work, or work that is not clear, is of a person.
+dl_gate_foreign() {
+  local git_dir head state name
+  git_dir=$(git -C "$1" rev-parse --path-format=absolute --git-dir) || { echo "git cannot read it"; return; }
+  if [ "$git_dir" = "$(git -C "$1" rev-parse --path-format=absolute --git-common-dir)" ]; then
+    echo "it is in the main worktree of the repository"
+    return
+  fi
+  head=$(git -C "$1" symbolic-ref -q HEAD)
+  dl_gate_owned "$head" || { echo "it is on the branch ${head#refs/heads/}"; return; }
+  # HEAD is detached during a rebase: the state of the rebase has the branch ("detached HEAD" when there is none).
+  for state in rebase-merge rebase-apply; do
+    [ -d "$git_dir/$state" ] || continue
+    name=$(cat "$git_dir/$state/head-name" 2>/dev/null)
+    [ -n "$name" ] && dl_gate_owned "$name" && return
+    name=${name#refs/heads/}
+    echo "it has an unfinished rebase of ${name:-an unknown branch}"
+    return
+  done
+  for state in MERGE_HEAD:merge CHERRY_PICK_HEAD:cherry-pick REVERT_HEAD:revert BISECT_LOG:bisect; do
+    [ ! -e "$git_dir/${state%:*}" ] || { echo "it has an unfinished ${state#*:}"; return; }
+  done
+}
+
+# dl_check_gate_worktree DIR: end the script unless DIR is a worktree of this repository and the gate's own. Both
+# trains call it before their first change: they abort a rebase and check out other commits there.
+dl_check_gate_worktree() {
+  local reason
+  git -C "$1" rev-parse --git-dir >/dev/null 2>&1 || dl_die "$1 exists but is not a git worktree"
+  [ "$(cd "$1" && dl_main_root)" = "$DL_ROOT" ] || dl_die "$1 is a worktree of another repository"
+  reason=$(dl_gate_foreign "$1")
+  [ -z "$reason" ] || dl_die "the gate worktree $1 is not the gate's own: $reason. Nothing was changed." \
+    "Set gate_worktree in $DL_CONFIG to a path that only the gate uses. If this is the gate's worktree, end the" \
+    "unfinished work there, then run: git checkout --detach"
+}
+
+# dl_ensure_gate_worktree: create the gate worktree (detached at the base) if it does not exist yet; one that
+# exists must be the gate's own.
 dl_ensure_gate_worktree() {
   local gate
   gate=$(dl_gate_dir)
   if [ -d "$gate" ]; then
-    git -C "$gate" rev-parse --git-dir >/dev/null 2>&1 || dl_die "$gate exists but is not a git worktree"
-    [ "$(cd "$gate" && dl_main_root)" = "$DL_ROOT" ] || dl_die "$gate is a worktree of another repository"
+    dl_check_gate_worktree "$gate"
   else
     git -C "$DL_ROOT" fetch -q "$DL_REMOTE" || dl_die "git fetch $DL_REMOTE failed"
     git -C "$DL_ROOT" worktree add -q --detach "$gate" "$DL_REMOTE/$DL_BASE" >/dev/null ||
