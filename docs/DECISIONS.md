@@ -1967,4 +1967,3 @@ this: the merge now pushes a fast-forward merge commit, never forced.
   - A new key in `.dev-loop.json` for the tools. The existing `fast_check`, `checks` and `schedule` are sufficient.
   - `MISSING` for no `fast_check`. Projects that are ready now would become not ready.
   - One scanner for many languages. The user did not find it useful.
-
