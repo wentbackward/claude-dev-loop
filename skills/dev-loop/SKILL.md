@@ -97,6 +97,11 @@ only for work that is planned or scheduled.
     project (or of a new spec section).
   - When `docs` has at least one aspect: create only the next part, as section 1a says. Never create all of
     them at the start.
+- For an unclear or large PRD, the user can first run `/dev-loop:brainstorm`. It is optional: never start it or wait for
+  it yourself.
+- Points in an entry `Agreed in the brainstorm` in `docs/DECISIONS.md` are agreed: do not ask them again. Create its
+  first tickets before others, unless they exist (open or closed). When it has a design, start at step 4 of
+  section 7d. When it says that a design is refused or not necessary, do not run the architect for that part.
 - For a new project, or a large new part of the PRD, first get a design (section 7d).
 - In identity mode, create issues with
   `${CLAUDE_PLUGIN_ROOT}/scripts/as-role.sh orchestrator gh issue create ...`.

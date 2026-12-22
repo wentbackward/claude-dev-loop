@@ -21,6 +21,12 @@ into it and show the user what changed.
   for the other tools of step 2a, and for an earlier choice about them in `docs/DECISIONS.md`.
 - The spec: `docs/*SPEC*.md`, `SPEC.md`, `docs/spec/`, or a design doc that the README links.
 - An existing `CLAUDE.md`, `.claude/settings.json`, `.dev-loop.json`, `docs/DECISIONS.md`.
+- The results of the optional `brainstorm` skill: entries `Agreed in the brainstorm` in `docs/DECISIONS.md`, possibly
+  not committed yet.
+  - Each point in them is an answer of the user, also in steps 2, 2a, 3 and 3b to 3d. Use it, and do not ask again.
+    When two entries differ on a point, the newest one is valid.
+  - An option that is off needs no proposal. For an option that is on, do its step, and ask only for what the entry
+    does not have. The conditions of steps 3 and 3d for `dark` still apply.
 - Leftovers of a hand-built loop: the project ran its own loop before the plugin, or started from an early
   copy of it. See step 3a. Look for these:
   - `.claude/agents/` files named `implementer`, `code-reviewer`, `test-engineer` or `verifier`: they shadow
@@ -44,7 +50,8 @@ Skip any question whose answer you already have. Ask for:
 - the language or toolchain, if it is ambiguous;
 - the fast check and the full check commands, if no Makefile or CI shows them;
 - the linter and the optional quality tools, see step 2a;
-- the spec location, if you found none;
+- the spec location, if you found none. When the spec is missing, unclear or large, say in one line that the user can
+  run `/dev-loop:brainstorm` first (optional);
 - the cost cap and the project-specific dangers, for the stop conditions;
 - the operating mode, once, default `collaborative`. Offer the three modes, each in one line:
   - collaborative: you may read every PR;
@@ -140,7 +147,7 @@ If the user wants no linter, leave `fast_check` out. `doctor.sh` then prints a n
    answers. Delete lines that do not apply. With an existing CLAUDE.md, add only the missing sections and keep
    the project's own rules. The sections are: operating mode and stop conditions, workflow loop, parallel
    work, the engineering standard, secrets and safety. The engineering standard goes in verbatim.
-3. **`docs/DECISIONS.md`** from `templates/DECISIONS.md` if it is missing. Add a first entry that records the
+3. **`docs/DECISIONS.md`** from `templates/DECISIONS.md` if it is missing. Add an entry that records the
    setup choices you made without asking.
 4. **Permissions** (`.claude/settings.json` and `.claude/settings.local.json`), after `.dev-loop.json`:
    1. Run `${CLAUDE_PLUGIN_ROOT}/scripts/permissions.sh`. It is a dry run that lists the missing rules.
@@ -239,6 +246,8 @@ the only history (why).
    merges pass between doc audits.
 4. Write the agreed block into `.dev-loop.json` `docs`. Add the "Documentation" section of
    `templates/CLAUDE.md` to `CLAUDE.md`. With `docs` configured, the gate runs `docs-check.sh` per branch.
+   When you make a new Architecture doc and a brainstorm entry has an agreed design, copy the design to
+   `## Planned (not built yet)` in that doc.
 5. **Existing project: a one-time rebuild of the current-state docs**, one aspect at a time (Features first).
    1. Write the aspect from the specs, the merged tickets and the code. Describe only what is built.
    2. Move what is planned to the planned list.
@@ -326,7 +335,8 @@ user's OK.
   dealt with.
 - Run the fast check once and each full check once (through `${CLAUDE_PLUGIN_ROOT}/scripts/heavy.sh`), to
   prove that the commands work. Fix the config if they do not.
-- Commit the files above on a branch: `chore: set up the dev loop`. Then follow the dev loop to merge it. In a
+- Commit the files above on a branch: `chore: set up the dev loop`. Include the spec and `docs/DECISIONS.md` when the
+  `brainstorm` skill wrote them and they are not committed. Then follow the dev loop to merge it. In a
   brand-new repository with no history, you may commit to the base directly instead.
 - Keep the main checkout on the base branch. Until this merge the base has no `.dev-loop.json`, so
   `gate-train.sh` and `merge-train.sh` read it from the setup branch (merge-train: the first branch of the
