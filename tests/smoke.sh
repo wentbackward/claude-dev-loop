@@ -2886,7 +2886,7 @@ expect "identity guard: a push with git spelled as a braces escape is refused" 2
   "$(gguard "$gg/proj-1" "\$'\\x{67}it' push -u origin HEAD" "$gg/ids.json")"
 gmessage() { # gmessage COMMAND_JSON CWD_JSON -> what the guard prints for that Bash call, then its status
   printf '{"tool_name": "Bash", "cwd": %s, "tool_input": {"command": %s}}' "$2" "$1" |
-    CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>&1 >/dev/null
+    CLAUDE_PROJECT_DIR="$gg/proj-1" "$plugin/hooks/guard-role.sh" 2>&1
   echo "status=$?"
 }
 out=$(gmessage '"cd a\u0000b && git push -u origin HEAD"' "\"$gg/proj-1\"")
@@ -2918,6 +2918,9 @@ case $diff_out in *" 0 let through"*) pass "git guard: bash and the guard agree 
 ln -s "$gg/proj-1" "$work/p71" # a path without "git" in it, so only the command can send it to Python
 expect "git guard: a \\u escape does not hide git from the fast path" 2 \
   "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "\\u0067it push origin main"}}' "$work/p71" |
+    CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
+expect "git guard: a \$\"...\" string does not hide git from the fast path" 2 \
+  "$(printf '{"tool_name": "Bash", "cwd": "%s", "tool_input": {"command": "gi$\\"t\\" push origin main"}}' "$work/p71" |
     CLAUDE_PROJECT_DIR="$work/p71" "$plugin/hooks/guard-role.sh" 2>/dev/null; echo $?)"
 # A Bash call without git in it starts no git process (the hook stays cheap).
 mkdir -p "$gg/spy" && printf '#!/bin/sh\necho "$*" >>"%s"\nexec "%s" "$@"\n' "$gg/spy.log" "$(command -v git)" >"$gg/spy/git" &&

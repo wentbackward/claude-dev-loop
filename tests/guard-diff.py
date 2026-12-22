@@ -51,6 +51,7 @@ HIDDEN = [
     "$'\\x{167}it' push origin main", "$'\\u0067it' push origin main", "$'\\147it' push origin main",
     "gi$'\\x{}y't push origin main", "gi$'\\x{zz't push origin main", "gi$'\\0y't push origin main",
     "gi$'\\0\\'y't push origin main", "gi$'\\u0000y't push origin main", "gi$'\\c@y't push origin main",
+    "gi$'t' push origin main", "gi$\"t\" push origin main", "g$''it push origin main",
 ]
 
 
